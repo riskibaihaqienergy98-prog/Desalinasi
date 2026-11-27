@@ -46,10 +46,18 @@ def test_password_di_bawah_judul_bagian_atau_huruf_kecil_tetap_terbaca():
     assert at.session_state["sudah_masuk"] is True
 
 
-def test_secrets_tanpa_password_menampilkan_diagnosis_tanpa_nilai():
-    at = AppTest.from_file(APP, default_timeout=300)
-    at.secrets["PASSWORD_LAIN"] = "rahasia-jangan-tampil"
-    at.run()
+def test_secrets_tanpa_password_menampilkan_diagnosis_tanpa_nilai(tmp_path):
+    from streamlit import config
+
+    # Abaikan .streamlit/secrets.toml milik pengembang (fallback baca-disk di core/auth.py).
+    lama = config.get_option("secrets.files")
+    config.set_option("secrets.files", [str(tmp_path / "tidak_ada.toml")])
+    try:
+        at = AppTest.from_file(APP, default_timeout=300)
+        at.secrets["PASSWORD_LAIN"] = "rahasia-jangan-tampil"
+        at.run()
+    finally:
+        config.set_option("secrets.files", lama)
     assert not at.exception
     assert any("belum diatur" in e.value for e in at.error)
     detail = " ".join(c.value for c in at.caption)

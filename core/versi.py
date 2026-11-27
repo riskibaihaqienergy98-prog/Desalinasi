@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "1.0.3"
+VERSI_APLIKASI = "1.0.4"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [

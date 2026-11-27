@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hmac
 import os
+from pathlib import Path
 
 import streamlit as st
 
@@ -31,6 +32,34 @@ def _cari(d: dict, awalan: str = "") -> tuple[str | None, list[str]]:
     return None, nama
 
 
+def _baca_file_langsung() -> tuple[dict, list[str]]:
+    """Baca ulang file secrets dari disk, melewati cache `st.secrets`.
+
+    `st.secrets` mem-parse file sekali lalu menyimpannya; bila aplikasi menyala saat Secrets di
+    Streamlit Cloud masih kosong dan pemantau file tidak menangkap perubahan, password yang baru
+    disimpan tidak terbaca sampai aplikasi di-restart. Fungsi ini membaca isi terbaru file.
+    """
+    import tomllib
+
+    from streamlit import config
+
+    data: dict = {}
+    info: list[str] = []
+    for path in config.get_option("secrets.files"):
+        p = Path(path)
+        if not p.is_file():
+            info.append(f"{path}: tidak ada")
+            continue
+        try:
+            isi = tomllib.loads(p.read_text(encoding="utf-8"))
+        except Exception as exc:
+            info.append(f"{path}: gagal dibaca ({type(exc).__name__}: {str(exc)[:120]})")
+            continue
+        data.update(isi)
+        info.append(f"{path}: {len(isi)} kunci")
+    return data, info
+
+
 def _password_tersimpan() -> tuple[str | None, str]:
     """(password, keterangan diagnosis). Keterangan tidak pernah memuat nilai secret."""
     try:
@@ -39,13 +68,22 @@ def _password_tersimpan() -> tuple[str | None, str]:
     except Exception as exc:   # file secrets tidak ada atau format TOML salah
         data, galat = {}, f"{type(exc).__name__}: {str(exc)[:300]}"
     nilai, nama = _cari(data)
-    nilai = nilai or (os.environ.get(NAMA_KUNCI) or "").strip() or None
     if nilai:
         return nilai, ""
+    data_disk, info_disk = _baca_file_langsung()
+    nilai, nama_disk = _cari(data_disk)
+    if nilai:
+        st.secrets._reset()        # segarkan cache agar bagian lain Streamlit ikut membaca isi terbaru
+        return nilai, ""
+    nilai = (os.environ.get(NAMA_KUNCI) or "").strip() or None
+    if nilai:
+        return nilai, ""
+    file = "File secrets di server: " + "; ".join(info_disk) + "."
     if galat:
-        return None, f"Secrets tidak bisa dibaca — {galat}"
+        return None, f"Secrets tidak bisa dibaca — {galat} {file}"
+    kunci = sorted(set(nama) | set(nama_disk))
     return None, ("Secrets terbaca, tetapi kunci APP_PASSWORD tidak ada. Kunci yang terbaca: "
-                  + (", ".join(nama) if nama else "(kosong)"))
+                  + (", ".join(kunci) if kunci else "(kosong)") + f". {file}")
 
 
 def cek_password() -> bool:
