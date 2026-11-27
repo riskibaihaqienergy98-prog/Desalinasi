@@ -163,8 +163,9 @@ def geser_ke_target(model, pasangan: list[tuple[Any, float]], langkah_awal=0.25,
     return f >= 1 - 1e-12, f
 
 
-def terapkan_dengan_kontinuasi(fsi, target_nama: dict[str, float], input_pengguna: dict[str, dict]) -> list[str]:
-    """Terapkan target umpan (per nama export) + input pengguna (per key) ke model.
+def terapkan_dengan_kontinuasi(fsi, pasangan_umpan: list[tuple[Any, float]],
+                               input_pengguna: dict[str, dict]) -> list[str]:
+    """Terapkan target umpan (pasangan variabel, satuan model) + input pengguna (per key).
 
     Urutan: batas -> lepas (unfix) -> kunci baru di nilai sekarang -> kontinuasi nilai.
     Melepas lebih dulu menjaga derajat kebebasan saat terjadi "tukar" variabel
@@ -172,7 +173,6 @@ def terapkan_dengan_kontinuasi(fsi, target_nama: dict[str, float], input_penggun
     """
     peringatan: list[str] = []
     ex = fsi.fs_exp.exports
-    per_nama = {e.name: e for e in ex.values()}
     pasangan, akan_dikunci = [], []
 
     for key, baru in input_pengguna.items():
@@ -195,14 +195,10 @@ def terapkan_dengan_kontinuasi(fsi, target_nama: dict[str, float], input_penggun
         if not v.fixed:
             v.fix()
 
-    for nama, nilai in target_nama.items():
-        e = per_nama.get(nama)
-        if e is None:
-            peringatan.append(f"Variabel umpan tidak ditemukan: {nama}")
-            continue
-        if not e.obj.fixed:
-            e.obj.fix()
-        pasangan.append((e.obj, _ke_satuan_model(e, float(nilai))))
+    for var, nilai in pasangan_umpan:
+        if not var.fixed:
+            var.fix()
+        pasangan.append((var, float(nilai)))
 
     ok, f = geser_ke_target(fsi.fs_exp.m, pasangan)
     if not ok:
@@ -249,6 +245,14 @@ MODEL: dict[str, ModelTahap] = {
                    (("ERD_type", "pressure_exchanger"),),
                    ("Feed water mass flowrate", "Feed NaCl mass flowrate"),
                    "RO 0D (NaCl) dengan pressure exchanger dan pompa booster."),
+        ModelTahap("RO_PAT", "RO", "SWRO + pompa sebagai turbin", "desal", "RO",
+                   (("ERD_type", "pump_as_turbine"),),
+                   ("Feed water mass flowrate", "Feed NaCl mass flowrate"),
+                   "RO 0D (NaCl) dengan energy recovery berupa pompa yang dijalankan sebagai turbin."),
+        ModelTahap("RO_NOERD", "RO", "SWRO tanpa energy recovery", "desal", "RO_NOERD",
+                   (("ERD_type", "no_ERD"),),
+                   ("Feed water mass flowrate", "Feed NaCl mass flowrate"),
+                   "RO 0D (NaCl) tanpa perangkat pemulihan energi (pembanding)."),
         ModelTahap("LSRRO", "LSRRO", "Low-Salt-Rejection RO", "pemekatan", "LSRRO", (), (),
                    "RO bertingkat dengan optimasi LCOW. Konsentrasi & debit umpan diisi otomatis."),
         ModelTahap("LEWATI_PEM", "", "Tanpa pemekatan membran", "pemekatan", "", (), (),
@@ -337,10 +341,16 @@ def _opsi_build(model: ModelTahap, umpan: Aliran, opsi_pengguna: dict) -> dict:
     return opsi
 
 
-def _target_umpan(model: ModelTahap, fsi, umpan: Aliran, param: ParameterRantai) -> dict[str, float]:
+def _pasangan_umpan(model: ModelTahap, fsi, umpan: Aliran, param: ParameterRantai) -> list[tuple[Any, float]]:
+    """Variabel umpan model (yang di-fix) dan targetnya dalam SATUAN MODEL.
+
+    Debit air model tetap di nilai acuannya; hanya komposisi yang digeser. Faktor skala
+    (jumlah modul paralel) dihitung kemudian dari rasio debit air.
+    """
     from pyomo.environ import value
 
     fs = fsi.fs_exp.obj
+    fp = fs.feed.properties[0]
     if model.id == "NF_LAUT":
         komp = dict(umpan.komposisi)
         if not komp:
@@ -348,18 +358,17 @@ def _target_umpan(model: ModelTahap, fsi, umpan: Aliran, param: ParameterRantai)
         # Model NF memakai densitas konstan 1000 kg/m³: air = 1000 - ΣC. Pilih ΣC agar
         # rasio TDS/air di model sama persis dengan aliran umpan (neraca massa tertutup).
         r = umpan.tds_kg_jam / umpan.air_kg_jam
-        total_mg_L = 1000.0 * r / (1 + r) * 1000
-        return {f"{i} concentration": komp.get(i, 0.0) * total_mg_L for i in ION_NF}
-    if model.id == "RO_PX":
-        air_ref = value(fs.feed.properties[0].flow_mass_phase_comp["Liq", "H2O"])
-        return {"Feed water mass flowrate": air_ref,
-                "Feed NaCl mass flowrate": air_ref * umpan.tds_kg_jam / umpan.air_kg_jam}
+        total_kg_m3 = 1000.0 * r / (1 + r)
+        return [(fp.conc_mass_phase_comp["Liq", i], max(komp.get(i, 0.0) * total_kg_m3, 1e-6)) for i in ION_NF]
+    if model.fid in ("RO", "LSRRO"):
+        air = value(fp.flow_mass_phase_comp["Liq", "H2O"])
+        return [(fp.flow_mass_phase_comp["Liq", "NaCl"], air * umpan.tds_kg_jam / umpan.air_kg_jam)]
     if model.id == "MVC":
         w = umpan.fraksi_massa
         if w >= param.target_brine_mvc:
             raise ValueError(f"Salinitas umpan MVC ({w:.3f}) sudah ≥ target brine ({param.target_brine_mvc}).")
-        return {"Feed TDS mass fraction": w, "Volumetric recovery": 1 - w / param.target_brine_mvc}
-    return {}
+        return [(fp.mass_frac_phase_comp["Liq", "TDS"], w), (fs.recovery[0], 1 - w / param.target_brine_mvc)]
+    return []
 
 
 def _massa_komponen(sb) -> dict[str, float]:
@@ -404,8 +413,8 @@ def _baca_hasil(model: ModelTahap, fsi, umpan: Aliran, hasil: HasilTahap) -> Non
         prod_b, kons_b = fs.product.properties[0], fs.disposal.properties[0]
         hasil.produk = _aliran_dari_blok("Permeat NF", prod_b, _komposisi_dari_blok(prod_b), k)
         hasil.konsentrat = _aliran_dari_blok("Konsentrat NF (dibuang)", kons_b, _komposisi_dari_blok(kons_b), k)
-    elif model.id in ("RO_PX", "LSRRO"):
-        label = "SWRO" if model.id == "RO_PX" else "LSRRO"
+    elif model.fid in ("RO", "LSRRO"):
+        label = "SWRO" if model.fid == "RO" else "LSRRO"
         hasil.produk = _aliran_dari_blok(f"Air tawar {label}", fs.product.properties[0], umpan.komposisi, k)
         hasil.konsentrat = _aliran_dari_blok(f"Brine {label}", fs.disposal.properties[0], umpan.komposisi, k)
     elif model.id == "MVC":
@@ -421,9 +430,18 @@ def _baca_hasil(model: ModelTahap, fsi, umpan: Aliran, hasil: HasilTahap) -> Non
     hasil.keluaran = fu.daftar_export(fsi)
 
 
+def _pesan_galat(exc: Exception) -> str:
+    return f"{type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"[:400]
+
+
 def jalankan_tahap(model_id: str, umpan: Aliran, input_pengguna: dict | None = None,
-                   opsi_pengguna: dict | None = None, param: ParameterRantai | None = None) -> HasilTahap:
-    """Jalankan satu tahap rantai. Tidak pernah melempar exception."""
+                   opsi_pengguna: dict | None = None, param: ParameterRantai | None = None,
+                   wadah_fsi: dict | None = None) -> HasilTahap:
+    """Jalankan satu tahap rantai dari awal (bangun model). Tidak pernah melempar exception.
+
+    Jika `wadah_fsi` diberikan, model yang sudah ter-solve disimpan di sana
+    (wadah_fsi[model_id]) agar bisa dipakai ulang secara hangat (lihat jalankan_tahap_hangat).
+    """
     param = param or ParameterRantai()
     model = MODEL[model_id]
     t0 = time.perf_counter()
@@ -443,16 +461,45 @@ def jalankan_tahap(model_id: str, umpan: Aliran, input_pengguna: dict | None = N
             b = fu.bangun(fsi, opsi)
         if not b.sukses:
             raise RuntimeError(b.pesan)
-        target = _target_umpan(model, fsi, umpan, param)
-        with _diam():
-            hasil.peringatan += terapkan_dengan_kontinuasi(fsi, target, input_pengguna or {})
-            s = fu.selesaikan(fsi)
-        if not s.sukses:
-            raise RuntimeError(s.pesan)
-        _baca_hasil(model, fsi, umpan, hasil)
-        hasil.sukses, hasil.pesan = True, "Solusi optimal ditemukan."
+        _terapkan_selesaikan_baca(model, fsi, umpan, input_pengguna or {}, param, hasil)
+        if wadah_fsi is not None:
+            wadah_fsi[model_id] = fsi
     except Exception as exc:
-        hasil.pesan = f"{type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"[:400]
+        hasil.pesan = _pesan_galat(exc)
+    hasil.waktu_detik = time.perf_counter() - t0
+    return hasil
+
+
+def _terapkan_selesaikan_baca(model, fsi, umpan, input_pengguna, param, hasil) -> None:
+    pasangan = _pasangan_umpan(model, fsi, umpan, param)
+    with _diam():
+        hasil.peringatan += terapkan_dengan_kontinuasi(fsi, pasangan, input_pengguna)
+        s = fu.selesaikan(fsi)
+    if not s.sukses:
+        raise RuntimeError(s.pesan)
+    _baca_hasil(model, fsi, umpan, hasil)
+    hasil.sukses, hasil.pesan = True, "Solusi optimal ditemukan."
+
+
+def jalankan_tahap_hangat(fsi, model_id: str, umpan: Aliran, input_pengguna: dict | None = None,
+                          param: ParameterRantai | None = None) -> HasilTahap:
+    """Hitung ulang tahap memakai model yang SUDAH ter-solve (warm start, tanpa bangun ulang).
+
+    Dipakai parameter sweep: titik baru dicapai dengan kontinuasi dari titik sebelumnya.
+    Jika gagal, keadaan model dikembalikan seperti sebelum pemanggilan.
+    """
+    from idaes.core.util.model_serializer import from_json, to_json
+
+    param = param or ParameterRantai()
+    model = MODEL[model_id]
+    t0 = time.perf_counter()
+    hasil = HasilTahap(model.tahap, model_id, model.nama, False, "", umpan=umpan)
+    snap = to_json(fsi.fs_exp.m, return_dict=True)
+    try:
+        _terapkan_selesaikan_baca(model, fsi, umpan, input_pengguna or {}, param, hasil)
+    except Exception as exc:
+        from_json(fsi.fs_exp.m, sd=snap)
+        hasil.sukses, hasil.pesan = False, _pesan_galat(exc)
     hasil.waktu_detik = time.perf_counter() - t0
     return hasil
 

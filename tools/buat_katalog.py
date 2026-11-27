@@ -37,7 +37,7 @@ FLOWSHEET = {
 
 
 # Varian untuk Mode Rantai: id -> (id flowsheet, opsi build). NF_LAUT dibuat lewat core.rantai.
-VARIAN = {"RO_PX": ("RO", {"ERD_type": "pressure_exchanger"})}
+VARIAN = {"RO_PX": ("RO", {"ERD_type": "pressure_exchanger"}), "RO_NOERD": ("RO", {"ERD_type": "no_ERD"})}
 RANTAI = ("NF_LAUT",)
 
 

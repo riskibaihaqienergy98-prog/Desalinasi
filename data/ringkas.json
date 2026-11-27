@@ -164,5 +164,13 @@
   "NF membrane cost",
   "Electricity cost",
   "Disposal cost"
+ ],
+ "RO_NOERD": [
+  "RO water mass recovery",
+  "Feed pump operating pressure",
+  "RO water permeability coefficient",
+  "RO salt permeability coefficient",
+  "Feed pump efficiency",
+  "Electricity cost"
  ]
 }
