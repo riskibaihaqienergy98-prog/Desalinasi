@@ -25,8 +25,9 @@ def _cari(fsi, nama):
     return next(e for e in fu.daftar_export(fsi) if e["name"] == nama)
 
 
-def test_daftar_flowsheet_lengkap_12():
-    assert len(fu.DAFTAR_FLOWSHEET) == 12
+def test_daftar_flowsheet_12_resmi_plus_2_kustom():
+    assert len(fu.DAFTAR_FLOWSHEET) == 14
+    assert sum(1 for f in fu.DAFTAR_FLOWSHEET.values() if f.modul.startswith("watertap.")) == 12
 
 
 def test_bangun_mengisi_input_dan_output(ro):

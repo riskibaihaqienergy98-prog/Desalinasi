@@ -134,7 +134,7 @@ def test_kombinasi_dan_label_skenario():
     komb = daftar_kombinasi({"pretreatment": ["NF_LAUT", "LEWATI_PRE"], "desal": ["RO_PX", "RO_PAT", "RO_NOERD"]})
     assert len(komb) == 6
     assert all(k["pemekatan"] == "LSRRO" and k["termal"] == "MVC" for k in komb)
-    assert label_skenario(komb[0]) == "NF → RO-PX → LSRRO → MVC → Kristal"
+    assert label_skenario(komb[0]) == "NF → RO-PX → LSRRO → MVC → Kristalisator"
     assert "NF" not in label_skenario(komb[-1])          # tahap dilewati tidak ditulis
     assert rentang(0.5, 0.7, 3) == pytest.approx((0.5, 0.6, 0.7))
     assert titik_ular(2, 3) == [(0, 0), (0, 1), (0, 2), (1, 2), (1, 1), (1, 0)]
@@ -198,3 +198,47 @@ def test_halaman_analisis_menampilkan_sweep_dan_tornado(hasil_default):
     at.session_state["rantai"] = keadaan
     at.run()
     assert not at.exception, at.exception
+
+
+# ------------------------------------------------------ tahap 5: model tambahan
+KOMP_BRINE = (("Na_+", 0.352), ("Cl_-", 0.583), ("K_+", 0.013), ("Ca_2+", 0.004), ("Mg_2+", 0.0065),
+              ("SO4_2-", 0.0040), ("HCO3_-", 0.0375))
+
+
+def test_tambak_surya_neraca_luas_dan_bukan_air_tawar():
+    umpan = rn.Aliran("Brine", air_kg_jam=13616.0, tds_kg_jam=4784.0, komposisi=KOMP_BRINE)
+    p = rn.ParameterRantai(evaporasi_bersih_m_thn=1.0, efisiensi_tambak=0.5)
+    h = rn.jalankan_tahap("TAMBAK_SURYA", umpan, param=p)
+    assert h.sukses and h.daya_kw > 0 and h.panas_kw == 0
+    uap_m3_thn = h.produk.air_kg_jam * 8760 / 1000
+    assert h.luas_tambak_ha == pytest.approx(uap_m3_thn / (1.0 * 0.5) / 1e4)
+    assert h.produk.nama.startswith("Penguapan")
+    r = rn.HasilRantai([h], True, "", umpan)
+    assert rn.air_tawar_kg_jam(r) == 0                      # air yang menguap bukan produk
+
+
+def test_kemurnian_turun_bila_cairan_terbawa_naik():
+    umpan = rn.Aliran("Brine", air_kg_jam=13616.0, tds_kg_jam=4784.0, komposisi=KOMP_BRINE)
+    murni = [rn.jalankan_tahap("KRISTAL_SEDERHANA", umpan, param=rn.ParameterRantai(cairan_terbawa=x)).kemurnian_persen
+             for x in (0.0, 0.05, 0.2)]
+    assert 95 < murni[0] <= 100 and murni[0] > murni[1] > murni[2]
+
+
+def test_rantai_default_memakai_kristalisator_watertap(hasil_default):
+    s, r = hasil_default
+    h = r.tahap[-1]
+    assert h.model_id == "KRISTAL_WT" and h.sukses
+    assert h.panas_kw > 0 and h.kristal_kg_jam > 0
+    assert 90 < h.kemurnian_persen < 100
+    p = hitung_plant(r, 500_000, 500, s.ekonomi)
+    assert p.energi_panas_kwh_per_t > 0 and p.co2_t_thn > p.energi_mwh_thn * s.ekonomi.faktor_emisi_kg_kwh
+
+
+@pytest.mark.parametrize("mid", ["OARO", "ED_PEM", "MD_PEM"])
+def test_model_pemekatan_alternatif(pelari_default, mid):
+    s, _, pel = pelari_default
+    k = replace(s.konfig, model={**s.konfig.model, "pemekatan": mid})
+    r = rn.jalankan_rantai(k, jalankan=pel)
+    assert r.sukses, r.pesan
+    for b in rn.neraca_massa(r):
+        assert abs(b["Galat TDS (%)"]) < 1.0 and abs(b["Galat air (%)"]) < 1.0, b

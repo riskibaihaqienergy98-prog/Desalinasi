@@ -4,9 +4,15 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi garam dan air tawar
 dari air laut — **NF → SWRO → LSRRO → MVC/Kristalisasi → NaCl** — berbasis model
 [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0.
 
-> Status: **v0.4 — Tahap 4 (skenario, sweep, tornado)**.
+> Status: **v0.5 — Tahap 5 (model tambahan)**.
 
 ## Fitur saat ini
+
+- **Model tambahan** — pemekatan brine: LSRRO, OARO, elektrodialisis, membrane distillation;
+  kristalisasi: Crystallizer NaCl WaterTAP (pemanas uap), tambak evaporasi tenaga surya (model
+  sederhana, bukan WaterTAP), atau neraca massa sederhana. Perkiraan kemurnian NaCl kristal,
+  energi termal, emisi CO₂ dari listrik + uap, dan luas tambak. Crystallizer dan MD tidak punya
+  `_ui.py` di WaterTAP, sehingga definisi inputnya dibuat aplikasi ini dengan format yang sama.
 
 - **Perbandingan skenario** — pilih satu atau lebih model per tahap (mis. SWRO dengan PX,
   pompa-turbin, atau tanpa ERD; dengan/tanpa NF; dengan/tanpa LSRRO). Semua kombinasi (maks. 8)
@@ -95,6 +101,8 @@ packages.txt         pustaka sistem Linux untuk solver (dibaca Streamlit Cloud)
 - **NF untuk air laut.** Flowsheet NF-DSPM-DE bawaan dikalibrasi untuk air payau. Mode rantai
   memakai simulasi NF (tekanan & recovery di-fix) dengan parameter membran default yang
   dikalibrasi (pori 0,40 nm) agar rejeksi sesuai rentang literatur NF air laut (ASUMSI).
+- **Ion exchange tidak dipakai di rantai.** Resin IX cepat jenuh oleh Mg²⁺/Na⁺ pada salinitas
+  air laut; fungsi softening sudah dijalankan oleh NF.
 - **Menambah/merevisi terjemahan.** Ubah `data/terjemahan.csv`, lalu jalankan
   `python tools/ekstrak_teks.py` untuk melihat istilah yang belum diterjemahkan.
   Kunci boleh memakai templat angka, mis. `RO Stage {0} width` → `Lebar RO tahap {0}`.

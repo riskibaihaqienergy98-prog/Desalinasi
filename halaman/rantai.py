@@ -111,18 +111,42 @@ def _form_model(mid: str) -> None:
             "Target salinitas brine keluar MVC (fraksi massa TDS)", 0.05, 0.30,
             float(k.param.target_brine_mvc), 0.01, key=f"brine_{v}",
             help="Recovery MVC dihitung otomatis dari salinitas umpan dan target ini. NaCl jenuh ≈ 0,264."))
-    if mid == "KRISTAL_SEDERHANA":
-        st.warning("Model sederhana berbasis ASUMSI; diganti model Crystallizer WaterTAP di tahap 5.",
-                   icon=":material/info:")
-        c = st.columns(4)
+    if m.tahap == "kristal":
+        st.markdown("**Parameter kristalisasi** (berlaku untuk semua model kristalisasi)")
+        c = st.columns(2)
         k.param = replace(
             k.param,
-            yield_nacl=c[0].number_input("Yield NaCl (fraksi)", 0.1, 1.0, float(k.param.yield_nacl), 0.05, key=f"yield_{v}"),
-            energi_kristal_kwh_t=c[1].number_input("Energi (kWh/t NaCl)", 0.0, 2000.0,
+            yield_nacl=c[0].number_input("Yield NaCl (fraksi NaCl tersedia yang mengkristal)", 0.1, 0.99,
+                                         float(k.param.yield_nacl), 0.05, key=f"yield_{v}"),
+            cairan_terbawa=c[1].number_input("Cairan induk terbawa (fraksi massa kristal) — untuk kemurnian", 0.0, 0.5,
+                                             float(k.param.cairan_terbawa), 0.01, key=f"terbawa_{v}"),
+        )
+    if mid == "KRISTAL_SEDERHANA":
+        st.warning("Model sederhana berbasis ASUMSI (pembanding cepat).", icon=":material/info:")
+        c = st.columns(3)
+        k.param = replace(
+            k.param,
+            energi_kristal_kwh_t=c[0].number_input("Energi (kWh/t NaCl)", 0.0, 2000.0,
                                                    float(k.param.energi_kristal_kwh_t), 10.0, key=f"ekr_{v}"),
-            capex_kristal_usd_per_t_thn=c[2].number_input("CAPEX (USD per t/tahun)", 0.0, 5000.0,
+            capex_kristal_usd_per_t_thn=c[1].number_input("CAPEX (USD per t/tahun)", 0.0, 5000.0,
                                                           float(k.param.capex_kristal_usd_per_t_thn), 10.0, key=f"ckr_{v}"),
-            fraksi_bittern=c[3].number_input("TDS bittern (fraksi)", 0.27, 0.45, float(k.param.fraksi_bittern), 0.01, key=f"bit_{v}"),
+            fraksi_bittern=c[2].number_input("TDS bittern (fraksi)", 0.27, 0.45, float(k.param.fraksi_bittern), 0.01, key=f"bit_{v}"),
+        )
+    if mid == "TAMBAK_SURYA":
+        st.warning("Model sederhana buatan sendiri, **bukan WaterTAP**. Semua parameter ASUMSI — ganti dengan data "
+                   "iklim dan biaya lokasi.", icon=":material/info:")
+        c = st.columns(5)
+        k.param = replace(
+            k.param,
+            evaporasi_bersih_m_thn=c[0].number_input("Evaporasi bersih (m/tahun)", 0.05, 5.0,
+                                                     float(k.param.evaporasi_bersih_m_thn), 0.05, key=f"evap_{v}",
+                                                     help="Evaporasi tahunan dikurangi curah hujan."),
+            efisiensi_tambak=c[1].number_input("Efisiensi tambak", 0.1, 1.0, float(k.param.efisiensi_tambak), 0.05, key=f"eft_{v}"),
+            capex_tambak_usd_m2=c[2].number_input("Biaya tambak (USD/m²)", 0.0, 200.0,
+                                                  float(k.param.capex_tambak_usd_m2), 1.0, key=f"ctb_{v}"),
+            energi_tambak_kwh_m3=c[3].number_input("Energi pompa (kWh/m³ brine)", 0.0, 10.0,
+                                                   float(k.param.energi_tambak_kwh_m3), 0.1, key=f"etb_{v}"),
+            fraksi_bittern=c[4].number_input("TDS bittern (fraksi)", 0.27, 0.45, float(k.param.fraksi_bittern), 0.01, key=f"bit2_{v}"),
         )
     if not m.katalog:
         return
@@ -186,6 +210,9 @@ with tab[-1]:
         suku_bunga=c[1].number_input("Suku bunga / diskonto (fraksi)", 0.0, 0.5, float(e.suku_bunga), 0.01, key=f"sb_{v}"),
         umur_tahun=int(c[2].number_input("Umur plant (tahun)", 1, 50, int(e.umur_tahun), key=f"umur_{v}")),
         jam_operasi=c[3].number_input("Jam operasi (jam/tahun)", 1.0, 8760.0, float(e.jam_operasi), 100.0, key=f"jam_{v}"),
+        faktor_emisi_panas_kg_kwh=c[0].number_input("Faktor emisi panas (kg CO₂/kWh termal)", 0.0,
+                                                    value=float(e.faktor_emisi_panas_kg_kwh), step=0.01, key=f"fep_{v}",
+                                                    help="Untuk uap kristalisator. Contoh: boiler gas alam ±0,2–0,25."),
     )
 
 # ---------------------------------------------------------- jalankan & simpan
@@ -249,7 +276,8 @@ if len(daftar) > 1:
                 b.update({"Biaya bersih (Rp/t)": p.biaya_bersih_per_t_rp, "Biaya (Rp/t)": p.biaya_per_t_rp,
                           "Energi (kWh/t)": p.energi_kwh_per_t, "CAPEX (Rp miliar)": p.capex_rp / 1e9,
                           "Air laut (m³/jam)": p.debit_air_laut_m3_jam, "Air tawar (m³/hari)": p.air_tawar_m3_thn / 365,
-                          "CO₂ (t/thn)": p.co2_t_thn, "Payback (thn)": p.payback_thn})
+                          "CO₂ (t/thn)": p.co2_t_thn, "Payback (thn)": p.payback_thn,
+                          "Panas (kWh_th/t)": p.energi_panas_kwh_per_t, "Kemurnian (%)": p.kemurnian_persen})
             except ValueError:
                 pass
         baris.append(b)
@@ -295,10 +323,17 @@ m[1].metric("Biaya bersih per ton", rp(p.biaya_bersih_per_t_rp), help="Setelah d
 m[2].metric("CAPEX", rp(p.capex_rp))
 m[3].metric("Payback sederhana", "–" if p.payback_thn is None else f"{format_angka(p.payback_thn, 1)} tahun")
 m = st.columns(4)
-m[0].metric("Daya terpasang", f"{format_angka(p.daya_mw, 1)} MW")
-m[1].metric("Emisi CO₂", f"{format_angka(p.co2_t_thn, 0)} t/thn")
+m[0].metric("Daya listrik", f"{format_angka(p.daya_mw, 1)} MW")
+m[1].metric("Emisi CO₂", f"{format_angka(p.co2_t_thn, 0)} t/thn", help="Listrik + panas (uap), memakai faktor emisi di tab Ekonomi.")
 m[2].metric("Bittern", f"{format_angka(p.bittern_m3_thn / 365, 0)} m³/hari")
 m[3].metric("Konsentrat NF dibuang", f"{format_angka(p.konsentrat_nf_m3_thn / 365, 0)} m³/hari")
+m = st.columns(4)
+m[0].metric("Kemurnian NaCl (perkiraan)", "–" if p.kemurnian_persen is None else f"{format_angka(p.kemurnian_persen, 1)} %",
+            help="Perkiraan kasar: gipsum ikut mengendap + cairan induk yang menempel pada kristal (ASUMSI).")
+m[1].metric("Energi termal", f"{format_angka(p.energi_panas_kwh_per_t, 0)} kWh_th/t NaCl",
+            help="Panas untuk kristalisator (uap). Biaya uap sudah termasuk dalam OPEX.")
+m[2].metric("Panas terpasang", f"{format_angka(p.panas_mw, 1)} MW_th")
+m[3].metric("Luas tambak surya", "–" if p.luas_tambak_ha is None else f"{format_angka(p.luas_tambak_ha, 0)} ha")
 
 # ---- Sankey aliran massa (t/jam, skala plant)
 f = p.faktor
@@ -319,6 +354,14 @@ def _hub(a, b, kg_jam):
         link["label"].append(f"{format_angka(kg_jam * f / 1000, 1)} t/jam")
 
 
+def _tujuan_produk(a) -> str:
+    if a.nama.startswith("Penguapan"):
+        return "Penguapan ke atmosfer"
+    if a.nama.startswith("Diluat"):
+        return "Diluat ED (payau)"
+    return "Air tawar"
+
+
 asal = "Air laut"
 for h in r.tahap:
     if h.model_id.startswith("LEWATI"):
@@ -331,9 +374,9 @@ for h in r.tahap:
     elif h.tahap == "kristal":
         _hub(nama, "NaCl (kristal)", h.kristal_kg_jam)
         _hub(nama, "Bittern", h.konsentrat.massa_kg_jam)
-        _hub(nama, "Air tawar", h.produk.massa_kg_jam)
+        _hub(nama, _tujuan_produk(h.produk), h.produk.massa_kg_jam)
     else:
-        _hub(nama, "Air tawar", h.produk.massa_kg_jam)
+        _hub(nama, _tujuan_produk(h.produk), h.produk.massa_kg_jam)
         asal = nama
 fig = go.Figure(go.Sankey(
     node={"label": node, "pad": 18, "thickness": 16},
@@ -369,7 +412,11 @@ st.dataframe(neraca.style.format(precision=3, decimal=","), hide_index=True, wid
 st.subheader("Energi & biaya per tahap")
 rinci = pd.DataFrame(p.rincian)
 g1, g2 = st.columns(2)
-g1.plotly_chart(px.bar(rinci, x="Tahap", y="Energi (kWh/t NaCl)", title="Energi per ton NaCl"), width="stretch")
+energi = rinci.melt(id_vars="Tahap", value_vars=["Energi (kWh/t NaCl)", "Panas (kWh_th/t NaCl)"],
+                    var_name="Jenis", value_name="kWh/t NaCl")
+energi["Jenis"] = energi["Jenis"].map({"Energi (kWh/t NaCl)": "Listrik", "Panas (kWh_th/t NaCl)": "Panas (termal)"})
+g1.plotly_chart(px.bar(energi, x="Tahap", y="kWh/t NaCl", color="Jenis", barmode="group", title="Energi per ton NaCl"),
+                width="stretch")
 biaya = rinci.melt(id_vars="Tahap", value_vars=["Modal tahunan (Rp/t NaCl)", "Listrik (Rp/t NaCl)", "OPEX lain (Rp/t NaCl)"],
                    var_name="Komponen", value_name="Rp/t NaCl")
 g2.plotly_chart(px.bar(biaya, x="Tahap", y="Rp/t NaCl", color="Komponen", title="Biaya per ton NaCl"), width="stretch")
