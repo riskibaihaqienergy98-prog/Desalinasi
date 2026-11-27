@@ -27,6 +27,9 @@ navigasi = st.navigation(
             st.Page("halaman/analisis.py", title="Analisis Sensitivitas", icon=":material/insights:"),
             st.Page("halaman/model_tunggal.py", title="Model Tunggal", icon=":material/tune:"),
         ],
+        "Dokumentasi": [
+            st.Page("halaman/metodologi.py", title="Metodologi", icon=":material/menu_book:"),
+        ],
         "Uji sistem": [
             st.Page("halaman/uji_ro.py", title="Uji Model RO (skala)", icon=":material/science:"),
         ],

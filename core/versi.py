@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "0.6.0"
+VERSI_APLIKASI = "1.0.0"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -10,5 +10,5 @@ PETA_JALAN = [
     (4, "Multi-model per tahap, perbandingan skenario, parameter sweep, tornado", "selesai"),
     (5, "Model tambahan: OARO, MD, ED, Crystallizer, tambak surya, kemurnian", "selesai"),
     (6, "Laporan PDF \"Desalination Plant Result\"", "selesai"),
-    (7, "Metodologi, README, pengujian lengkap, rilis v1.0", "berjalan"),
+    (7, "Metodologi, README, pengujian lengkap, rilis v1.0", "selesai"),
 ]

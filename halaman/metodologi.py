@@ -1,0 +1,178 @@
+"""Tahap 7: Metodologi — penjelasan model, asumsi, rumus, validasi, dan referensi."""
+import pandas as pd
+import streamlit as st
+
+from core import flowsheet_ui as fu
+from core import rantai as rn
+
+st.title("Metodologi")
+st.caption("Ringkasan cara kerja aplikasi untuk keperluan dokumentasi dan bab metodologi laporan.")
+
+st.header("1. Gambaran umum")
+st.markdown(
+    """
+Aplikasi ini adalah antarmuka web di atas pustaka **WaterTAP** (Water Treatment Technoeconomic
+Assessment Platform) yang dibangun di atas **IDAES** dan **Pyomo**, dengan solver **IPOPT**.
+WaterTAP dipakai sebagai pustaka tanpa diubah. Ada dua mode:
+
+* **Model Tunggal** — menjalankan satu flowsheet WaterTAP dengan definisi input/output yang sama seperti
+  aplikasi resmi WaterTAP (Flowsheet Processor): opsi konfigurasi, nilai, status *fixed*/bebas, dan batas.
+* **Rantai Proses** — merangkai beberapa flowsheet menjadi rantai produksi garam:
+  air laut → pretreatment (NF) → desalinasi utama (SWRO) → pemekatan brine → evaporasi termal (MVC) →
+  kristalisasi → NaCl. Setiap tahap boleh memiliki lebih dari satu model untuk dibandingkan.
+"""
+)
+
+st.header("2. Model yang dipakai")
+baris = []
+for kunci, judul in rn.TAHAP:
+    for m in rn.model_untuk_tahap(kunci):
+        sumber = ("Bukan model — tahap dilewati" if m.id.startswith("LEWATI") else
+                  "Model sederhana buatan aplikasi (bukan WaterTAP)" if m.id in ("TAMBAK_SURYA", "KRISTAL_SEDERHANA") else
+                  "WaterTAP, definisi input dibuat aplikasi" if m.id in ("KRISTAL_WT", "MD_PEM") else
+                  "WaterTAP (definisi input resmi `_ui.py`)")
+        baris.append({"Tahap": judul, "Model": m.nama, "Sumber": sumber, "Keterangan": m.keterangan})
+st.dataframe(pd.DataFrame(baris), hide_index=True, width="stretch")
+st.markdown(
+    """
+Mode Model Tunggal menyediakan ke-12 flowsheet resmi WaterTAP yang memiliki `_ui.py` (RO, SWRO, NF, LSRRO,
+OARO, MVC, ED, generic train, GAC, dye, BSM2, BSM2-P) ditambah Crystallizer dan MD.
+
+**Ion exchange tidak dipakai di rantai.** Pada salinitas air laut, resin penukar ion cepat jenuh oleh Mg²⁺ dan
+Na⁺ yang konsentrasinya ratusan kali lipat Ca²⁺, sehingga tidak praktis. Fungsi pelunakan (*softening*) sudah
+dijalankan oleh tahap NF.
+"""
+)
+
+st.header("3. Merangkai tahap (rantai berurutan)")
+st.markdown(
+    """
+Tahap dihitung **berurutan**: aliran keluar satu tahap menjadi umpan tahap berikutnya. Pada tahap
+pretreatment yang diteruskan adalah **permeat**; pada tahap lain yang diteruskan adalah **konsentrat/brine**
+karena garam yang dipekatkan. Antar tahap dibawa laju massa **air** dan **TDS** (kg/jam) serta
+**komposisi ion relatif** dari tahap NF.
+
+* NF memakai model multi-ion (Na⁺, K⁺, Ca²⁺, Mg²⁺, SO₄²⁻, HCO₃⁻, Cl⁻); Cl⁻ dapat dihitung dari neraca muatan.
+* Setelah NF, model hanya mengenal TDS (dianggap NaCl untuk paket properti NaCl, atau TDS untuk paket air laut).
+  Komposisi ion relatif dianggap tetap dan dipakai untuk menghitung NaCl yang dapat mengkristal serta kemurnian.
+* Model NF memakai densitas konstan 1000 kg/m³; konsentrasi umpan NF dikoreksi agar rasio TDS/air sama persis
+  dengan aliran masuk sehingga neraca massa tertutup.
+* Daur ulang antar tahap tidak dimodelkan dan rantai tidak dioptimasi secara bersamaan.
+"""
+)
+
+st.header("4. Skala plant: modul identik paralel")
+st.markdown(
+    """
+Flowsheet WaterTAP dikalibrasi pada debit acuan tertentu dan sering gagal konvergen jauh dari debit itu.
+Karena itu setiap tahap disolve pada **debit acuan WaterTAP** lalu besaran ekstensif (debit, luas, daya,
+biaya) dikalikan **faktor skala** = rasio debit air umpan sebenarnya terhadap debit air model. Secara fisik ini
+setara dengan memasang modul identik secara paralel. Untuk RO 0D telah diverifikasi bahwa SEC, LCOW,
+luas/debit, dan daya/debit identik hingga 6 angka desimal untuk debit 0,36; 3,6; dan 36 m³/jam yang disolve
+langsung.
+
+Pengecualian: **kristalisator** disolve langsung pada debit per train karena korelasi biaya kapitalnya
+memiliki skala ekonomi (eksponen < 1).
+
+Karena seluruh rantai linear terhadap debit, kapasitas plant dihitung dari target produksi:
+"""
+)
+st.latex(r"Q_{\text{air laut}} = Q_{\text{basis}}\cdot\frac{\dot m_{\text{NaCl, target}}}{\dot m_{\text{NaCl, basis}}},\qquad"
+         r"N_{\text{train}} = \left\lceil \frac{Q_{\text{air laut}}}{Q_{\text{per train}}} \right\rceil")
+
+st.header("5. Kontinuasi (menggeser model ke kondisi target)")
+st.markdown(
+    """
+Setiap model dibangun pada kondisi bawaan WaterTAP (pasti konvergen), lalu variabel umpan dan input yang diubah
+pengguna **digeser bertahap** dari nilai awal ke nilai target. Pada setiap langkah model disolve; bila gagal,
+keadaan dikembalikan ke *snapshot* terakhir yang berhasil dan ukuran langkah dibagi dua (adaptif). Berbeda dengan
+utilitas *homotopy* IDAES, cara ini juga bekerja untuk flowsheet berbentuk **optimasi** (derajat kebebasan > 0),
+seperti LSRRO, OARO, dan MVC yang meminimalkan LCOW.
+
+Pada parameter sweep, model tiap tahap disimpan di memori (*warm start*) sehingga titik berikutnya dicapai
+dengan kontinuasi dari titik sebelumnya; titik dikunjungi berurutan "ular" agar jarak antar titik kecil.
+"""
+)
+
+st.header("6. Kalibrasi NF untuk air laut")
+kat = fu.baca_katalog("NF_LAUT") or {}
+rej = [(e["name"].split(" ")[0], e["value"]) for e in kat.get("exports", []) if e["name"].endswith("obs. rejection")]
+st.markdown(
+    """
+Flowsheet NF-DSPM-DE bawaan WaterTAP memakai parameter membran NF270 yang dikalibrasi untuk air payau. Pada
+salinitas air laut, parameter bawaan menghasilkan rejeksi yang tidak realistis (misalnya rejeksi Mg²⁺ negatif)
+karena efek eksklusi Donnan tertutupi kekuatan ion yang tinggi. Mode rantai memakai NF dalam **mode simulasi**
+(tekanan dan recovery di-fix) dengan **jari-jari pori 0,40 nm** dan muatan membran −50 mol/m³ (ASUMSI hasil
+kalibrasi), sehingga rejeksi berada pada rentang tipikal NF air laut:
+"""
+)
+if rej:
+    st.dataframe(pd.DataFrame([{"Ion": i, "Rejeksi teramati (model, 30 bar, recovery 50 %)": round(v, 3)} for i, v in rej]),
+                 hide_index=False, width="content")
+
+st.header("7. Ekonomi dan lingkungan")
+st.markdown("Biaya WaterTAP (USD, tahun dasar model) dikonversi dengan kurs. Untuk setiap tahap *i*:")
+st.latex(r"\text{CRF} = \frac{i(1+i)^n}{(1+i)^n-1}")
+st.latex(r"""C_{\text{tahunan}} = \text{CRF}\cdot\sum_i \text{CAPEX}_i
+         + E_{\text{listrik}}\cdot\text{tarif} + \sum_i \text{OPEX}_{\text{lain},i}""")
+st.latex(r"""\text{Biaya per ton} = \frac{C_{\text{tahunan}}}{\dot m_{\text{NaCl}}},\qquad
+         \text{Biaya bersih per ton} = \frac{C_{\text{tahunan}} - V_{\text{air}}\cdot p_{\text{air}}}{\dot m_{\text{NaCl}}}""")
+st.latex(r"""\text{Payback} = \frac{\text{CAPEX}}{\text{Pendapatan} - \text{OPEX}},\qquad
+         \text{CO}_2 = E_{\text{listrik}}\,f_{\text{listrik}} + E_{\text{panas}}\,f_{\text{panas}}""")
+st.markdown(
+    """
+OPEX lain = biaya operasi WaterTAP dikurangi biaya listriknya (perawatan, bahan kimia, penggantian membran,
+pembuangan, uap). Energi listrik dihitung ulang dengan tarif Rupiah, sehingga perubahan kurs/tarif/harga tidak
+memerlukan simulasi ulang. Biaya dihitung tanpa skala ekonomi antar train (konservatif).
+"""
+)
+
+st.header("8. Kristalisasi, kemurnian, dan tambak surya")
+st.markdown("NaCl yang dapat mengkristal dibatasi oleh Na⁺ atau Cl⁻ yang tersedia:")
+st.latex(r"""\dot m_{\text{NaCl, tersedia}} = \dot m_{\text{TDS}}\cdot \min\!\left(\frac{w_{\text{Na}}}{M_{\text{Na}}},
+         \frac{w_{\text{Cl}}}{M_{\text{Cl}}}\right) M_{\text{NaCl}},\qquad
+         \dot m_{\text{kristal}} = Y\cdot \dot m_{\text{NaCl, tersedia}}""")
+st.markdown("Perkiraan kemurnian (% berat kering) menganggap gipsum ikut mengendap dan sebagian cairan induk menempel:")
+st.latex(r"""\text{Kemurnian} = \frac{\dot m_{\text{kristal}}}{\dot m_{\text{kristal}} + \dot m_{\text{gipsum}}
+         + \phi\,\dot m_{\text{kristal}}\,\frac{\dot m_{\text{non-NaCl}}}{\dot m_{\text{bittern}}}}""")
+st.markdown("Tambak surya (model sederhana, bukan WaterTAP) menghitung luas dari laju evaporasi bersih:")
+st.latex(r"A = \frac{\dot V_{\text{uap}}\;[\text{m}^3/\text{tahun}]}{e_{\text{bersih}}\;[\text{m/tahun}]\cdot\eta}")
+
+st.header("9. Validasi dan pengujian")
+st.markdown(
+    """
+* **Dibandingkan dengan hasil WaterTAP 1.8.0 sebelumnya** (skrip pengguna): LSRRO 3 tahap, umpan 66 g/L,
+  recovery ±60 % → SEC 9,60 kWh/m³ (sebelumnya 9,86) dan brine 163 g/L (167); MVC umpan ±0,15 → brine 0,26
+  → SEC 24,9 kWh/m³ (25,7).
+* **Invariansi skala RO** terverifikasi hingga 6 desimal (bagian 4).
+* **Neraca massa** diperiksa otomatis setiap run; pada skenario default galat < 0,001 %.
+* **Pengujian otomatis** (pytest) dijalankan di GitHub Actions pada setiap perubahan kode: model, rantai penuh,
+  model alternatif, sweep/tornado, laporan PDF, terjemahan, dan semua halaman aplikasi.
+"""
+)
+
+st.header("10. Batasan dan pengembangan lanjutan")
+st.markdown(
+    """
+* Hasil untuk tahap **screening/studi kelayakan awal**, bukan desain detail.
+* Rantai berurutan tanpa daur ulang dan tanpa optimasi lintas tahap.
+* Model setelah NF hanya mengenal TDS/NaCl; presipitasi CaSO₄/Mg tidak dimodelkan secara termodinamika.
+* ED satu stack dan MD dengan pemanas listrik bersifat pembanding; MD layak bila tersedia panas buangan.
+* Biaya dalam USD tahun dasar model tanpa koreksi inflasi; tanpa skala ekonomi antar train.
+* Nilai ekonomi, faktor emisi, parameter tambak, dan kemurnian adalah ASUMSI yang perlu diganti data lokasi.
+
+Ide pengembangan: optimasi lintas tahap, daur ulang diluat/kondensat, model presipitasi multi-garam
+(mis. dengan Reaktoro), dan kalibrasi NF dengan data uji membran sebenarnya.
+"""
+)
+
+st.header("11. Referensi")
+st.markdown(
+    """
+* WaterTAP — National Alliance for Water Innovation (NAWI), https://github.com/watertap-org/watertap (BSD-3-Clause).
+* IDAES Process Modeling Framework — https://idaes.org.
+* Pyomo — Python Optimization Modeling Objects — https://www.pyomo.org.
+* IPOPT — Interior Point Optimizer — https://github.com/coin-or/Ipopt.
+* Streamlit — https://streamlit.io.
+"""
+)

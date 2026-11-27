@@ -16,6 +16,22 @@ st.write(
     "[WaterTAP](https://github.com/watertap-org/watertap)."
 )
 
+with st.container(border=True):
+    st.markdown(
+        """
+**Cara memakai**
+1. Buka **Rantai Proses** — preset *Skema 3 (default)* sudah termuat. Periksa umpan, input tiap tahap,
+   dan parameter ekonomi (nilai bertanda ASUMSI perlu diganti data terbaru).
+2. Pilih lebih dari satu model pada suatu tahap bila ingin membandingkan skenario, lalu klik **Jalankan**
+   (run pertama ±2–4 menit).
+3. Pilih skenario terbaik, tinjau hasil, dan (opsional) lakukan sweep/tornado di **Analisis Sensitivitas**.
+4. Kembali ke **Rantai Proses** → **Buat laporan PDF** untuk mengunduh *Desalination Plant Result*.
+
+Untuk menjalankan satu model WaterTAP secara mandiri, gunakan **Model Tunggal**. Penjelasan model dan
+asumsi ada di **Metodologi**.
+"""
+    )
+
 kiri, kanan = st.columns([3, 2], gap="large")
 
 with kiri:
