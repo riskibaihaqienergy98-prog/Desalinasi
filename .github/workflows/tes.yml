@@ -1,0 +1,40 @@
+name: Tes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Pasang pustaka sistem (sama dengan packages.txt)
+        run: |
+          sudo apt-get update
+          xargs -a packages.txt sudo apt-get install -y
+
+      - name: Pasang paket Python
+        run: pip install -r requirements-dev.txt
+
+      - name: Siapkan solver IPOPT (jalur yang sama dengan Streamlit Cloud)
+        run: |
+          python -c "
+          from core.solver import pastikan_solver
+          s = pastikan_solver()
+          print('\n'.join(s.log))
+          print('tersedia:', s.tersedia, '|', s.versi, '| distro:', s.distro)
+          raise SystemExit(0 if s.tersedia else 1)
+          "
+
+      - name: Jalankan tes
+        run: pytest -q
