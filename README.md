@@ -4,9 +4,18 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi garam dan air tawar
 dari air laut — **NF → SWRO → LSRRO → MVC/Kristalisasi → NaCl** — berbasis model
 [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0.
 
-> Status: **v0.1 — Tahap 1 (fondasi & uji deploy)**. Saat ini tersedia halaman
-> uji model *RO with energy recovery* untuk memastikan WaterTAP dan solver IPOPT
-> berjalan di server.
+> Status: **v0.2 — Tahap 2 (Mode Model Tunggal)**.
+
+## Fitur saat ini
+
+- **Model Tunggal** — menjalankan ke-12 flowsheet UI resmi WaterTAP (RO, SWRO, NF,
+  LSRRO, OARO, MVC, ED, generic train, GAC, dye, BSM2, BSM2-P) dengan input yang sama
+  seperti aplikasi resmi WaterTAP: opsi konfigurasi, nilai, status *fixed*/bebas, dan
+  batas bawah–atas. Tampilan **Ringkas** (±10 input utama) atau **Lengkap** (semua input).
+  Hasil dapat diunduh (CSV) dan konfigurasi dapat disimpan/dimuat ulang (JSON).
+- **Bahasa Indonesia penuh** — 1.649 istilah WaterTAP diterjemahkan lewat
+  `data/terjemahan.csv` (898 entri) + aturan pola untuk istilah berulang.
+- **Uji Model RO (skala)** — model RO dengan penskalaan modul paralel untuk debit plant.
 
 ## Menjalankan di laptop (Windows)
 
@@ -46,6 +55,10 @@ app.py               file utama Streamlit (login + navigasi)
 halaman/             halaman-halaman aplikasi
 core/                autentikasi, penyiapan solver, utilitas tampilan
 models/              adapter model WaterTAP (satu file per model)
+data/katalog/        definisi input/output tiap flowsheet (hasil tools/buat_katalog.py)
+data/terjemahan.csv  kamus Inggris -> Indonesia (boleh direvisi langsung)
+data/ringkas.json    daftar input utama per flowsheet untuk tampilan Ringkas
+tools/               alat pengembang: buat_katalog.py, ekstrak_teks.py
 tests/               tes otomatis (pytest)
 requirements.txt     paket Python (versi dikunci)
 packages.txt         pustaka sistem Linux untuk solver (dibaca Streamlit Cloud)
@@ -59,6 +72,9 @@ packages.txt         pustaka sistem Linux untuk solver (dibaca Streamlit Cloud)
   konsentrasi terbukti identik (6 desimal) terhadap solve langsung.
 - **Solver di Linux.** IDAES tidak mengenali Debian 11/12 secara otomatis, sehingga
   `core/solver.py` mencoba build `ubuntu2204`, `ubuntu2004`, lalu `el8`.
+- **Menambah/merevisi terjemahan.** Ubah `data/terjemahan.csv`, lalu jalankan
+  `python tools/ekstrak_teks.py` untuk melihat istilah yang belum diterjemahkan.
+  Kunci boleh memakai templat angka, mis. `RO Stage {0} width` → `Lebar RO tahap {0}`.
 - **Password** tidak pernah disimpan di repo; hanya di `.streamlit/secrets.toml`
   (lokal, di-*ignore*) dan di Secrets Streamlit Cloud.
 

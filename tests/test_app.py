@@ -44,6 +44,41 @@ def test_password_benar_membuka_beranda():
     assert any("Solver siap" in s.value for s in at.success)
 
 
+def _tombol(at: AppTest, label: str):
+    return next(b for b in at.button if b.label == label)
+
+
+def test_model_tunggal_bangun_dan_jalankan_ro():
+    at = _masuk(_aplikasi())
+    at.switch_page("halaman/model_tunggal.py").run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key="mt_pilih").value == "RO"
+    _tombol(at, "Bangun model").click().run()
+    assert not at.exception, at.exception
+    assert any("Hasil awal" in s.value for s in at.success)
+    # Input Ringkas dalam Bahasa Indonesia
+    label_input = [n.label for n in at.number_input]
+    assert any("Laju alir massa air umpan" in lbl for lbl in label_input), label_input
+    _tombol(at, "Jalankan simulasi").click().run()
+    assert not at.exception, at.exception
+    assert any("Solusi optimal" in s.value for s in at.success)
+    assert {m.label for m in at.metric} >= {"LCOW", "SEC"}
+
+
+def test_model_tunggal_mode_lengkap():
+    at = _masuk(_aplikasi())
+    at.switch_page("halaman/model_tunggal.py").run()
+    _tombol(at, "Bangun model").click().run()
+    at.get("button_group")[0].set_value("Lengkap").run()
+    assert not at.exception, at.exception
+    label = [e.label for e in at.expander]
+    assert any(lbl.startswith("Umpan") for lbl in label), label
+    assert any(lbl.startswith("Biaya sistem") for lbl in label), label
+    _tombol(at, "Jalankan simulasi").click().run()
+    assert not at.exception, at.exception
+    assert any("Solusi optimal" in s.value for s in at.success)
+
+
 def test_uji_ro_menjalankan_model():
     at = _masuk(_aplikasi())
     at.switch_page("halaman/uji_ro.py").run()

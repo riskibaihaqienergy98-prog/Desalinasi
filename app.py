@@ -22,8 +22,11 @@ navigasi = st.navigation(
         "Umum": [
             st.Page("halaman/beranda.py", title="Beranda", icon=":material/home:", default=True),
         ],
-        "Tahap 1 · Uji": [
-            st.Page("halaman/uji_ro.py", title="Uji Model RO", icon=":material/science:"),
+        "Simulasi": [
+            st.Page("halaman/model_tunggal.py", title="Model Tunggal", icon=":material/tune:"),
+        ],
+        "Uji sistem": [
+            st.Page("halaman/uji_ro.py", title="Uji Model RO (skala)", icon=":material/science:"),
         ],
     }
 )
