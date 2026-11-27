@@ -36,6 +36,29 @@ FLOWSHEET = {
 }
 
 
+# Varian untuk Mode Rantai: id -> (id flowsheet, opsi build). NF_LAUT dibuat lewat core.rantai.
+VARIAN = {"RO_PX": ("RO", {"ERD_type": "pressure_exchanger"})}
+RANTAI = ("NF_LAUT",)
+
+
+def katalog_rantai(mid: str) -> dict:
+    """Katalog model rantai setelah digeser ke kondisi preset Skema 3 (air laut)."""
+    sys.path.insert(0, str(AKAR))
+    from core.preset import muat_preset
+    from core.rantai import MODEL, aliran_air_laut, jalankan_tahap
+
+    s = muat_preset("Skema 3 (default)")
+    umpan = aliran_air_laut(s.konfig.debit_basis_m3_jam, s.konfig.ion_mg_L)
+    t0 = time.perf_counter()
+    h = jalankan_tahap(mid, umpan, s.konfig.input_pengguna.get(mid, {}), s.konfig.opsi_pengguna.get(mid, {}), s.konfig.param)
+    if not h.sukses:
+        raise RuntimeError(h.pesan)
+    return {"id": mid, "modul": f"core.rantai:{mid}", "nama": MODEL[mid].nama, "deskripsi": MODEL[mid].keterangan,
+            "build_options": {}, "waktu_build_detik": round(time.perf_counter() - t0, 2), "diagram": None,
+            "exports": [{k: (_angka(v) if k in ("value", "lb", "ub") else v) for k, v in e.items()} for e in h.keluaran],
+            "status_solve": "optimal", "waktu_solve_detik": 0.0}
+
+
 def _angka(x):
     try:
         return None if x is None else float(x)
@@ -49,9 +72,14 @@ def katalog_satu(fid: str) -> dict:
     for nama in ("idaes", "pyomo", "watertap"):
         logging.getLogger(nama).setLevel(logging.ERROR)
 
-    modul = import_module(FLOWSHEET[fid])
+    if fid in RANTAI:
+        return katalog_rantai(fid)
+    induk, opsi_varian = VARIAN.get(fid, (fid, {}))
+    modul = import_module(FLOWSHEET[induk])
     fsi = modul.export_to_ui()
-    hasil: dict = {"id": fid, "modul": FLOWSHEET[fid], "nama": fsi.fs_exp.name}
+    for k, v in opsi_varian.items():
+        fsi.fs_exp.build_options[k].value = v
+    hasil: dict = {"id": fid, "modul": FLOWSHEET[induk], "nama": fsi.fs_exp.name}
     hasil["deskripsi"] = fsi.fs_exp.description
     hasil["build_options"] = {
         k: {
@@ -115,7 +143,7 @@ def main(argv: list[str]) -> int:
             data = katalog_satu(fid)
             data["status"] = "ok"
         except Exception as exc:
-            data = {"id": fid, "modul": FLOWSHEET[fid], "status": "gagal", "pesan": f"{type(exc).__name__}: {exc}"[:500]}
+            data = {"id": fid, "status": "gagal", "pesan": f"{type(exc).__name__}: {exc}"[:500]}
         FOLDER.mkdir(parents=True, exist_ok=True)
         (FOLDER / f"{fid}.json").write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
         return 0
@@ -132,7 +160,7 @@ def main(argv: list[str]) -> int:
         except subprocess.TimeoutExpired:
             FOLDER.mkdir(parents=True, exist_ok=True)
             (FOLDER / f"{fid}.json").write_text(
-                json.dumps({"id": fid, "modul": FLOWSHEET[fid], "status": "timeout"}), encoding="utf-8"
+                json.dumps({"id": fid, "status": "timeout"}), encoding="utf-8"
             )
         f = FOLDER / f"{fid}.json"
         info = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"status": "tidak ada keluaran"}

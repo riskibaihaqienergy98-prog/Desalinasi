@@ -1,0 +1,573 @@
+"""Mesin Mode Rantai Proses: air laut -> NF -> SWRO -> LSRRO -> MVC -> kristalisasi -> NaCl.
+
+Prinsip
+-------
+* Setiap tahap memakai FlowsheetInterface WaterTAP (definisi input `_ui.py`), sehingga
+  input yang bisa diubah pengguna sama dengan aplikasi WaterTAP.
+* Model dibangun pada kondisi bawaan WaterTAP (pasti konvergen), lalu umpan dan input
+  pengguna digeser ke target lewat **kontinuasi** (langkah adaptif + snapshot).
+* Setiap tahap di-solve pada debit acuan WaterTAP lalu besaran ekstensif dikalikan
+  faktor skala (= modul identik dipasang paralel). Rantai menjadi linear terhadap debit.
+* Antar tahap dibawa massa air & TDS (kg/jam) dan komposisi ion relatif dari NF.
+  Model setelah NF hanya mengenal TDS/NaCl; komposisi ion dianggap tetap (asumsi).
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import math
+import time
+from dataclasses import dataclass, field, replace
+from typing import Any, Callable
+
+from core import flowsheet_ui as fu
+
+# ----------------------------------------------------------------- kimia
+MW_ION = {"Na_+": 22.99, "K_+": 39.10, "Ca_2+": 40.08, "Mg_2+": 24.305,
+          "SO4_2-": 96.06, "HCO3_-": 61.02, "Cl_-": 35.45}
+MUATAN = {"Na_+": 1, "K_+": 1, "Ca_2+": 2, "Mg_2+": 2, "SO4_2-": -2, "HCO3_-": -1, "Cl_-": -1}
+MW_NACL = 58.44
+W_JENUH_NACL = 0.264  # fraksi massa NaCl jenuh ~25 °C
+
+
+def cl_neraca_muatan(ion_mg_L: dict[str, float]) -> float:
+    """Cl⁻ (mg/L) agar larutan netral, dari ion lain."""
+    meq = sum(MUATAN[i] * c / MW_ION[i] for i, c in ion_mg_L.items() if i != "Cl_-")
+    return max(0.0, meq * MW_ION["Cl_-"])
+
+
+def densitas_nacl(w: float) -> float:
+    """Densitas larutan NaCl (kg/m³) pendekatan linear, cukup untuk 0–26 %."""
+    return 997.0 + 750.0 * w
+
+
+@dataclass(frozen=True)
+class Aliran:
+    nama: str
+    air_kg_jam: float
+    tds_kg_jam: float
+    komposisi: tuple[tuple[str, float], ...] = ()  # fraksi massa tiap ion dalam TDS
+    debit_m3_jam: float | None = None
+
+    @property
+    def massa_kg_jam(self) -> float:
+        return self.air_kg_jam + self.tds_kg_jam
+
+    @property
+    def fraksi_massa(self) -> float:
+        return self.tds_kg_jam / self.massa_kg_jam if self.massa_kg_jam else 0.0
+
+    @property
+    def debit(self) -> float:
+        if self.debit_m3_jam is not None:
+            return self.debit_m3_jam
+        return self.massa_kg_jam / densitas_nacl(self.fraksi_massa)
+
+    @property
+    def konsentrasi_g_L(self) -> float:
+        return self.tds_kg_jam / self.debit if self.debit else 0.0
+
+    def ion_mg_L(self) -> dict[str, float]:
+        c = self.konsentrasi_g_L * 1000
+        return {i: f * c for i, f in self.komposisi}
+
+    def fraksi_nacl_tds(self) -> float:
+        """Fraksi TDS yang bisa menjadi NaCl (dibatasi Na atau Cl)."""
+        k = dict(self.komposisi)
+        if not k:
+            return 1.0
+        mol_na = k.get("Na_+", 0) / MW_ION["Na_+"]
+        mol_cl = k.get("Cl_-", 0) / MW_ION["Cl_-"]
+        return min(mol_na, mol_cl) * MW_NACL
+
+    def skala(self, k: float, nama: str | None = None) -> "Aliran":
+        return replace(self, nama=nama or self.nama, air_kg_jam=self.air_kg_jam * k,
+                       tds_kg_jam=self.tds_kg_jam * k,
+                       debit_m3_jam=None if self.debit_m3_jam is None else self.debit_m3_jam * k)
+
+
+def aliran_air_laut(debit_m3_jam: float, ion_mg_L: dict[str, float], densitas: float = 1023.0) -> Aliran:
+    tds_g_L = sum(ion_mg_L.values()) / 1000
+    tds = tds_g_L * debit_m3_jam
+    air = densitas * debit_m3_jam - tds
+    total = sum(ion_mg_L.values())
+    komp = tuple((i, c / total) for i, c in ion_mg_L.items())
+    return Aliran("Air laut", air, tds, komp, debit_m3_jam)
+
+
+# ----------------------------------------------------------------- hasil
+@dataclass
+class HasilTahap:
+    tahap: str
+    model_id: str
+    nama_model: str
+    sukses: bool
+    pesan: str
+    waktu_detik: float = 0.0
+    faktor_skala: float = 1.0
+    umpan: Aliran | None = None
+    produk: Aliran | None = None          # air tawar / permeat
+    konsentrat: Aliran | None = None      # brine / retentat / bittern
+    kristal_kg_jam: float = 0.0
+    daya_kw: float = 0.0
+    capex_usd: float = 0.0
+    opex_lain_usd_thn: float = 0.0
+    sec_kwh_m3: float | None = None
+    lcow_usd_m3: float | None = None
+    keluaran: list[dict] = field(default_factory=list)
+    peringatan: list[str] = field(default_factory=list)
+    asumsi: list[str] = field(default_factory=list)
+
+
+# ----------------------------------------------------------- kontinuasi
+def _ke_satuan_model(e, angka: float) -> float:
+    import pyomo.environ as pyo
+
+    tmp = pyo.Var(initialize=angka, units=e.ui_units)
+    tmp.construct()
+    return pyo.value(pyo.units.convert(tmp, to_units=pyo.units.get_units(e.obj)))
+
+
+def geser_ke_target(model, pasangan: list[tuple[Any, float]], langkah_awal=0.25,
+                    langkah_min=0.004, batas_langkah=80) -> tuple[bool, float]:
+    """Geser variabel fixed ke target bertahap; kembalikan (berhasil, fraksi tercapai)."""
+    import pyomo.environ as pyo
+    from idaes.core.util.model_serializer import from_json, to_json
+    from watertap.core.solvers import get_solver
+
+    pasangan = [(v, pyo.value(v), b) for v, b in pasangan if abs(pyo.value(v) - b) > 1e-12 * max(1, abs(b))]
+    if not pasangan:
+        return True, 1.0
+    solver = get_solver()
+    snap = to_json(model, return_dict=True)
+    f, langkah, n = 0.0, langkah_awal, 0
+    while f < 1 - 1e-12 and n < batas_langkah:
+        n += 1
+        fb = min(1.0, f + langkah)
+        for var, a, b in pasangan:
+            var.fix(a + fb * (b - a))
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                ok = pyo.check_optimal_termination(solver.solve(model))
+        except Exception:
+            ok = False
+        if ok:
+            f = fb
+            snap = to_json(model, return_dict=True)
+            langkah = min(langkah * 1.6, 0.5)
+        else:
+            from_json(model, sd=snap)
+            langkah /= 2
+            if langkah < langkah_min:
+                break
+    return f >= 1 - 1e-12, f
+
+
+def terapkan_dengan_kontinuasi(fsi, target_nama: dict[str, float], input_pengguna: dict[str, dict]) -> list[str]:
+    """Terapkan target umpan (per nama export) + input pengguna (per key) ke model.
+
+    Urutan: batas -> lepas (unfix) -> kunci baru di nilai sekarang -> kontinuasi nilai.
+    Melepas lebih dulu menjaga derajat kebebasan saat terjadi "tukar" variabel
+    (mis. luas membran dilepas, recovery dikunci).
+    """
+    peringatan: list[str] = []
+    ex = fsi.fs_exp.exports
+    per_nama = {e.name: e for e in ex.values()}
+    pasangan, akan_dikunci = [], []
+
+    for key, baru in input_pengguna.items():
+        e = ex.get(key)
+        if e is None or not e.is_input or e.is_readonly or not e.obj.is_variable_type():
+            peringatan.append(f"Input dilewati: {key}")
+            continue
+        for sisi, setter in (("lb", e.obj.setlb), ("ub", e.obj.setub)):
+            if sisi in baru:
+                setter(None if baru[sisi] is None else _ke_satuan_model(e, float(baru[sisi])))
+        ingin_fixed = baru.get("fixed", e.obj.fixed)
+        if not ingin_fixed:
+            e.obj.unfix()
+            continue
+        akan_dikunci.append(e.obj)
+        if baru.get("value") is not None:
+            pasangan.append((e.obj, _ke_satuan_model(e, float(baru["value"]))))
+
+    for v in akan_dikunci:
+        if not v.fixed:
+            v.fix()
+
+    for nama, nilai in target_nama.items():
+        e = per_nama.get(nama)
+        if e is None:
+            peringatan.append(f"Variabel umpan tidak ditemukan: {nama}")
+            continue
+        if not e.obj.fixed:
+            e.obj.fix()
+        pasangan.append((e.obj, _ke_satuan_model(e, float(nilai))))
+
+    ok, f = geser_ke_target(fsi.fs_exp.m, pasangan)
+    if not ok:
+        raise RuntimeError(
+            f"Kontinuasi menuju kondisi target berhenti di {f:.0%}. Kombinasi input/umpan "
+            "kemungkinan di luar jangkauan model (infeasible)."
+        )
+    return peringatan
+
+
+# ------------------------------------------------------------ model tahap
+@dataclass(frozen=True)
+class ModelTahap:
+    id: str
+    fid: str               # id flowsheet untuk terjemahan & diagram
+    nama: str
+    tahap: str
+    katalog: str           # nama file katalog untuk form input
+    opsi: tuple            # opsi build default (tuple of pairs)
+    terkunci: tuple = ()   # nama export yang diisi otomatis dari tahap sebelumnya
+    keterangan: str = ""
+
+
+TAHAP = [
+    ("pretreatment", "1 · Pretreatment / softening"),
+    ("desal", "2 · Desalinasi utama"),
+    ("pemekatan", "3 · Pemekatan brine"),
+    ("termal", "4 · Evaporasi termal"),
+    ("kristal", "5 · Kristalisasi NaCl"),
+]
+
+ION_NF = ("Na_+", "K_+", "Ca_2+", "Mg_2+", "SO4_2-", "HCO3_-", "Cl_-")
+
+MODEL: dict[str, ModelTahap] = {
+    m.id: m
+    for m in [
+        ModelTahap("NF_LAUT", "NF", "Nanofiltrasi NF-DSPM-DE (mode air laut)", "pretreatment", "NF_LAUT", (),
+                   tuple(f"{i} concentration" for i in ION_NF) + ("Feed volumetric flow rate",),
+                   "Simulasi NF multi-ion (tekanan & recovery di-fix). Parameter membran default "
+                   "dikalibrasi agar rejeksi sesuai rentang literatur NF air laut (ASUMSI)."),
+        ModelTahap("LEWATI_PRE", "", "Tanpa pretreatment", "pretreatment", "", (), (),
+                   "Air laut langsung ke desalinasi utama."),
+        ModelTahap("RO_PX", "RO", "SWRO + pressure exchanger", "desal", "RO_PX",
+                   (("ERD_type", "pressure_exchanger"),),
+                   ("Feed water mass flowrate", "Feed NaCl mass flowrate"),
+                   "RO 0D (NaCl) dengan pressure exchanger dan pompa booster."),
+        ModelTahap("LSRRO", "LSRRO", "Low-Salt-Rejection RO", "pemekatan", "LSRRO", (), (),
+                   "RO bertingkat dengan optimasi LCOW. Konsentrasi & debit umpan diisi otomatis."),
+        ModelTahap("LEWATI_PEM", "", "Tanpa pemekatan membran", "pemekatan", "", (), (),
+                   "Brine SWRO langsung ke evaporasi termal."),
+        ModelTahap("MVC", "MVC", "Mechanical Vapor Compression", "termal", "MVC", (),
+                   ("Feed mass flow", "Feed TDS mass fraction", "Volumetric recovery"),
+                   "Evaporator MVC satu tahap dengan optimasi LCOW. Recovery diatur dari target salinitas brine."),
+        ModelTahap("KRISTAL_SEDERHANA", "", "Kristalisasi (neraca massa sederhana)", "kristal", "", (), (),
+                   "Neraca massa dengan yield dan energi spesifik ASUMSI. Diganti model WaterTAP di tahap 5."),
+    ]
+}
+
+
+def model_untuk_tahap(tahap: str) -> list[ModelTahap]:
+    return [m for m in MODEL.values() if m.tahap == tahap]
+
+
+# Parameter rantai (bukan input WaterTAP) — nilai default bertanda ASUMSI di preset.
+@dataclass(frozen=True)
+class ParameterRantai:
+    target_brine_mvc: float = 0.26          # fraksi massa TDS brine keluar MVC
+    yield_nacl: float = 0.80                # fraksi NaCl yang mengkristal
+    energi_kristal_kwh_t: float = 200.0     # kWh per ton NaCl (ASUMSI)
+    capex_kristal_usd_per_t_thn: float = 0.0  # USD per (t/tahun) kapasitas (ASUMSI)
+    fraksi_bittern: float = 0.30            # fraksi massa TDS bittern
+
+
+# ------------------------------------------------------- pembangun model
+def _diam():
+    return contextlib.redirect_stdout(io.StringIO())
+
+
+def _bangun_nf_laut(build_options=None, **kw):
+    from watertap.core.solvers import get_solver
+    from watertap.flowsheets.nf_dspmde import nf
+
+    solver = get_solver()
+    m = nf.build()
+    nf.initialize(m, solver)                       # box problem air payau (DOF = 0)
+    fp = m.fs.feed.properties[0]
+    fp.flow_vol_phase["Liq"].fix()
+    for (_, ion), v in fp.conc_mass_phase_comp.items():
+        if ion != "H2O":
+            v.fix()
+            fp.flow_mol_phase_comp["Liq", ion].unfix()
+    fp.flow_mol_phase_comp["Liq", "H2O"].unfix()
+    m.fs.product.max_hardness.fix(1e5)             # batas kesadahan tidak dipakai di mode simulasi
+    m.fs.feed.properties[0].total_hardness
+    m.fs.disposal.properties[0].total_hardness
+    return m
+
+
+def _solve_sim(flowsheet=None):
+    from watertap.core.solvers import get_solver
+
+    return get_solver().solve(flowsheet)
+
+
+def buat_fsi(model: ModelTahap):
+    fu.senyapkan_log()
+    if model.id == "NF_LAUT":
+        from idaes_flowsheet_processor.api import FlowsheetInterface
+        from watertap.flowsheets.nf_dspmde import nf_ui
+
+        return FlowsheetInterface(
+            name="NF air laut", do_export=nf_ui.export_variables, do_build=_bangun_nf_laut,
+            do_solve=_solve_sim,
+            build_options={"Bypass": {"name": "Bypass", "values_allowed": ["false"], "value": "false"},
+                           "ConcentrationPolarization": {"name": "ConcentrationPolarization",
+                                                         "values_allowed": ["calculated"], "value": "calculated"}},
+        )
+    return fu.buat_interface(model.fid)
+
+
+def _opsi_build(model: ModelTahap, umpan: Aliran, opsi_pengguna: dict) -> dict:
+    opsi = dict(model.opsi)
+    opsi.update(opsi_pengguna or {})
+    if model.id == "LSRRO":
+        if not 1 <= umpan.konsentrasi_g_L <= 100:
+            raise ValueError(
+                f"Konsentrasi umpan LSRRO {umpan.konsentrasi_g_L:.1f} g/L di luar rentang model "
+                "WaterTAP (1–100 g/L). Ubah recovery SWRO."
+            )
+        opsi["FeedNaClConcentration"] = umpan.konsentrasi_g_L   # kg/m³
+        opsi["FeedFlowRate"] = 1e-3                              # debit acuan m³/s
+    return opsi
+
+
+def _target_umpan(model: ModelTahap, fsi, umpan: Aliran, param: ParameterRantai) -> dict[str, float]:
+    from pyomo.environ import value
+
+    fs = fsi.fs_exp.obj
+    if model.id == "NF_LAUT":
+        komp = dict(umpan.komposisi)
+        if not komp:
+            raise ValueError("NF membutuhkan komposisi ion umpan.")
+        # Model NF memakai densitas konstan 1000 kg/m³: air = 1000 - ΣC. Pilih ΣC agar
+        # rasio TDS/air di model sama persis dengan aliran umpan (neraca massa tertutup).
+        r = umpan.tds_kg_jam / umpan.air_kg_jam
+        total_mg_L = 1000.0 * r / (1 + r) * 1000
+        return {f"{i} concentration": komp.get(i, 0.0) * total_mg_L for i in ION_NF}
+    if model.id == "RO_PX":
+        air_ref = value(fs.feed.properties[0].flow_mass_phase_comp["Liq", "H2O"])
+        return {"Feed water mass flowrate": air_ref,
+                "Feed NaCl mass flowrate": air_ref * umpan.tds_kg_jam / umpan.air_kg_jam}
+    if model.id == "MVC":
+        w = umpan.fraksi_massa
+        if w >= param.target_brine_mvc:
+            raise ValueError(f"Salinitas umpan MVC ({w:.3f}) sudah ≥ target brine ({param.target_brine_mvc}).")
+        return {"Feed TDS mass fraction": w, "Volumetric recovery": 1 - w / param.target_brine_mvc}
+    return {}
+
+
+def _massa_komponen(sb) -> dict[str, float]:
+    """Laju massa tiap komponen (kg/s) dari VARIABEL STATE blok properti.
+
+    Properti seperti flow_mass_phase_comp pada paket MCAS bersifat on-demand: jika
+    baru diakses setelah solve, nilainya hanya tebakan awal. Variabel state selalu ter-solve.
+    """
+    from pyomo.environ import value
+
+    state = sb.define_state_vars()
+    if "flow_mass_phase_comp" in state:
+        return {j: value(v) for (_, j), v in state["flow_mass_phase_comp"].items()}
+    if "flow_mol_phase_comp" in state:
+        return {j: value(v) * value(sb.params.mw_comp[j]) for (_, j), v in state["flow_mol_phase_comp"].items()}
+    raise ValueError(f"Variabel state aliran tidak dikenali: {list(state)}")
+
+
+def _aliran_dari_blok(nama: str, sb, komposisi, skala: float) -> Aliran:
+    m = _massa_komponen(sb)
+    air = m.pop("H2O", 0.0)
+    return Aliran(nama, air * 3600 * skala, sum(m.values()) * 3600 * skala, komposisi)
+
+
+def _komposisi_dari_blok(sb) -> tuple:
+    massa = _massa_komponen(sb)
+    massa.pop("H2O", None)
+    total = sum(massa.values())
+    return tuple((j, m / total) for j, m in massa.items()) if total else ()
+
+
+def _baca_hasil(model: ModelTahap, fsi, umpan: Aliran, hasil: HasilTahap) -> None:
+    from pyomo.environ import value
+
+    fs = fsi.fs_exp.obj
+    c = fs.costing
+    air_model_kg_jam = _massa_komponen(fs.feed.properties[0])["H2O"] * 3600
+    k = umpan.air_kg_jam / air_model_kg_jam
+    hasil.faktor_skala = k
+
+    if model.id == "NF_LAUT":
+        prod_b, kons_b = fs.product.properties[0], fs.disposal.properties[0]
+        hasil.produk = _aliran_dari_blok("Permeat NF", prod_b, _komposisi_dari_blok(prod_b), k)
+        hasil.konsentrat = _aliran_dari_blok("Konsentrat NF (dibuang)", kons_b, _komposisi_dari_blok(kons_b), k)
+    elif model.id in ("RO_PX", "LSRRO"):
+        label = "SWRO" if model.id == "RO_PX" else "LSRRO"
+        hasil.produk = _aliran_dari_blok(f"Air tawar {label}", fs.product.properties[0], umpan.komposisi, k)
+        hasil.konsentrat = _aliran_dari_blok(f"Brine {label}", fs.disposal.properties[0], umpan.komposisi, k)
+    elif model.id == "MVC":
+        hasil.produk = _aliran_dari_blok("Distilat MVC", fs.distillate.properties[0], umpan.komposisi, k)
+        hasil.konsentrat = _aliran_dari_blok("Brine MVC", fs.brine.properties[0], umpan.komposisi, k)
+
+    hasil.daya_kw = value(c.aggregate_flow_electricity) * k
+    hasil.capex_usd = value(c.total_capital_cost) * k
+    listrik = value(c.aggregate_flow_costs["electricity"]) if "electricity" in c.aggregate_flow_costs else 0.0
+    hasil.opex_lain_usd_thn = (value(c.total_operating_cost) - listrik) * k
+    hasil.sec_kwh_m3 = value(c.specific_energy_consumption)
+    hasil.lcow_usd_m3 = value(c.LCOW)
+    hasil.keluaran = fu.daftar_export(fsi)
+
+
+def jalankan_tahap(model_id: str, umpan: Aliran, input_pengguna: dict | None = None,
+                   opsi_pengguna: dict | None = None, param: ParameterRantai | None = None) -> HasilTahap:
+    """Jalankan satu tahap rantai. Tidak pernah melempar exception."""
+    param = param or ParameterRantai()
+    model = MODEL[model_id]
+    t0 = time.perf_counter()
+    hasil = HasilTahap(model.tahap, model_id, model.nama, False, "", umpan=umpan)
+
+    if model_id.startswith("LEWATI"):
+        hasil.sukses, hasil.pesan = True, "Tahap dilewati."
+        hasil.konsentrat = replace(umpan, nama=f"{umpan.nama} (diteruskan)")
+        return hasil
+    if model_id == "KRISTAL_SEDERHANA":
+        return _kristalisasi_sederhana(umpan, param, hasil, t0)
+
+    try:
+        fsi = buat_fsi(model)
+        opsi = _opsi_build(model, umpan, opsi_pengguna or {})
+        with _diam():
+            b = fu.bangun(fsi, opsi)
+        if not b.sukses:
+            raise RuntimeError(b.pesan)
+        target = _target_umpan(model, fsi, umpan, param)
+        with _diam():
+            hasil.peringatan += terapkan_dengan_kontinuasi(fsi, target, input_pengguna or {})
+            s = fu.selesaikan(fsi)
+        if not s.sukses:
+            raise RuntimeError(s.pesan)
+        _baca_hasil(model, fsi, umpan, hasil)
+        hasil.sukses, hasil.pesan = True, "Solusi optimal ditemukan."
+    except Exception as exc:
+        hasil.pesan = f"{type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"[:400]
+    hasil.waktu_detik = time.perf_counter() - t0
+    return hasil
+
+
+def _kristalisasi_sederhana(umpan: Aliran, p: ParameterRantai, hasil: HasilTahap, t0: float) -> HasilTahap:
+    nacl_masuk = umpan.tds_kg_jam * umpan.fraksi_nacl_tds()
+    kristal = p.yield_nacl * nacl_masuk
+    tds_bittern = umpan.tds_kg_jam - kristal
+    air_bittern = tds_bittern * (1 - p.fraksi_bittern) / p.fraksi_bittern
+    if air_bittern > umpan.air_kg_jam:
+        air_bittern = umpan.air_kg_jam
+        hasil.peringatan.append("Air umpan tidak cukup untuk bittern pada fraksi target; bittern lebih pekat.")
+    uap = umpan.air_kg_jam - air_bittern
+    hasil.kristal_kg_jam = kristal
+    hasil.produk = Aliran("Kondensat kristalisator", uap, 0.0, umpan.komposisi)
+    hasil.konsentrat = Aliran("Bittern", air_bittern, tds_bittern, umpan.komposisi)
+    hasil.daya_kw = p.energi_kristal_kwh_t * kristal / 1000
+    hasil.capex_usd = p.capex_kristal_usd_per_t_thn * kristal / 1000 * 8760
+    hasil.sec_kwh_m3 = None
+    hasil.asumsi += [f"Yield NaCl {p.yield_nacl:.0%}", f"Energi {p.energi_kristal_kwh_t:g} kWh/t NaCl",
+                     f"Bittern {p.fraksi_bittern:.0%} TDS"]
+    hasil.sukses, hasil.pesan = True, "Neraca massa kristalisasi dihitung."
+    hasil.waktu_detik = time.perf_counter() - t0
+    return hasil
+
+
+# ------------------------------------------------------------------ rantai
+@dataclass
+class KonfigurasiRantai:
+    ion_mg_L: dict[str, float]
+    debit_basis_m3_jam: float = 500.0          # kapasitas satu train
+    model: dict[str, str] = field(default_factory=dict)          # tahap -> model_id
+    input_pengguna: dict[str, dict] = field(default_factory=dict)  # model_id -> {key: {...}}
+    opsi_pengguna: dict[str, dict] = field(default_factory=dict)   # model_id -> {opsi: nilai}
+    param: ParameterRantai = field(default_factory=ParameterRantai)
+
+
+@dataclass
+class HasilRantai:
+    tahap: list[HasilTahap]
+    sukses: bool
+    pesan: str
+    umpan: Aliran
+
+
+def aliran_ke_tahap_berikut(h: HasilTahap) -> Aliran | None:
+    """Aliran yang diteruskan: konsentrat (brine) membawa garam ke tahap berikutnya,
+    kecuali pretreatment yang meneruskan permeat."""
+    if h.tahap == "pretreatment" and h.model_id != "LEWATI_PRE":
+        return h.produk
+    return h.konsentrat
+
+
+def jalankan_rantai(konfig: KonfigurasiRantai, kemajuan: Callable[[str, float], None] | None = None,
+                    jalankan: Callable[..., HasilTahap] = jalankan_tahap) -> HasilRantai:
+    umpan = aliran_air_laut(konfig.debit_basis_m3_jam, konfig.ion_mg_L)
+    aliran, hasil = umpan, []
+    for i, (kunci, judul) in enumerate(TAHAP):
+        mid = konfig.model.get(kunci) or model_untuk_tahap(kunci)[0].id
+        if kemajuan:
+            kemajuan(f"{judul}: {MODEL[mid].nama}", i / len(TAHAP))
+        h = jalankan(mid, aliran, konfig.input_pengguna.get(mid, {}),
+                     konfig.opsi_pengguna.get(mid, {}), konfig.param)
+        hasil.append(h)
+        if not h.sukses:
+            return HasilRantai(hasil, False, f"Tahap {judul} gagal: {h.pesan}", umpan)
+        aliran = aliran_ke_tahap_berikut(h)
+    if kemajuan:
+        kemajuan("Selesai", 1.0)
+    return HasilRantai(hasil, True, "Rantai berhasil dihitung.", umpan)
+
+
+# --------------------------------------------------------------- neraca
+def neraca_massa(r: HasilRantai) -> list[dict]:
+    """Cek neraca air & TDS per tahap dan keseluruhan (galat relatif, %)."""
+    baris = []
+
+    def galat(masuk, keluar):
+        return 0.0 if masuk == 0 else 100 * (keluar - masuk) / masuk
+
+    for h in r.tahap:
+        if not h.sukses or h.umpan is None or h.model_id.startswith("LEWATI"):
+            continue
+        keluar = [a for a in (h.produk, h.konsentrat) if a is not None]
+        air_out = sum(a.air_kg_jam for a in keluar)
+        tds_out = sum(a.tds_kg_jam for a in keluar) + h.kristal_kg_jam
+        baris.append({"Tahap": h.nama_model,
+                      "Galat air (%)": galat(h.umpan.air_kg_jam, air_out),
+                      "Galat TDS (%)": galat(h.umpan.tds_kg_jam, tds_out)})
+    keluar_akhir = keluaran_akhir(r)
+    air_out = sum(a.air_kg_jam for a in keluar_akhir)
+    tds_out = sum(a.tds_kg_jam for a in keluar_akhir) + sum(h.kristal_kg_jam for h in r.tahap)
+    baris.append({"Tahap": "Keseluruhan plant",
+                  "Galat air (%)": galat(r.umpan.air_kg_jam, air_out),
+                  "Galat TDS (%)": galat(r.umpan.tds_kg_jam, tds_out)})
+    return baris
+
+
+def keluaran_akhir(r: HasilRantai) -> list[Aliran]:
+    """Semua aliran yang meninggalkan plant (tidak diteruskan ke tahap berikutnya)."""
+    hasil = []
+    for i, h in enumerate(r.tahap):
+        if not h.sukses:
+            continue
+        diteruskan = aliran_ke_tahap_berikut(h) if i < len(r.tahap) - 1 else None
+        for a in (h.produk, h.konsentrat):
+            if a is not None and a is not diteruskan:
+                hasil.append(a)
+    return hasil
+
+
+def air_tawar_kg_jam(r: HasilRantai) -> float:
+    return sum(h.produk.air_kg_jam + h.produk.tds_kg_jam for h in r.tahap
+               if h.sukses and h.produk is not None and h.tahap != "pretreatment")
+
+
+def kristal_kg_jam(r: HasilRantai) -> float:
+    return sum(h.kristal_kg_jam for h in r.tahap)
