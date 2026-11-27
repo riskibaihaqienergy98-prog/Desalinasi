@@ -1,0 +1,20 @@
+# Lingkungan Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Rahasia Streamlit (password aplikasi) - JANGAN di-commit
+.streamlit/secrets.toml
+
+# Keluaran sementara
+*.log
+hasil/
+*.pdf
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
