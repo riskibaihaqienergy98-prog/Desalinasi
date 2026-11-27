@@ -102,9 +102,13 @@ def katalog_satu(fid: str) -> dict:
         for k, o in fsi.fs_exp.build_options.items()
     }
 
-    t0 = time.perf_counter()
-    fsi.build(quiet=True, build_options=fsi.fs_exp.build_options)
-    hasil["waktu_build_detik"] = round(time.perf_counter() - t0, 2)
+    sys.path.insert(0, str(AKAR))
+    from core.flowsheet_ui import bangun   # jalur build yang sama dengan aplikasi
+
+    b = bangun(fsi, {})
+    if not b.sukses:
+        raise RuntimeError(b.pesan)
+    hasil["waktu_build_detik"] = round(b.waktu_detik, 2)
 
     try:
         diagram = fsi.get_diagram(build_options=fsi.fs_exp.build_options)

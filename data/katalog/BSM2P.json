@@ -18,7 +18,7 @@
    "max_val": null
   }
  },
- "waktu_build_detik": 9.07,
+ "waktu_build_detik": 7.57,
  "diagram": null,
  "exports": [
   {
@@ -1243,7 +1243,7 @@
    "has_bounds": false,
    "lb": 0.0,
    "ub": 0.0,
-   "value": 0.4828187174713118
+   "value": 0.486374103975344
   },
   {
    "key": "fs.costing.total_operating_cost",
@@ -1260,7 +1260,7 @@
    "has_bounds": true,
    "lb": null,
    "ub": null,
-   "value": 922338.477675972
+   "value": 928717.3514304686
   },
   {
    "key": "fs.costing.total_capital_cost",
@@ -1277,7 +1277,7 @@
    "has_bounds": true,
    "lb": null,
    "ub": null,
-   "value": 24003751.2253881
+   "value": 24184640.887074206
   },
   {
    "key": "fs.costing.total_annualized_cost",
@@ -1294,7 +1294,7 @@
    "has_bounds": false,
    "lb": 0.0,
    "ub": 0.0,
-   "value": 3322713.600214782
+   "value": 3347181.4401378892
   },
   {
    "key": "fs.costing.specific_energy_consumption",
@@ -1311,7 +1311,7 @@
    "has_bounds": false,
    "lb": 0.0,
    "ub": 0.0,
-   "value": 0.4246463255836333
+   "value": 0.42664577923556624
   },
   {
    "key": "fs.R1.costing.capital_cost",
@@ -1447,7 +1447,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3050911.1052232496
+   "value": 3050783.342626851
   },
   {
    "key": "fs.CL2.costing.capital_cost",
@@ -1481,7 +1481,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2716175.3173763896
+   "value": 2795462.9581638114
   },
   {
    "key": "fs.dewater.costing.capital_cost",
@@ -1498,7 +1498,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3774839.2171473196
+   "value": 3876569.0006424086
   },
   {
    "key": "fs.thickener.costing.capital_cost",
@@ -1532,7 +1532,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 20926.136945180235
+   "value": 20924.88506921615
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[S_A]",
@@ -1549,7 +1549,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.0021972286593755198
+   "value": 0.0026745647487835264
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[S_F]",
@@ -1566,7 +1566,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.2782797881082805
+   "value": 0.26632588186106226
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[S_I]",
@@ -1583,7 +1583,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.45002330990437
+   "value": 57.45000643870231
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[S_IC]",
@@ -1600,7 +1600,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 145.92124207722236
+   "value": 150.66565683078295
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[S_K]",
@@ -1617,7 +1617,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 370.0000020576214
+   "value": 364.2486047895335
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[S_Mg]",
@@ -1634,7 +1634,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 20.83240501801644
+   "value": 17.567186458312253
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[S_N2]",
@@ -1651,7 +1651,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 70.75063906783251
+   "value": 70.28811055284449
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[S_NH4]",
@@ -1668,7 +1668,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.15173414367875065
+   "value": 0.19386698795500043
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[S_NO3]",
@@ -1685,7 +1685,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 8.68132530571779
+   "value": 9.0429612214487
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[S_O2]",
@@ -1702,7 +1702,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.1696461833525282
+   "value": 0.8358284281535355
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[S_PO4]",
@@ -1719,7 +1719,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.8212781393745523
+   "value": 0.42101121487055776
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[X_AUT]",
@@ -1736,7 +1736,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.745139746449635
+   "value": 0.740789973567016
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[X_H]",
@@ -1753,7 +1753,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 13.922890069948478
+   "value": 13.740827160328847
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[X_I]",
@@ -1770,7 +1770,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 12.197603859845886
+   "value": 12.175906669604563
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[X_PAO]",
@@ -1787,7 +1787,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 11.830785269784117
+   "value": 11.618838668550968
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[X_PHA]",
@@ -1804,7 +1804,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.005700360651678796
+   "value": 0.008099628756957442
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[X_PP]",
@@ -1821,7 +1821,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3.8948739097322047
+   "value": 5.647645600594966
   },
   {
    "key": "fs.Treated.properties[0.0].conc_mass_comp[X_S]",
@@ -1838,7 +1838,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.22138049972771812
+   "value": 0.21872038275909472
   },
   {
    "key": "fs.CL.effluent_state[0.0].flow_vol",
@@ -1855,7 +1855,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 21253.41666602032
+   "value": 21252.145211018913
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[S_A]",
@@ -1872,7 +1872,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 141.82026941607938
+   "value": 165.26918553465035
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[S_F]",
@@ -1889,7 +1889,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 275.14489403075856
+   "value": 252.97024062873354
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[S_I]",
@@ -1906,7 +1906,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.45002330990435
+   "value": 57.45000643870231
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[S_IC]",
@@ -1923,7 +1923,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 19.35427295598254
+   "value": 20.91729881114917
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[S_K]",
@@ -1940,7 +1940,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 384.38598592469924
+   "value": 385.1085711856038
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[S_Mg]",
@@ -1957,7 +1957,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 29.777448269334926
+   "value": 30.537679360150644
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[S_N2]",
@@ -1974,7 +1974,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 25.381243878552375
+   "value": 25.337066109563846
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[S_NH4]",
@@ -1991,7 +1991,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 48.57694849012928
+   "value": 48.98410781165187
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[S_NO3]",
@@ -2008,7 +2008,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.09106508268122983
+   "value": 0.08960935714063804
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[S_O2]",
@@ -2025,7 +2025,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.01227016366633767
+   "value": 0.008283358092956532
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[S_PO4]",
@@ -2042,7 +2042,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 36.0216403856536
+   "value": 49.066239959606115
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[X_AUT]",
@@ -2059,7 +2059,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.06099624761279343
+   "value": 0.060640183428613784
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[X_H]",
@@ -2076,7 +2076,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 190.36697352021991
+   "value": 190.36339111926304
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[X_I]",
@@ -2093,7 +2093,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 45.81158574900776
+   "value": 45.804856207033936
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[X_PAO]",
@@ -2110,7 +2110,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 27.3202356924817
+   "value": 27.30446269504836
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[X_PHA]",
@@ -2127,7 +2127,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.00046713222373040935
+   "value": 0.0006635318230170582
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[X_PP]",
@@ -2144,7 +2144,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.31882755370215804
+   "value": 0.46230614300599854
   },
   {
    "key": "fs.CL.effluent_state[0.0].conc_mass_comp[X_S]",
@@ -2161,7 +2161,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 48.26145129408644
+   "value": 48.5472854639578
   },
   {
    "key": "fs.CL.underflow_state[0.0].flow_vol",
@@ -2178,7 +2178,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 149.8226753898715
+   "value": 149.8137124643832
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[S_A]",
@@ -2195,7 +2195,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 141.82026941607936
+   "value": 165.26918553465035
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[S_F]",
@@ -2212,7 +2212,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 275.1448940307585
+   "value": 252.97024062873354
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[S_I]",
@@ -2229,7 +2229,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.450023309904346
+   "value": 57.4500064387023
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[S_IC]",
@@ -2246,7 +2246,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 19.35427295598254
+   "value": 20.91729881114917
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[S_K]",
@@ -2263,7 +2263,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 384.38598592469924
+   "value": 385.1085711856039
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[S_Mg]",
@@ -2280,7 +2280,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 29.777448269334915
+   "value": 30.537679360150644
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[S_N2]",
@@ -2297,7 +2297,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 25.381243878552368
+   "value": 25.337066109563843
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[S_NH4]",
@@ -2314,7 +2314,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 48.57694849012926
+   "value": 48.98410781165187
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[S_NO3]",
@@ -2331,7 +2331,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.09106508268122981
+   "value": 0.08960935714063803
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[S_O2]",
@@ -2348,7 +2348,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.012270163666337666
+   "value": 0.008283358092956532
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[S_PO4]",
@@ -2365,7 +2365,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 36.02164038565358
+   "value": 49.066239959606115
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[X_AUT]",
@@ -2382,7 +2382,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 8.012796302351266
+   "value": 7.966021789327024
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[X_H]",
@@ -2399,7 +2399,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 25007.633112052055
+   "value": 25007.162508527013
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[X_I]",
@@ -2416,7 +2416,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 6018.057163527967
+   "value": 6017.173134572833
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[X_PAO]",
@@ -2433,7 +2433,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3588.9336164700007
+   "value": 3586.8615903953296
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[X_PHA]",
@@ -2450,7 +2450,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.06136501016877429
+   "value": 0.08716512156148333
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[X_PP]",
@@ -2467,7 +2467,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 41.88290826690992
+   "value": 60.731030156940044
   },
   {
    "key": "fs.CL.underflow_state[0.0].conc_mass_comp[X_S]",
@@ -2484,7 +2484,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 6339.8847242244565
+   "value": 6377.43344351568
   },
   {
    "key": "fs.SP2.recycle_state[0.0].flow_vol",
@@ -2501,7 +2501,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 21491.36833516491
+   "value": 21490.08264504806
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[S_A]",
@@ -2518,7 +2518,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.0021972286593755198
+   "value": 0.0026745647487835273
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[S_F]",
@@ -2535,7 +2535,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.2782797881082805
+   "value": 0.2663258818610623
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[S_I]",
@@ -2552,7 +2552,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.45002330990437
+   "value": 57.450006438702324
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[S_IC]",
@@ -2569,7 +2569,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 145.92124207722233
+   "value": 150.66565683078298
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[S_K]",
@@ -2586,7 +2586,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 370.0000020576214
+   "value": 364.2486047895336
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[S_Mg]",
@@ -2603,7 +2603,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 20.83240501801644
+   "value": 17.56718645831226
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[S_N2]",
@@ -2620,7 +2620,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 70.75063906783252
+   "value": 70.28811055284449
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[S_NH4]",
@@ -2637,7 +2637,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.15173414367875068
+   "value": 0.19386698795500046
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[S_NO3]",
@@ -2654,7 +2654,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 8.681325305717788
+   "value": 9.042961221448701
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[S_O2]",
@@ -2671,7 +2671,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.1696461833525282
+   "value": 0.8358284281535359
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[S_PO4]",
@@ -2688,7 +2688,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.8212781393745523
+   "value": 0.4210112148705578
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[X_AUT]",
@@ -2705,7 +2705,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 381.4560069421022
+   "value": 379.22924746132753
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[X_H]",
@@ -2722,7 +2722,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 7127.4818938079125
+   "value": 7034.279255179834
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[X_I]",
@@ -2739,7 +2739,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 6244.263958281385
+   "value": 6233.15661420163
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[X_PAO]",
@@ -2756,7 +2756,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 6056.4801830851275
+   "value": 5947.97932190229
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[X_PHA]",
@@ -2773,7 +2773,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.918159744772447
+   "value": 4.146406171545222
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[X_PP]",
@@ -2790,7 +2790,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1993.8851151457707
+   "value": 2891.1735680344627
   },
   {
    "key": "fs.SP2.recycle_state[0.0].conc_mass_comp[X_S]",
@@ -2807,7 +2807,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 113.33031400263708
+   "value": 111.96853240168929
   },
   {
    "key": "fs.SP1.overflow_state[0.0].flow_vol",
@@ -2824,7 +2824,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 42744.78500118522
+   "value": 42742.22785606697
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[S_A]",
@@ -2841,7 +2841,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.0021972286593755198
+   "value": 0.002674564748783527
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[S_F]",
@@ -2858,7 +2858,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.2782797881082805
+   "value": 0.2663258818610623
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[S_I]",
@@ -2875,7 +2875,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.45002330990437
+   "value": 57.450006438702324
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[S_IC]",
@@ -2892,7 +2892,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 145.92124207722233
+   "value": 150.66565683078295
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[S_K]",
@@ -2909,7 +2909,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 370.0000020576214
+   "value": 364.2486047895336
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[S_Mg]",
@@ -2926,7 +2926,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 20.83240501801644
+   "value": 17.567186458312257
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[S_N2]",
@@ -2943,7 +2943,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 70.75063906783252
+   "value": 70.28811055284449
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[S_NH4]",
@@ -2960,7 +2960,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.15173414367875068
+   "value": 0.19386698795500043
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[S_NO3]",
@@ -2977,7 +2977,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 8.68132530571779
+   "value": 9.0429612214487
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[S_O2]",
@@ -2994,7 +2994,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.1696461833525282
+   "value": 0.8358284281535358
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[S_PO4]",
@@ -3011,7 +3011,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.8212781393745523
+   "value": 0.4210112148705578
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[X_AUT]",
@@ -3028,7 +3028,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 195.07519479779853
+   "value": 193.93643821361954
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[X_H]",
@@ -3045,7 +3045,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3644.9679479379556
+   "value": 3597.304462358605
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[X_I]",
@@ -3062,7 +3062,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3193.293553810776
+   "value": 3187.613299022252
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[X_PAO]",
@@ -3079,7 +3079,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3097.261623890648
+   "value": 3041.774683730381
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[X_PHA]",
@@ -3096,7 +3096,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.4923361286822838
+   "value": 2.1204568204578
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[X_PP]",
@@ -3113,7 +3113,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1019.6654926462559
+   "value": 1478.5354974477389
   },
   {
    "key": "fs.SP1.overflow_state[0.0].conc_mass_comp[X_S]",
@@ -3130,7 +3130,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.95670451695277
+   "value": 57.26029442970182
   },
   {
    "key": "fs.thickener.mixed_state[0.0].flow_vol",
@@ -3147,7 +3147,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 327.2797208400751
+   "value": 327.26014180276263
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[S_A]",
@@ -3164,7 +3164,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.0021972286593755198
+   "value": 0.002674564748783527
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[S_F]",
@@ -3181,7 +3181,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.2782797881082805
+   "value": 0.2663258818610623
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[S_I]",
@@ -3198,7 +3198,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.45002330990437
+   "value": 57.450006438702324
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[S_IC]",
@@ -3215,7 +3215,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 145.92124207722233
+   "value": 150.66565683078295
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[S_K]",
@@ -3232,7 +3232,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 370.0000020576214
+   "value": 364.2486047895335
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[S_Mg]",
@@ -3249,7 +3249,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 20.83240501801644
+   "value": 17.567186458312257
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[S_N2]",
@@ -3266,7 +3266,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 70.75063906783254
+   "value": 70.28811055284449
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[S_NH4]",
@@ -3283,7 +3283,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.15173414367875068
+   "value": 0.19386698795500043
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[S_NO3]",
@@ -3300,7 +3300,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 8.68132530571779
+   "value": 9.042961221448701
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[S_O2]",
@@ -3317,7 +3317,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.1696461833525282
+   "value": 0.8358284281535359
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[S_PO4]",
@@ -3334,7 +3334,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.821278139374552
+   "value": 0.4210112148705578
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[X_AUT]",
@@ -3351,7 +3351,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 381.4560069421022
+   "value": 379.22924746132753
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[X_H]",
@@ -3368,7 +3368,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 7127.4818938079125
+   "value": 7034.279255179834
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[X_I]",
@@ -3385,7 +3385,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 6244.263958281385
+   "value": 6233.15661420163
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[X_PAO]",
@@ -3402,7 +3402,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 6056.4801830851275
+   "value": 5947.97932190229
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[X_PHA]",
@@ -3419,7 +3419,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.9181597447724474
+   "value": 4.146406171545222
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[X_PP]",
@@ -3436,7 +3436,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1993.8851151457704
+   "value": 2891.173568034463
   },
   {
    "key": "fs.thickener.mixed_state[0.0].conc_mass_comp[X_S]",
@@ -3453,7 +3453,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 113.33031400263707
+   "value": 111.96853240168929
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].flow_vol",
@@ -3470,7 +3470,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 252.5898094846625
+   "value": 264.9978790311103
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[S_A]",
@@ -3487,7 +3487,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 84.1210420747867
+   "value": 93.4343263385729
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[S_F]",
@@ -3504,7 +3504,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 163.31435636304306
+   "value": 143.1297773212873
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[S_I]",
@@ -3521,7 +3521,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.45002330990436
+   "value": 57.45000643870228
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[S_IC]",
@@ -3538,7 +3538,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 70.84853044083772
+   "value": 77.313812385276
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[S_K]",
@@ -3555,7 +3555,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 378.5329931370259
+   "value": 376.04156335623463
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[S_Mg]",
@@ -3572,7 +3572,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 26.138123067865262
+   "value": 24.899915690794963
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[S_N2]",
@@ -3589,7 +3589,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 43.8399565587226
+   "value": 44.87551905656021
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[S_NH4]",
@@ -3606,7 +3606,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 28.874964049569893
+   "value": 27.77690703549899
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[S_NO3]",
@@ -3623,7 +3623,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3.586045446501299
+   "value": 3.981279646123989
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[S_O2]",
@@ -3640,7 +3640,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 0.48315304233768946
+   "value": 0.3679846867973314
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[S_PO4]",
@@ -3657,7 +3657,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 22.5139454951906
+   "value": 27.92207023682747
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[X_AUT]",
@@ -3674,7 +3674,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 489.11893154723447
+   "value": 463.4674990638799
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[X_H]",
@@ -3691,7 +3691,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 23883.53350094462
+   "value": 22650.801272630837
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[X_I]",
@@ -3708,7 +3708,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 11498.4447576497
+   "value": 10945.451712782928
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[X_PAO]",
@@ -3725,7 +3725,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 9819.174898615458
+   "value": 9226.363943332248
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[X_PHA]",
@@ -3742,7 +3742,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3.741826673175254
+   "value": 5.067485587457055
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[X_PP]",
@@ -3759,7 +3759,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2556.6431649868928
+   "value": 3533.3901498660794
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_in[0.0].conc_mass_comp[X_S]",
@@ -3776,7 +3776,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3904.383127401979
+   "value": 3740.924134289459
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].flow_vol",
@@ -3793,7 +3793,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 252.5898094846625
+   "value": 264.9978790311103
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_su]",
@@ -3810,7 +3810,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 113.83931311419074
+   "value": 99.76952944216862
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_aa]",
@@ -3827,7 +3827,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 49.47504324885229
+   "value": 43.360247879118674
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_fa]",
@@ -3844,7 +3844,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503306511882859e-18
+   "value": 4.212029251380544e-26
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_va]",
@@ -3861,7 +3861,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.5033065115673144e-18
+   "value": 4.212029492121787e-26
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_bu]",
@@ -3878,7 +3878,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503306511882859e-18
+   "value": 4.212029251380544e-26
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_pro]",
@@ -3895,7 +3895,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503306511882859e-18
+   "value": 4.212029251380544e-26
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_ac]",
@@ -3912,7 +3912,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 55.510792774689236
+   "value": 62.11992963527109
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_IC]",
@@ -3929,7 +3929,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1186.9230395969141
+   "value": 828.6958740552087
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_IN]",
@@ -3946,7 +3946,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1728.2039131858583
+   "value": 1176.280147580908
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_IP]",
@@ -3963,7 +3963,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3171.05327802597
+   "value": 429.4477845820339
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_I]",
@@ -3980,7 +3980,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.45002330990436
+   "value": 57.45000643870228
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_ch]",
@@ -3997,7 +3997,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 10496.29975357519
+   "value": 7404.859880731136
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_pr]",
@@ -4014,7 +4014,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 10590.478408490546
+   "value": 7495.095697976628
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_li]",
@@ -4031,7 +4031,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 13606.34283239157
+   "value": 9661.424802247222
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_su]",
@@ -4048,7 +4048,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503306511882859e-18
+   "value": 4.212029251380544e-26
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_aa]",
@@ -4065,7 +4065,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503306511882859e-18
+   "value": 4.212029251380544e-26
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_fa]",
@@ -4082,7 +4082,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503306511882859e-18
+   "value": 4.212029251380544e-26
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_c4]",
@@ -4099,7 +4099,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503306511882859e-18
+   "value": 4.212029251380544e-26
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_pro]",
@@ -4116,7 +4116,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.5033065115673144e-18
+   "value": 4.212029251380544e-26
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_ac]",
@@ -4133,7 +4133,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.5033065115673144e-18
+   "value": 4.212029251380544e-26
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_h2]",
@@ -4150,7 +4150,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503306511882859e-18
+   "value": 4.212029251380544e-26
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_I]",
@@ -4167,7 +4167,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 14919.415631341688
+   "value": 13258.835739746357
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_PHA]",
@@ -4184,7 +4184,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.5033065115673144e-18
+   "value": 5.067485587457056
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_PP]",
@@ -4201,7 +4201,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503306511882859e-18
+   "value": 3533.3901498660794
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[X_PAO]",
@@ -4218,7 +4218,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503306511882859e-18
+   "value": 9226.363943332246
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_K]",
@@ -4235,7 +4235,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1230.7473814659902
+   "value": 376.04156335623475
   },
   {
    "key": "fs.translator_asm2d_adm1.properties_out[0.0].conc_mass_comp[S_Mg]",
@@ -4252,7 +4252,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 878.3525113968295
+   "value": 24.899915690794966
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].flow_vol",
@@ -4269,7 +4269,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 252.58100120287247
+   "value": 264.99543820063695
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_su]",
@@ -4286,7 +4286,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 11269.298710507146
+   "value": 9897.929693635142
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_aa]",
@@ -4303,7 +4303,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 7.247424752866297
+   "value": 7.535659522062073
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_fa]",
@@ -4320,7 +4320,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 12900.348455352841
+   "value": 11348.173933772998
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_va]",
@@ -4337,7 +4337,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2245.5428949639836
+   "value": 1.145523121258451
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_bu]",
@@ -4354,7 +4354,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2538.4397943071126
+   "value": 1.1859222122373383
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_pro]",
@@ -4371,7 +4371,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 488.16149890521405
+   "value": 1.7856213602652407
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_ac]",
@@ -4388,7 +4388,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1173.2663298755333
+   "value": 2.1362845933553856
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_IC]",
@@ -4405,7 +4405,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1611.2471133530025
+   "value": 1775.28065556893
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_IN]",
@@ -4422,7 +4422,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2827.760131172894
+   "value": 2481.5801354939595
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_IP]",
@@ -4439,7 +4439,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3298.3184488459106
+   "value": 3304.718317351467
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_I]",
@@ -4456,7 +4456,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.45202677014781
+   "value": 57.45053560149604
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_ch]",
@@ -4473,7 +4473,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 77.82830183497434
+   "value": 71.71156072428735
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_pr]",
@@ -4490,7 +4490,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 78.52280624332116
+   "value": 72.40942453185215
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_li]",
@@ -4507,7 +4507,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 100.87872844331113
+   "value": 93.10261066121429
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_su]",
@@ -4524,7 +4524,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.489712305721557e-18
+   "value": 4.264629768539162e-26
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_aa]",
@@ -4541,7 +4541,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 668.8959687975805
+   "value": 593.7412009635864
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_fa]",
@@ -4558,7 +4558,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.5198539254968494e-18
+   "value": 4.214302330197407e-26
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_c4]",
@@ -4575,7 +4575,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.613425645005872e-18
+   "value": 4.211869158453917e-26
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_pro]",
@@ -4592,7 +4592,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.513438679214841e-18
+   "value": 4.2130016052612164e-26
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_ac]",
@@ -4609,7 +4609,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 109.81300120551278
+   "value": 4.225899558098778e-26
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_h2]",
@@ -4626,7 +4626,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.507574132944235e-18
+   "value": 4.2129674200047036e-26
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_I]",
@@ -4643,7 +4643,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 14940.90036450531
+   "value": 13938.110740371727
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_PHA]",
@@ -4660,7 +4660,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.455090946813907e-18
+   "value": 8126.2762926925625
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_PP]",
@@ -4677,7 +4677,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503940021147837e-18
+   "value": 886.0067021785643
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[X_PAO]",
@@ -4694,7 +4694,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 4.503316475196092e-18
+   "value": 2587.2790251851497
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_K]",
@@ -4711,7 +4711,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1230.7903014389758
+   "value": 1258.5170247405522
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_in[0.0].conc_mass_comp[S_Mg]",
@@ -4728,7 +4728,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 878.3831422692805
+   "value": 907.3721427657224
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].flow_vol",
@@ -4745,7 +4745,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 252.58100120287247
+   "value": 264.99543820063695
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[S_A]",
@@ -4762,7 +4762,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 6445.410518051843
+   "value": 8132.52964397968
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[S_F]",
@@ -4779,7 +4779,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 24176.89459061285
+   "value": 21253.639286930204
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[S_I]",
@@ -4796,7 +4796,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.45202677014781
+   "value": 57.45053560149604
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[S_IC]",
@@ -4813,7 +4813,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1080.3884524944274
+   "value": 1167.4702392672166
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[S_K]",
@@ -4830,7 +4830,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1230.790301438976
+   "value": 1258.5170247405522
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[S_Mg]",
@@ -4847,7 +4847,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 878.3831422692804
+   "value": 907.3721427657223
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[S_N2]",
@@ -4864,7 +4864,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000000045034e-07
+   "value": 1.0000000000000001e-07
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[S_NH4]",
@@ -4881,7 +4881,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1982.106213085414
+   "value": 1929.2351544602213
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[S_NO3]",
@@ -4898,7 +4898,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000000045034e-07
+   "value": 1.0000000000000001e-07
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[S_O2]",
@@ -4915,7 +4915,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000000045034e-07
+   "value": 1.0000000000000001e-07
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[S_PO4]",
@@ -4932,7 +4932,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3162.6431607399404
+   "value": 4122.059404058353
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[X_AUT]",
@@ -4949,7 +4949,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000000045034e-07
+   "value": 1.0000000000000001e-07
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[X_H]",
@@ -4966,7 +4966,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000000045034e-07
+   "value": 1.0000000000000001e-07
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[X_I]",
@@ -4983,7 +4983,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 15018.77126150562
+   "value": 14256.212762986599
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[X_PAO]",
@@ -5000,7 +5000,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000000045034e-07
+   "value": 1.0000000000000001e-07
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[X_PHA]",
@@ -5017,7 +5017,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000000045034e-07
+   "value": 1.0000000000000001e-07
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[X_PP]",
@@ -5034,7 +5034,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000000045034e-07
+   "value": 1.0000000000000001e-07
   },
   {
    "key": "fs.translator_adm1_asm2d.properties_out[0.0].conc_mass_comp[X_S]",
@@ -5051,7 +5051,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 958.0679095243905
+   "value": 3100.1417994512162
   },
   {
    "key": "fs.AD.vapor_phase[0.0].flow_vol",
@@ -5068,7 +5068,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 878.1856944695606
+   "value": 243.35079819440148
   },
   {
    "key": "fs.AD.vapor_phase[0.0].conc_mass_comp[S_h2]",
@@ -5085,7 +5085,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 167.51039112468493
+   "value": 549.0717729989059
   },
   {
    "key": "fs.AD.vapor_phase[0.0].conc_mass_comp[S_ch4]",
@@ -5102,7 +5102,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 754.9118206674499
+   "value": 7.176184936104433e-27
   },
   {
    "key": "fs.AD.vapor_phase[0.0].conc_mass_comp[S_co2]",
@@ -5119,7 +5119,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 189.40810597291525
+   "value": 38.9633500347726
   },
   {
    "key": "fs.dewater.underflow_state[0.0].flow_vol",
@@ -5136,7 +5136,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 9.00424653796422
+   "value": 10.262489953374995
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[S_A]",
@@ -5153,7 +5153,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 6445.410518051846
+   "value": 8132.52964397968
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[S_F]",
@@ -5170,7 +5170,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 24176.89459061287
+   "value": 21253.639286930207
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[S_I]",
@@ -5187,7 +5187,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.45202677014783
+   "value": 57.450535601496064
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[S_IC]",
@@ -5204,7 +5204,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1080.3884524944278
+   "value": 1167.4702392672168
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[S_K]",
@@ -5221,7 +5221,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1230.7903014389763
+   "value": 1258.5170247405529
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[S_Mg]",
@@ -5238,7 +5238,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 878.3831422692806
+   "value": 907.3721427657226
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[S_N2]",
@@ -5255,7 +5255,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000020114592e-07
+   "value": 1.0000000000000002e-07
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[S_NH4]",
@@ -5272,7 +5272,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1982.1062130854145
+   "value": 1929.2351544602216
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[S_NO3]",
@@ -5289,7 +5289,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000020114593e-07
+   "value": 1.0000000000000002e-07
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[S_O2]",
@@ -5306,7 +5306,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000020114592e-07
+   "value": 1.0000000000000002e-07
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[S_PO4]",
@@ -5323,7 +5323,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3162.6431607399413
+   "value": 4122.059404058354
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[X_AUT]",
@@ -5340,7 +5340,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.749029362472163e-06
+   "value": 2.5305313877673405e-06
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[X_H]",
@@ -5357,7 +5357,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.749029362472163e-06
+   "value": 2.5305313877673405e-06
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[X_I]",
@@ -5374,7 +5374,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 412870.4318292878
+   "value": 360757.9386742696
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[X_PAO]",
@@ -5391,7 +5391,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.749029362472163e-06
+   "value": 2.5305313877673405e-06
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[X_PHA]",
@@ -5408,7 +5408,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.749029362472163e-06
+   "value": 2.5305313877673405e-06
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[X_PP]",
@@ -5425,7 +5425,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.7490293624721627e-06
+   "value": 2.5305313877673405e-06
   },
   {
    "key": "fs.dewater.underflow_state[0.0].conc_mass_comp[X_S]",
@@ -5442,7 +5442,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 26337.568143205328
+   "value": 78450.06130040827
   },
   {
    "key": "fs.dewater.overflow_state[0.0].flow_vol",
@@ -5459,7 +5459,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 243.57675466490824
+   "value": 254.73294824726196
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[S_A]",
@@ -5476,7 +5476,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 6445.4105180518445
+   "value": 8132.52964397968
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[S_F]",
@@ -5493,7 +5493,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 24176.894590612857
+   "value": 21253.6392869302
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[S_I]",
@@ -5510,7 +5510,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 57.45202677014781
+   "value": 57.45053560149604
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[S_IC]",
@@ -5527,7 +5527,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1080.3884524944278
+   "value": 1167.4702392672166
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[S_K]",
@@ -5544,7 +5544,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1230.790301438976
+   "value": 1258.5170247405522
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[S_Mg]",
@@ -5561,7 +5561,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 878.3831422692806
+   "value": 907.3721427657222
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[S_N2]",
@@ -5578,7 +5578,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000000045021e-07
+   "value": 9.999999999999997e-08
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[S_NH4]",
@@ -5595,7 +5595,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1982.106213085414
+   "value": 1929.2351544602209
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[S_NO3]",
@@ -5612,7 +5612,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000000045022e-07
+   "value": 9.999999999999997e-08
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[S_O2]",
@@ -5629,7 +5629,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 1.0000000000045022e-07
+   "value": 9.999999999999997e-08
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[S_PO4]",
@@ -5646,7 +5646,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 3162.64316073994
+   "value": 4122.059404058351
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[X_AUT]",
@@ -5663,7 +5663,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.0739335460771286e-09
+   "value": 2.0805744998751687e-09
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[X_H]",
@@ -5680,7 +5680,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.0739335460771286e-09
+   "value": 2.0805744998751687e-09
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[X_I]",
@@ -5697,7 +5697,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 311.4793353156157
+   "value": 296.61112739464846
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[X_PAO]",
@@ -5714,7 +5714,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.0739335460771286e-09
+   "value": 2.0805744998751687e-09
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[X_PHA]",
@@ -5731,7 +5731,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.0739335460771286e-09
+   "value": 2.0805744998751687e-09
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[X_PP]",
@@ -5748,7 +5748,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 2.0739335460771286e-09
+   "value": 2.0805744998751687e-09
   },
   {
    "key": "fs.dewater.overflow_state[0.0].conc_mass_comp[X_S]",
@@ -5765,7 +5765,7 @@
    "has_bounds": true,
    "lb": 0.0,
    "ub": null,
-   "value": 19.869691764382225
+   "value": 64.5007597393532
   },
   {
    "key": "fs.Treated.properties[0.0].flow_vol/fs.FeedWater.properties[0.0].flow_vol",
@@ -5782,10 +5782,10 @@
    "has_bounds": false,
    "lb": 0.0,
    "ub": 0.0,
-   "value": 0.9995694774186109
+   "value": 0.999509679616155
   }
  ],
  "status_solve": "optimal",
- "waktu_solve_detik": 1.42,
+ "waktu_solve_detik": 1.16,
  "status": "ok"
 }

@@ -45,8 +45,12 @@ def input_awal(exports: list[dict]) -> dict[str, dict]:
 
 
 def form_input(prefix: str, katalog_id: str, exports: list[dict], src: dict[str, dict],
-               versi: int, terkunci: set[str] = frozenset(), mode: str = "Ringkas") -> None:
-    """Render input; perubahan ditulis langsung ke `src` (key -> {value, fixed, lb, ub})."""
+               versi: int, terkunci: set[str] = frozenset(), mode: str = "Ringkas",
+               nilai_bebas: bool = False) -> None:
+    """Render input; perubahan ditulis langsung ke `src` (key -> {value, fixed, lb, ub}).
+
+    `nilai_bebas=True`: nilai variabel bebas di `src` adalah hasil solve terakhir dan ikut ditampilkan.
+    """
     semua = [e for e in exports if e["is_input"] and not e["is_readonly"] and e["key"] in src]
     kunci = [e for e in semua if e["name"] in terkunci]
     bebas = [e for e in semua if e["name"] not in terkunci]
@@ -101,11 +105,11 @@ def form_input(prefix: str, katalog_id: str, exports: list[dict], src: dict[str,
         label = f"{t(e['name'])} ({t(e['display_units'])})"
         with kolom[i % 2]:
             if not v["fixed"]:
-                st.text_input(
-                    label, disabled=True, key=f"{prefix}_rk_{versi}_{i}", help=t(e["description"]),
-                    value=f"tidak di-fix — dihitung/dioptimasi model (batas {angka_teks(v['lb'], e['rounding'])}"
-                          f" … {angka_teks(v['ub'], e['rounding'])})",
-                )
+                batas = f"batas {angka_teks(v['lb'], e['rounding'])} … {angka_teks(v['ub'], e['rounding'])}"
+                teks = (f"bebas, hasil model: {angka_teks(v['value'], e['rounding'])} ({batas})" if nilai_bebas
+                        else f"tidak di-fix — dihitung/dioptimasi model ({batas})")
+                st.text_input(label, value=teks, disabled=True, key=f"{prefix}_rk_{versi}_{i}",
+                              help=t(e["description"]))
             else:
                 v["value"] = st.number_input(
                     label, value=float(v["value"] or 0.0), key=f"{prefix}_rk_{versi}_{i}",

@@ -16,6 +16,23 @@ def test_semua_teks_katalog_sudah_diterjemahkan():
     assert belum == [], f"{len(belum)} teks belum diterjemahkan, mis. {belum[:5]}"
 
 
+# Teks yang hanya muncul pada opsi build non-bawaan (katalog dibuat dengan opsi bawaan).
+# Sumber: audit semua kombinasi opsi (GAC 32 kombinasi, SWRO pump-as-turbine, LSRRO 1–8 tahap).
+TEKS_VARIAN = [
+    "Diffusivity", "Energy recovery device efficiency", "Film transfer coefficient shape correction factor",
+    "GAC media particle porosity", "Molar volume", "Particle porosity of the GAC media", "SCF", "SPDFR",
+    "Surface-to-pore diffusion flux ratio", "Tortuosity", "m3/mol",
+    "Tortuosity of the path that the adsorbate must take as compared to the radius",
+    "RO Stage 8 membrane area", "RO Stage 7 water permeability coefficient", "ERD 7 efficiency",
+    "OARO 7 water permeability coefficient",
+]
+
+
+def test_teks_varian_opsi_sudah_diterjemahkan():
+    belum = [x for x in TEKS_VARIAN if t(x) == x]
+    assert belum == [], belum
+
+
 def test_kamus_tanpa_duplikat_dan_templat_konsisten():
     with FILE_KAMUS.open(encoding="utf-8", newline="") as f:
         baris = list(csv.DictReader(f))

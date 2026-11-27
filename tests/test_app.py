@@ -56,6 +56,8 @@ def test_model_tunggal_bangun_dan_jalankan_ro():
     _tombol(at, "Bangun model").click().run()
     assert not at.exception, at.exception
     assert any("Hasil awal" in s.value for s in at.success)
+    # Tepat setelah build tidak boleh ada peringatan "opsi berubah"
+    assert not any("Opsi konfigurasi berubah" in w.value for w in at.warning)
     # Input Ringkas dalam Bahasa Indonesia
     label_input = [n.label for n in at.number_input]
     assert any("Laju alir massa air umpan" in lbl for lbl in label_input), label_input
@@ -77,6 +79,33 @@ def test_model_tunggal_mode_lengkap():
     _tombol(at, "Jalankan simulasi").click().run()
     assert not at.exception, at.exception
     assert any("Solusi optimal" in s.value for s in at.success)
+
+
+def test_model_tunggal_opsi_semua_flowsheet_tampil():
+    """Widget opsi konfigurasi tiap flowsheet (int/float/pilihan) dapat dirender tanpa error."""
+    from core.flowsheet_ui import DAFTAR_FLOWSHEET
+
+    at = _masuk(_aplikasi())
+    at.switch_page("halaman/model_tunggal.py").run()
+    for fid in DAFTAR_FLOWSHEET:
+        at.selectbox(key="mt_pilih").set_value(fid).run()
+        assert not at.exception, (fid, at.exception)
+        assert any(b.label == "Bangun model" for b in at.button), fid
+
+
+def test_model_tunggal_sweep_1d_lalu_2d():
+    at = _masuk(_aplikasi())
+    at.switch_page("halaman/model_tunggal.py").run()
+    _tombol(at, "Bangun model").click().run()
+    _tombol(at, "Jalankan sweep").click().run()
+    assert not at.exception, at.exception
+    assert len(at.get("plotly_chart")) == 1
+    # Regresi: dulu toggle 2D crash (2 output terpilih, maksimum 1)
+    at.toggle(key="mts_dua_RO").set_value(True).run()
+    assert not at.exception, at.exception
+    assert len(at.multiselect(key="mts_out_RO_2d").value) == 1
+    at.toggle(key="mts_dua_RO").set_value(False).run()
+    assert not at.exception, at.exception
 
 
 def test_uji_ro_menjalankan_model():

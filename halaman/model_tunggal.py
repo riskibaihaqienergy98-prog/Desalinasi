@@ -1,9 +1,7 @@
 """Tahap 2: Mode Model Tunggal — semua flowsheet UI WaterTAP, input gaya WaterTAP."""
 from __future__ import annotations
 
-import json
-import re
-from pathlib import Path
+import math
 
 import pandas as pd
 import plotly.express as px
@@ -11,41 +9,12 @@ import streamlit as st
 
 from core import flowsheet_ui as fu
 from core import sweep as sw
+from core.form_input import angka_teks, form_input
 from core.tampilan import format_angka, kunci_solver, status_solver
 from core.terjemahan import t
 
-FILE_RINGKAS = Path(__file__).resolve().parent.parent / "data" / "ringkas.json"
-KPI = [
-    ("LCOW", re.compile(r"levelized cost of water|\bLCOW\b", re.I)),
-    ("SEC", re.compile(r"specific energy consumption|\bSEC\b", re.I)),
-    ("Recovery", re.compile(r"water (mass |volumetric )?recovery|system recovery", re.I)),
-]
-
 
 # ------------------------------------------------------------------ util
-def angka_teks(nilai, pembulatan) -> str:
-    if nilai is None:
-        return "–"
-    d = max(0, int(pembulatan or 0))
-    if nilai != 0 and abs(nilai) < 10 ** (-d):
-        return f"{nilai:.3e}".replace(".", ",")
-    return format_angka(nilai, d)
-
-
-def format_input(nilai, pembulatan) -> str:
-    d = max(0, int(pembulatan or 0))
-    if nilai and abs(nilai) < 10 ** (-max(d, 1)):
-        return "%.3e"
-    return f"%.{max(d, 2)}f"
-
-
-def daftar_ringkas(fid: str) -> list[str]:
-    try:
-        return json.loads(FILE_RINGKAS.read_text(encoding="utf-8")).get(fid, [])
-    except (OSError, ValueError):
-        return []
-
-
 def keadaan() -> dict:
     return st.session_state.setdefault("mt", {})
 
@@ -101,7 +70,14 @@ with kol_info:
 # ---------------------------------------------------------- opsi konfigurasi
 fsi_baru = fu.buat_interface(fid) if "fsi" not in s else s["fsi"]
 opsi_def = fsi_baru.fs_exp.build_options
+
+path_gambar = fu.path_diagram(fid, fsi_baru)   # tampil sejak flowsheet dipilih, sebelum dibangun
+if path_gambar:
+    with kol_diagram:
+        st.image(str(path_gambar), caption="Diagram flowsheet (sumber: WaterTAP)")
+
 opsi_dipilih: dict = {}
+catatan_opsi: list[str] = []
 if opsi_def:
     st.subheader("1 · Opsi konfigurasi")
     kolom = st.columns(min(3, len(opsi_def)))
@@ -111,31 +87,42 @@ if opsi_def:
         with kolom[i % len(kolom)]:
             kunci = f"opsi_{fid}_{nama}"
             if isinstance(o.values_allowed, list):
-                nilai_ok = list(o.values_allowed)
-                tampil = list(o.display_values) if o.display_values else nilai_ok
-                peta = dict(zip(nilai_ok, tampil))
+                tidak = fu.OPSI_TIDAK_DIDUKUNG.get(fid, {}).get(nama, {})
+                tampil = list(o.display_values) if o.display_values else list(o.values_allowed)
+                peta = dict(zip(o.values_allowed, tampil))
+                nilai_ok = [v for v in o.values_allowed if v not in tidak]
+                catatan_opsi += [f"**{label}** = *{t(str(peta.get(v, v)))}* tidak tersedia: {alasan}."
+                                 for v, alasan in tidak.items()]
                 idx = nilai_ok.index(awal) if awal in nilai_ok else 0
                 opsi_dipilih[nama] = st.selectbox(
-                    label, nilai_ok, index=idx, key=kunci,
+                    label, nilai_ok, index=idx, key=kunci, disabled=len(nilai_ok) == 1,
                     format_func=lambda v, p=peta: t(str(p.get(v, v))),
                     help=t(o.description),
                 )
             elif o.values_allowed == "int":
+                batas_min, alasan = fu.BATAS_MIN_OPSI.get((fid, nama), (o.min_val, None))
+                if alasan:
+                    catatan_opsi.append(f"**{label}** minimal {batas_min}: {alasan}.")
                 opsi_dipilih[nama] = int(st.number_input(
-                    label, value=int(awal), step=1, key=kunci,
-                    min_value=None if o.min_val is None else int(o.min_val),
+                    label, value=max(int(awal), int(batas_min)) if batas_min is not None else int(awal),
+                    step=1, key=kunci,
+                    min_value=None if batas_min is None else int(batas_min),
                     max_value=None if o.max_val is None else int(o.max_val),
                     help=t(o.description),
                 ))
             elif o.values_allowed == "float":
+                # langkah +/- mengikuti orde nilai (mis. BMax 3,5e-6 -> 1e-7)
+                langkah = 10.0 ** (math.floor(math.log10(abs(float(awal)))) - 1) if float(awal) else 0.01
                 opsi_dipilih[nama] = float(st.number_input(
-                    label, value=float(awal), key=kunci, format="%g",
+                    label, value=float(awal), key=kunci, format="%g", step=langkah,
                     min_value=None if o.min_val is None else float(o.min_val),
                     max_value=None if o.max_val is None else float(o.max_val),
                     help=t(o.description),
                 ))
             else:
                 opsi_dipilih[nama] = st.text_input(label, value=str(awal), key=kunci)
+    if catatan_opsi:
+        st.caption("Keterbatasan WaterTAP 1.8.0 — " + " ".join(catatan_opsi))
 
 perlu_bangun = "fsi" not in s or s.get("opsi") != opsi_dipilih
 label_bangun = "Bangun model" if "fsi" not in s else "Bangun ulang dengan opsi ini"
@@ -149,16 +136,26 @@ if tekan_bangun or muat is not None:
     with st.spinner("Membangun dan menginisialisasi model WaterTAP…"):
         with kunci_solver():
             hasil = fu.bangun(fsi, opsi_dipilih)
-    if not hasil.sukses:
+            dibangun = hasil.sukses
+            if dibangun:
+                # Beberapa _ui.py tidak memeriksa hasil solve saat build: pastikan solusi awal valid.
+                cek = fu.selesaikan(fsi)
+                if not cek.sukses:
+                    hasil = fu.HasilLangkah(False, "Model berhasil dibangun, tetapi solusi awal dengan input bawaan "
+                                            f"WaterTAP tidak konvergen ({cek.pesan}).", hasil.waktu_detik)
+    if not dibangun:
         st.error(f"Gagal membangun model: {hasil.pesan}", icon=":material/error:")
         st.stop()
-    s.update(fsi=fsi, opsi=dict(opsi_dipilih), input=fu.baca_input(fsi), solve=hasil, awal=True)
+    s.update(fsi=fsi, opsi=dict(opsi_dipilih), input=fu.baca_input(fsi), solve=hasil, awal=True,
+             peringatan=[], pernah_sukses=hasil.sukses)
+    s.pop("sweep", None)
     if muat is not None:
         for key, nilai in muat["input"].items():
             if key in s["input"]:
                 s["input"][key].update(nilai)
         st.toast("Konfigurasi dimuat. Klik **Jalankan simulasi** untuk menghitung.")
     naikkan_versi()
+    perlu_bangun = False
 
 if "fsi" not in s:
     st.info("Pilih opsi konfigurasi lalu klik **Bangun model**.")
@@ -169,8 +166,6 @@ if perlu_bangun:
 
 fsi = s["fsi"]
 semua = fu.daftar_export(fsi)
-peta_export = {e["key"]: e for e in semua}
-input_list = [e for e in semua if e["is_input"] and not e["is_readonly"]]
 
 # ---------------------------------------------------------------- input
 st.subheader("2 · Input")
@@ -178,86 +173,24 @@ mode = st.segmented_control(
     "Tampilan input", ["Ringkas", "Lengkap"], default="Ringkas",
     key=f"mode_{fid}", on_change=naikkan_versi,
 )
-versi = s.get("versi", 0)
 src = s["input"]
-
-if mode == "Lengkap":
-    st.caption(
-        "Centang **Fixed** agar nilai dikunci. Hilangkan centang agar variabel **bebas** "
-        "dan dioptimasi oleh solver di antara batas bawah–atas (seperti di aplikasi WaterTAP)."
-    )
-    kategori = {}
-    for e in input_list:
-        kategori.setdefault(e["input_category"] or "Lainnya", []).append(e)
-    for i, (kat, isi) in enumerate(kategori.items()):
-        with st.expander(f"{t(kat)} ({len(isi)})", expanded=(i == 0)):
-            df = pd.DataFrame(
-                [
-                    {
-                        "key": e["key"],
-                        "Parameter": t(e["name"]),
-                        "Nilai": src[e["key"]]["value"],
-                        "Satuan": t(e["display_units"]),
-                        "Fixed": src[e["key"]]["fixed"],
-                        "Batas bawah": src[e["key"]]["lb"],
-                        "Batas atas": src[e["key"]]["ub"],
-                        "Keterangan": t(e["description"]),
-                    }
-                    for e in isi
-                ]
-            )
-            hasil_edit = st.data_editor(
-                df,
-                key=f"de_{fid}_{versi}_{i}",
-                hide_index=True,
-                width="stretch",
-                disabled=["key", "Parameter", "Satuan", "Keterangan"],
-                column_config={
-                    "key": None,
-                    "Nilai": st.column_config.NumberColumn(format="%.6g"),
-                    "Batas bawah": st.column_config.NumberColumn(format="%.6g"),
-                    "Batas atas": st.column_config.NumberColumn(format="%.6g"),
-                },
-            )
-            for _, r in hasil_edit.iterrows():
-                tujuan = src[r["key"]]
-                tujuan["value"] = None if pd.isna(r["Nilai"]) else float(r["Nilai"])
-                tujuan["fixed"] = bool(r["Fixed"])
-                tujuan["lb"] = None if pd.isna(r["Batas bawah"]) else float(r["Batas bawah"])
-                tujuan["ub"] = None if pd.isna(r["Batas atas"]) else float(r["Batas atas"])
-else:
-    nama_ringkas = daftar_ringkas(fid)
-    terpilih = [e for e in input_list if e["name"] in nama_ringkas] or input_list[:10]
-    st.caption(
-        f"Menampilkan {len(terpilih)} input utama dari {len(input_list)}. "
-        "Pilih **Lengkap** untuk semua input, status fixed/bebas, dan batas."
-    )
-    kolom = st.columns(2)
-    for i, e in enumerate(terpilih):
-        v = src[e["key"]]
-        with kolom[i % 2]:
-            label = f"{t(e['name'])} ({t(e['display_units'])})"
-            if not v["fixed"]:
-                st.text_input(
-                    label, value=f"tidak di-fix — dihitung/dioptimasi model "
-                    f"(batas {angka_teks(v['lb'], e['rounding'])} … {angka_teks(v['ub'], e['rounding'])})",
-                    disabled=True, key=f"rk_{fid}_{versi}_{i}", help=t(e["description"]),
-                )
-            else:
-                v["value"] = st.number_input(
-                    label, value=float(v["value"] or 0.0), key=f"rk_{fid}_{versi}_{i}",
-                    format=format_input(v["value"], e["rounding"]), help=t(e["description"]),
-                )
+form_input(f"mt_{fid}", fid, semua, src, s.get("versi", 0), mode=mode or "Ringkas", nilai_bebas=True)
 
 if st.button("Jalankan simulasi", type="primary", icon=":material/play_arrow:"):
     with st.spinner("Menjalankan solver…"):
         with kunci_solver():
-            peringatan = fu.terapkan_input(fsi, src)
-            s["solve"] = fu.selesaikan(fsi)
+            s["solve"], s["peringatan"] = fu.jalankan(fsi, src)
     s["awal"] = False
-    for p in peringatan:
-        st.warning(p)
-    semua = fu.daftar_export(fsi)
+    s["pernah_sukses"] = s.get("pernah_sukses") or s["solve"].sukses
+    # Variabel bebas (tidak di-fix) kini berisi nilai hasil solve: tampilkan di form.
+    for key, v in fu.baca_input(fsi).items():
+        if key in src and not src[key]["fixed"]:
+            src[key]["value"] = v["value"]
+    naikkan_versi()
+    st.rerun()
+
+for p in s.get("peringatan", []):
+    st.warning(p)
 
 # ---------------------------------------------------------------- hasil
 st.subheader("3 · Hasil")
@@ -268,14 +201,15 @@ if hasil is not None:
         st.success(f"{teks} Waktu {format_angka(hasil.waktu_detik, 1)} detik.", icon=":material/check_circle:")
     else:
         st.error(f"Simulasi gagal: {hasil.pesan}", icon=":material/error:")
-        st.caption("Nilai di bawah adalah kondisi terakhir model dan mungkin tidak valid.")
+        if not s.get("pernah_sukses"):
+            st.caption("Nilai di bawah belum merupakan solusi yang valid. Ubah input (mis. recovery lebih "
+                       "rendah) lalu klik **Jalankan simulasi**.")
+        else:
+            st.caption("Hasil di bawah adalah solusi terakhir yang berhasil. Input Anda tetap tersimpan; "
+                       "ubah nilainya (mis. lebih dekat ke nilai sebelumnya) lalu jalankan lagi.")
 
 output_list = [e for e in semua if e["is_output"]]
-kpi_tampil = []
-for label, pola in KPI:
-    cocok = next((e for e in output_list if pola.search(e["name"] or "")), None)
-    if cocok:
-        kpi_tampil.append((label, cocok))
+kpi_tampil = fu.pilih_kpi(semua)
 if kpi_tampil:
     for kolom_kpi, (label, e) in zip(st.columns(len(kpi_tampil)), kpi_tampil):
         kolom_kpi.metric(f"{label}", f"{angka_teks(e['value'], max(e['rounding'], 2))} {t(e['display_units'])}",
@@ -334,6 +268,7 @@ if not tetap:
     st.caption("Tidak ada input fixed yang bisa di-sweep.")
 else:
     dua = st.toggle("Sweep 2 input (peta warna)", key=f"mts_dua_{fid}")
+    jenis = "2d" if dua else "1d"      # key widget dipisah per mode (batas jumlah berbeda)
 
     def _pilih(prefix, maks):
         i = st.selectbox("Input", range(len(tetap)), key=f"{prefix}_{fid}",
@@ -342,14 +277,16 @@ else:
         c = st.columns(3)
         a = c[0].number_input("Dari", value=float(e["value"]) * 0.8, format="%g", key=f"{prefix}_a_{fid}_{i}")
         b = c[1].number_input("Sampai", value=float(e["value"]) * 1.2, format="%g", key=f"{prefix}_b_{fid}_{i}")
-        n = c[2].number_input("Jumlah titik", 2, maks, min(5, maks), key=f"{prefix}_n_{fid}")
+        n = c[2].number_input("Jumlah titik", 2, maks, min(5, maks), key=f"{prefix}_n_{fid}_{jenis}")
         return e, sw.rentang(a, b, int(n))
 
     e1, v1 = _pilih("mts1", 6 if dua else 12)
     e2, v2 = _pilih("mts2", 6) if dua else (None, None)
-    bawaan = [n for n in keluaran_ada if KPI[0][1].search(n) or KPI[1][1].search(n)][:2] or keluaran_ada[:1]
-    pilih_out = st.multiselect("Output yang ditampilkan", keluaran_ada, default=bawaan, format_func=t, key=f"mts_out_{fid}",
-                               max_selections=1 if dua else 4)
+    maks_out = 1 if dua else 4
+    bawaan = [e["name"] for label, e in fu.pilih_kpi(fu.daftar_export(fsi))
+              if label in ("LCOW", "SEC") and e["name"] in keluaran_ada] or keluaran_ada[:1]
+    pilih_out = st.multiselect("Output yang ditampilkan", keluaran_ada, default=bawaan[:min(2, maks_out)],
+                               format_func=t, key=f"mts_out_{fid}_{jenis}", max_selections=maks_out)
     if st.button("Jalankan sweep", icon=":material/insights:", key=f"mts_jalan_{fid}"):
         with st.status("Menjalankan sweep…", expanded=True) as status:
             bar = st.progress(0.0)
@@ -379,8 +316,3 @@ else:
             st.warning(f"{int((~df['sukses']).sum())} titik gagal (infeasible) dan ditampilkan kosong.")
         st.download_button("Unduh hasil sweep (CSV)", fu.tabel_ke_csv(df.drop(columns=["i", "j"]).to_dict("records")),
                            file_name=f"sweep_{fid}.csv", mime="text/csv", icon=":material/table:", key=f"mts_dl_{fid}")
-
-path_gambar = fu.path_diagram(fid, fsi)
-if path_gambar:
-    with kol_diagram:
-        st.image(str(path_gambar), caption=t("Flowsheet diagram") or "Diagram flowsheet")

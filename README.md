@@ -115,6 +115,12 @@ packages.txt           pustaka sistem Linux untuk solver (dibaca Streamlit Cloud
   pori 0,40 nm agar rejeksi sesuai rentang NF air laut (ASUMSI).
 - **Ion exchange tidak dipakai di rantai**: resin IX cepat jenuh oleh Mg²⁺/Na⁺ pada salinitas air laut; fungsi
   softening sudah dijalankan NF.
+- **Koreksi `_ui.py` WaterTAP 1.8.0 (Model Tunggal)**, hasil audit semua kombinasi opsi build:
+  opsi `"True"/"False"` (LSRRO, BSM2-P) dibaca sebagai boolean sungguhan (sebelumnya "False" diabaikan);
+  pilihan yang pasti gagal karena bug export WaterTAP disembunyikan beserta alasannya (LSRRO tanpa pressure drop,
+  NF dengan bypass, OARO 1 tahap); diagram dicari juga lewat konvensi `<modul>.png`; label satuan LCOW GAC
+  dikoreksi ke $/m³. Saat **Jalankan simulasi**, hanya input yang berubah yang ditulis ke model; bila solve gagal,
+  input digeser bertahap dari solusi sebelumnya, dan bila tetap gagal model dikembalikan ke kondisi semula.
 - **Solver di Linux.** IDAES tidak mengenali Debian 11/12 secara otomatis; `core/solver.py` mencoba build
   `ubuntu2204`, `ubuntu2004`, lalu `el8`.
 - **Terjemahan.** Ubah `data/terjemahan.csv`, lalu jalankan `python tools/ekstrak_teks.py` untuk melihat istilah

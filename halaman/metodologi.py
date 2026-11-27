@@ -38,6 +38,13 @@ st.markdown(
 Mode Model Tunggal menyediakan ke-12 flowsheet resmi WaterTAP yang memiliki `_ui.py` (RO, SWRO, NF, LSRRO,
 OARO, MVC, ED, generic train, GAC, dye, BSM2, BSM2-P) ditambah Crystallizer dan MD.
 
+**Koreksi terhadap `_ui.py` WaterTAP 1.8.0.** Semua kombinasi opsi konfigurasi telah diuji. Opsi bertipe
+"True/False" (LSRRO, BSM2-P) di WaterTAP 1.8.0 terbaca keliru sehingga pilihan "False" diabaikan; aplikasi ini
+membacanya sebagai boolean sungguhan. Pilihan yang selalu gagal karena bug fungsi export WaterTAP (LSRRO tanpa
+pressure drop, NF dengan bypass, OARO 1 tahap) tidak ditampilkan. Saat simulasi dijalankan hanya input yang
+diubah pengguna yang ditulis ke model; bila solver gagal, input digeser bertahap dari solusi sebelumnya
+(kontinuasi), dan bila tetap gagal model dikembalikan ke kondisi semula.
+
 **Ion exchange tidak dipakai di rantai.** Pada salinitas air laut, resin penukar ion cepat jenuh oleh Mg²⁺ dan
 Na⁺ yang konsentrasinya ratusan kali lipat Ca²⁺, sehingga tidak praktis. Fungsi pelunakan (*softening*) sudah
 dijalankan oleh tahap NF.

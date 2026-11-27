@@ -10,6 +10,7 @@ import copy
 import io
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from importlib import import_module
@@ -81,6 +82,22 @@ DAFTAR_FLOWSHEET: dict[str, InfoFlowsheet] = {
 }
 
 
+# Pilihan opsi yang selalu gagal dibangun karena bug fungsi export `_ui.py` WaterTAP 1.8.0
+# (hasil audit semua kombinasi opsi). Halaman menyembunyikannya dan menampilkan alasannya.
+OPSI_TIDAK_DIDUKUNG: dict[str, dict[str, dict[str, str]]] = {
+    "LSRRO": {"ROPressureDrop": {
+        "False": "export WaterTAP selalu membaca kecepatan alir dan bilangan Reynolds membran, "
+                 "yang hanya ada bila pressure drop dihitung"}},
+    "NF": {"Bypass": {
+        "true": "export WaterTAP membaca konsumsi energi spesifik (SEC) yang tidak tersedia "
+                "pada flowsheet NF dengan bypass"}},
+}
+# Batas bawah opsi bilangan bulat yang lebih ketat dari definisi WaterTAP: (fid, opsi) -> (min, alasan)
+BATAS_MIN_OPSI: dict[tuple[str, str], tuple[int, str]] = {
+    ("OARO", "NumberOfStages"): (2, "OARO 1 tahap membuat export WaterTAP ganda (luas membran RO)"),
+}
+
+
 def baca_katalog(fid: str) -> dict | None:
     f = FOLDER_KATALOG / f"{fid}.json"
     if not f.exists():
@@ -111,16 +128,50 @@ class HasilLangkah:
     waktu_detik: float
 
 
+class _OpsiBoolean:
+    """Pengganti sementara opsi bernilai string "True"/"False" selama build.
+
+    Beberapa `_ui.py` WaterTAP 1.8.0 memperlakukan opsi ini sebagai boolean:
+    LSRRO meneruskan `.value` ("False" = truthy) ke argumen bool dan mengecek
+    `build_options["ROPressureDrop"] or ...` saat export; BSM2P memakai
+    `if build_options["BioP"]:` (objek opsi selalu truthy). Akibatnya pilihan
+    "False" diabaikan. Proxy ini membuat `bool(opsi)` dan `opsi.value` sesuai
+    pilihan pengguna; atribut lain diteruskan ke opsi asli.
+    """
+
+    def __init__(self, asli):
+        self._asli = asli
+        self.value = str(asli.value) == "True"
+
+    def __bool__(self) -> bool:
+        return self.value
+
+    def __getattr__(self, nama):
+        return getattr(self._asli, nama)
+
+
+def _opsi_string_boolean(o) -> bool:
+    return isinstance(o.values_allowed, list) and sorted(map(str, o.values_allowed)) == ["False", "True"]
+
+
 def bangun(fsi, opsi: dict[str, Any]) -> HasilLangkah:
     """Set opsi konfigurasi lalu bangun model (termasuk solve awal di _ui.py)."""
     t0 = time.perf_counter()
+    bo = fsi.fs_exp.build_options
+    asli = {}
     try:
         for nama, nilai in opsi.items():
-            if nama in fsi.fs_exp.build_options:
-                fsi.fs_exp.build_options[nama].value = nilai
-        fsi.build(quiet=True, build_options=fsi.fs_exp.build_options)
+            if nama in bo:
+                bo[nama].value = nilai
+        for nama, o in list(bo.items()):
+            if _opsi_string_boolean(o):
+                asli[nama] = o
+                bo[nama] = _OpsiBoolean(o)
+        fsi.build(quiet=True, build_options=bo)
     except Exception as exc:
         return HasilLangkah(False, _ringkas_galat(exc), time.perf_counter() - t0)
+    finally:
+        bo.update(asli)
     return HasilLangkah(True, "Model berhasil dibangun.", time.perf_counter() - t0)
 
 
@@ -171,6 +222,83 @@ def terapkan_input(fsi, nilai: dict[str, dict]) -> list[str]:
     return peringatan
 
 
+def _sama(a, b) -> bool:
+    if a is None or b is None:
+        return a is None and b is None
+    a, b = float(a), float(b)
+    return abs(a - b) <= 1e-12 * max(1.0, abs(a), abs(b))
+
+
+def input_berubah(fsi, nilai: dict[str, dict]) -> dict[str, dict]:
+    """Bagian input yang berbeda dari kondisi model saat ini (satuan tampilan).
+
+    Menulis ulang nilai yang sama tidak netral: konversi satuan bolak-balik dapat menggeser
+    nilai 1 ulp (mis. USD_2020 -> USD_2018) dan model rapuh seperti BSM2 lalu gagal solve.
+    """
+    hasil = {}
+    for key, baru in nilai.items():
+        e = fsi.fs_exp.exports.get(key)
+        if e is None or not e.is_input or e.is_readonly:
+            hasil[key] = baru            # biar terapkan_input memberi peringatan
+            continue
+        d = {}
+        if "fixed" in baru and bool(baru["fixed"]) != bool(e.fixed):
+            d["fixed"] = bool(baru["fixed"])
+        if baru.get("value") is not None and not _sama(baru["value"], e.value):
+            d["value"] = baru["value"]
+        for sisi in ("lb", "ub"):
+            if sisi in baru and not _sama(baru[sisi], getattr(e, sisi)):
+                d[sisi] = baru[sisi]
+        if d:
+            hasil[key] = d
+    return hasil
+
+
+def jalankan(fsi, nilai: dict[str, dict]) -> tuple[HasilLangkah, list[str]]:
+    """Terapkan input pengguna lalu solve, dengan jalur cadangan bila solve langsung gagal.
+
+    1. Terapkan hanya input yang berubah, lalu solve dengan fungsi solve flowsheet.
+    2. Bila gagal: pulihkan solusi terakhir yang berhasil, geser input yang berubah secara
+       bertahap (kontinuasi, seperti Mode Rantai), lalu solve lagi.
+    3. Bila tetap gagal: model dikembalikan ke kondisi sebelum dijalankan.
+    """
+    from idaes.core.util.model_serializer import from_json, to_json
+
+    from core import rantai as rn
+
+    t0 = time.perf_counter()
+    m = fsi.fs_exp.m
+    snap = to_json(m, return_dict=True)
+    peringatan = terapkan_input(fsi, input_berubah(fsi, nilai))
+    h = selesaikan(fsi)
+    if h.sukses:
+        return HasilLangkah(True, h.pesan, time.perf_counter() - t0), peringatan
+
+    try:
+        from_json(m, sd=snap)
+        fsi.export_values()
+        ubah = input_berubah(fsi, nilai)
+        ex = fsi.fs_exp.exports
+        param = {k: v for k, v in ubah.items() if k not in ex or not ex[k].obj.is_variable_type()}
+        terapkan_input(fsi, param)
+        with rn._diam():
+            rn.terapkan_dengan_kontinuasi(fsi, [], {k: v for k, v in ubah.items() if k not in param})
+        h2 = selesaikan(fsi)
+    except Exception as exc:
+        h2 = HasilLangkah(False, _ringkas_galat(exc), 0.0)
+    if h2.sukses:
+        return HasilLangkah(True, "Solusi optimal ditemukan (lewat kontinuasi bertahap dari solusi sebelumnya).",
+                            time.perf_counter() - t0), peringatan
+
+    from_json(m, sd=snap)
+    try:
+        fsi.export_values()
+    except Exception:
+        pass
+    return HasilLangkah(False, f"{h.pesan} Model dikembalikan ke kondisi sebelum dijalankan.",
+                        time.perf_counter() - t0), peringatan
+
+
 def selesaikan(fsi) -> HasilLangkah:
     t0 = time.perf_counter()
     try:
@@ -185,6 +313,11 @@ def selesaikan(fsi) -> HasilLangkah:
     return HasilLangkah(True, "Solusi optimal ditemukan.", time.perf_counter() - t0)
 
 
+# Teks satuan yang salah di `_ui.py` WaterTAP 1.8.0 (nilainya benar, hanya labelnya):
+# (nama export, label salah) -> label benar. gac_ui: LCOW memakai ui_units $/m3 tetapi label "$/yr".
+KOREKSI_SATUAN = {("LCOW", "$/yr"): "$/m3"}
+
+
 def daftar_export(fsi) -> list[dict]:
     """Semua export (input & output) sebagai list dict sederhana."""
     baris = []
@@ -194,7 +327,7 @@ def daftar_export(fsi) -> list[dict]:
                 "key": key,
                 "name": e.name,
                 "description": e.description,
-                "display_units": e.display_units,
+                "display_units": KOREKSI_SATUAN.get((e.name, e.display_units), e.display_units),
                 "rounding": e.rounding,
                 "is_input": e.is_input,
                 "is_output": e.is_output,
@@ -211,16 +344,52 @@ def daftar_export(fsi) -> list[dict]:
     return baris
 
 
+# KPI: (label, pola berurutan prioritas, boleh dari input). Pola pertama yang cocok dipakai,
+# sehingga mis. "System water recovery" diutamakan atas "Desal 1 water recovery" dan
+# "Annual water recovery revenue" (biaya) tidak terbaca sebagai recovery.
+KPI = [
+    ("LCOW", [re.compile(r"levelized cost of water|\bLCOW\b", re.I)], False),
+    ("SEC", [re.compile(r"specific energy consumption|\bSEC\b", re.I)], False),
+    ("Recovery", [re.compile(r"^system (water )?recovery", re.I),
+                  re.compile(r"^(water (mass |volumetric )?recovery|water mass recovery|volumetric recovery"
+                             r"( of product water)?)$", re.I),
+                  re.compile(r"\bwater (mass |volumetric )?recovery$", re.I)], True),
+]
+
+
+def pilih_kpi(exports: list[dict]) -> list[tuple[str, dict]]:
+    """Export yang ditampilkan sebagai kartu KPI (output diutamakan atas input)."""
+    hasil = []
+    for label, daftar_pola, boleh_input in KPI:
+        kandidat = [e for e in exports if e["is_output"]]
+        if boleh_input:
+            kandidat += [e for e in exports if e["is_input"] and not e["is_output"]]
+        cocok = next((e for pola in daftar_pola for e in kandidat if pola.search(e["name"] or "")), None)
+        if cocok:
+            hasil.append((label, cocok))
+    return hasil
+
+
 def path_diagram(fid: str, fsi) -> Path | None:
+    """File gambar diagram flowsheet, atau None.
+
+    Urutan: nama dari `get_diagram` (NF, GENERIC), lalu konvensi `<nama_modul>.png` di folder
+    `_ui.py` (RO, SWRO, LSRRO, OARO, GAC, DYE, BSM2...), dicocokkan tanpa membedakan huruf besar.
+    """
+    modul = DAFTAR_FLOWSHEET[fid].modul
+    bo = fsi.fs_exp.build_options
     try:
-        nama = fsi.get_diagram(build_options=fsi.fs_exp.build_options)
+        # Panggilan pertama get_diagram di FlowsheetProcessor hanya mendaftarkan fungsinya
+        # dan selalu mengembalikan None; panggilan berikutnya mengembalikan nama file.
+        nama = fsi.get_diagram(build_options=bo) or fsi.get_diagram(build_options=bo)
     except Exception:
         nama = None
-    if not nama:
-        return None
-    folder = Path(import_module(DAFTAR_FLOWSHEET[fid].modul).__file__).parent
-    f = folder / nama
-    return f if f.exists() else None
+    folder = Path(import_module(modul).__file__).parent
+    ada = {f.name.lower(): f for f in folder.glob("*.png")}
+    for n in (nama, f"{modul.rsplit('.', 1)[-1]}.png"):
+        if n and n.lower() in ada:
+            return ada[n.lower()]
+    return None
 
 
 def konfigurasi_ke_json(fid: str, opsi: dict, nilai: dict) -> str:
