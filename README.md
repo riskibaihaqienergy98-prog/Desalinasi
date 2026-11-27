@@ -121,6 +121,9 @@ packages.txt           pustaka sistem Linux untuk solver (dibaca Streamlit Cloud
   NF dengan bypass, OARO 1 tahap); diagram dicari juga lewat konvensi `<modul>.png`; label satuan LCOW GAC
   dikoreksi ke $/m³. Saat **Jalankan simulasi**, hanya input yang berubah yang ditulis ke model; bila solve gagal,
   input digeser bertahap dari solusi sebelumnya, dan bila tetap gagal model dikembalikan ke kondisi semula.
+- **OPEX (v1.0.2).** WaterTAP menghitung OPEX = biaya tetap + Σ biaya aliran × faktor utilisasi. Aplikasi
+  memisahkan listrik (daya × jam operasi × tarif Rupiah), biaya aliran lain seperti uap (per jam operasi), dan
+  biaya tetap. Luas & CAPEX tambak surya mengikuti jam operasi plant (brine hanya dihasilkan saat plant beroperasi).
 - **Solver di Linux.** IDAES tidak mengenali Debian 11/12 secara otomatis; `core/solver.py` mencoba build
   `ubuntu2204`, `ubuntu2004`, lalu `el8`.
 - **Terjemahan.** Ubah `data/terjemahan.csv`, lalu jalankan `python tools/ekstrak_teks.py` untuk melihat istilah

@@ -93,6 +93,16 @@ def test_model_tunggal_opsi_semua_flowsheet_tampil():
         assert any(b.label == "Bangun model" for b in at.button), fid
 
 
+def test_rantai_opsi_memakai_form_bersama():
+    """Halaman Rantai menyembunyikan pilihan opsi yang pasti gagal (sama dengan Model Tunggal)."""
+    at = _masuk(_aplikasi())
+    at.switch_page("halaman/rantai.py").run()
+    assert not at.exception, at.exception
+    pd_lsrro = next(s for s in at.selectbox if (s.key or "").startswith("op_LSRRO_ROPressureDrop"))
+    assert len(pd_lsrro.options) == 1 and pd_lsrro.disabled
+    assert any("Keterbatasan WaterTAP" in c.value for c in at.caption)
+
+
 def test_model_tunggal_sweep_1d_lalu_2d():
     at = _masuk(_aplikasi())
     at.switch_page("halaman/model_tunggal.py").run()

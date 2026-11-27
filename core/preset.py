@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from core.ekonomi import ParameterEkonomi
@@ -32,6 +32,12 @@ def daftar_preset() -> dict[str, Path]:
     return hasil
 
 
+def _saring(cls, d: dict) -> dict:
+    """Hanya kunci yang dikenal dataclass `cls` (file dari versi aplikasi lain tetap bisa dimuat)."""
+    kenal = {f.name for f in fields(cls)}
+    return {k: v for k, v in (d or {}).items() if k in kenal}
+
+
 def dari_dict(d: dict) -> Skenario:
     model = {k: v for k, v in d.get("model", {}).items() if v in MODEL}
     for kunci, _ in TAHAP:
@@ -42,12 +48,12 @@ def dari_dict(d: dict) -> Skenario:
         model=model,
         input_pengguna=d.get("input_pengguna", {}),
         opsi_pengguna=d.get("opsi_pengguna", {}),
-        param=ParameterRantai(**d.get("param", {})),
+        param=ParameterRantai(**_saring(ParameterRantai, d.get("param", {}))),
     )
     return Skenario(
         nama=d.get("nama", "Skenario"), konfig=konfig,
         target_nacl_t_thn=float(d.get("target_nacl_t_thn", 500_000)),
-        ekonomi=ParameterEkonomi(**d.get("ekonomi", {})),
+        ekonomi=ParameterEkonomi(**_saring(ParameterEkonomi, d.get("ekonomi", {}))),
         deskripsi=d.get("deskripsi", ""), tds_terukur_mg_L=d.get("tds_terukur_mg_L"),
         asumsi=list(d.get("asumsi", [])),
     )

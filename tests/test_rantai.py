@@ -54,6 +54,17 @@ def test_preset_json_bolak_balik():
         dari_json('{"jenis": "model_tunggal"}')
 
 
+def test_preset_dari_versi_lain_tetap_bisa_dimuat():
+    import json
+
+    d = json.loads(ke_json(muat_preset("Skema 3 (default)")))
+    d["param"]["parameter_versi_baru"] = 1.0           # kunci tak dikenal diabaikan
+    d["ekonomi"]["pajak_karbon"] = 50.0
+    del d["ekonomi"]["kurs_rp_per_usd"]                  # kunci hilang memakai nilai bawaan
+    s = dari_json(json.dumps(d))
+    assert s.ekonomi.kurs_rp_per_usd == ParameterEkonomi().kurs_rp_per_usd
+
+
 # --------------------------------------------------- integrasi (rantai penuh)
 @pytest.fixture(scope="module")
 def pelari_default():
@@ -217,6 +228,20 @@ def test_tambak_surya_neraca_luas_dan_bukan_air_tawar():
     assert rn.air_tawar_kg_jam(r) == 0                      # air yang menguap bukan produk
 
 
+def test_luas_dan_capex_tambak_mengikuti_jam_operasi_plant():
+    """Brine hanya dihasilkan selama jam operasi; volume tahunan yang diuapkan ∝ jam operasi."""
+    umpan = rn.Aliran("Brine", air_kg_jam=13616.0, tds_kg_jam=4784.0, komposisi=KOMP_BRINE)
+    h = rn.jalankan_tahap("TAMBAK_SURYA", umpan)
+    r = rn.HasilRantai([h], True, "", umpan)
+    e = ParameterEkonomi(jam_operasi=8000)
+    p = hitung_plant(r, 500_000, 500, e)
+    assert p.luas_tambak_ha == pytest.approx(h.luas_tambak_ha * p.faktor * 8000 / 8760)
+    assert p.capex_rp == pytest.approx(h.capex_usd * p.faktor * 8000 / 8760 * e.kurs_rp_per_usd)
+    # operasi kontinu: tanpa koreksi
+    p2 = hitung_plant(r, 500_000, 500, replace(e, jam_operasi=8760))
+    assert p2.luas_tambak_ha == pytest.approx(h.luas_tambak_ha * p2.faktor)
+
+
 def test_kemurnian_turun_bila_cairan_terbawa_naik():
     umpan = rn.Aliran("Brine", air_kg_jam=13616.0, tds_kg_jam=4784.0, komposisi=KOMP_BRINE)
     murni = [rn.jalankan_tahap("KRISTAL_SEDERHANA", umpan, param=rn.ParameterRantai(cairan_terbawa=x)).kemurnian_persen
@@ -232,6 +257,24 @@ def test_rantai_default_memakai_kristalisator_watertap(hasil_default):
     assert 90 < h.kemurnian_persen < 100
     p = hitung_plant(r, 500_000, 500, s.ekonomi)
     assert p.energi_panas_kwh_per_t > 0 and p.co2_t_thn > p.energi_mwh_thn * s.ekonomi.faktor_emisi_kg_kwh
+
+
+def test_opex_non_listrik_konsisten_dengan_costing_watertap(hasil_default):
+    """OPEX WaterTAP = tetap + Σ biaya aliran × utilisasi. Pada jam operasi = 8760 × utilisasi,
+    OPEX non-listrik aplikasi harus sama dengan OPEX WaterTAP dikurangi listrik × utilisasi."""
+    from pyomo.environ import value
+
+    _, r = hasil_default
+    assert all(h.opex_lain_usd_thn >= 0 for h in r.tahap), [(h.model_id, h.opex_lain_usd_thn) for h in r.tahap]
+    wadah = {}
+    h = rn.jalankan_tahap("KRISTAL_WT", r.tahap[-1].umpan, wadah_fsi=wadah)
+    assert h.sukses, h.pesan
+    c = wadah["KRISTAL_WT"].fs_exp.m.fs.costing
+    uf, k = value(c.utilization_factor), h.faktor_skala
+    listrik = value(c.aggregate_flow_costs["electricity"])
+    assert h.opex_aliran_usd_jam > 0                                   # uap kristalisator
+    assert h.opex_lain_usd_thn + h.opex_aliran_usd_jam * 8760 * uf == pytest.approx(
+        (value(c.total_operating_cost) - listrik * uf) * k, rel=1e-9)
 
 
 @pytest.mark.parametrize("mid", ["OARO", "ED_PEM", "MD_PEM"])

@@ -16,7 +16,7 @@ from core import flowsheet_ui as fu
 from core import rantai as rn
 from core import sesi_rantai as sr
 from core.ekonomi import ParameterEkonomi, hitung_plant
-from core.form_input import form_input
+from core.form_input import form_input, form_opsi
 from core.preset import Skenario, dari_json, daftar_preset, ke_json, muat_preset
 from core.sweep import daftar_kombinasi, label_skenario
 from core.tampilan import format_angka, kunci_solver, status_solver
@@ -158,22 +158,7 @@ def _form_model(mid: str) -> None:
     if opsi:
         st.markdown("**Opsi konfigurasi**")
         pilih = k.opsi_pengguna.setdefault(mid, {})
-        kol = st.columns(min(3, len(opsi)))
-        for i, (nama, o) in enumerate(opsi.items()):
-            awal = pilih.get(nama, o["value"])
-            with kol[i % len(kol)]:
-                kunci = f"op_{mid}_{nama}_{v}"
-                if isinstance(o["values_allowed"], list):
-                    ok = o["values_allowed"]
-                    pilih[nama] = st.selectbox(t(o["display_name"]), ok, index=ok.index(awal) if awal in ok else 0,
-                                               format_func=lambda x: t(str(x)), key=kunci)
-                elif o["values_allowed"] == "int":
-                    pilih[nama] = int(st.number_input(
-                        t(o["display_name"]), value=int(awal), step=1, key=kunci,
-                        min_value=int(o["min_val"]) if o["min_val"] is not None else None,
-                        max_value=int(o["max_val"]) if o["max_val"] is not None else None))
-                else:
-                    pilih[nama] = float(st.number_input(t(o["display_name"]), value=float(awal), format="%g", key=kunci))
+        pilih.update(form_opsi(m.fid, opsi, pilih, kunci=lambda nama: f"op_{mid}_{nama}_{v}"))
         if mid == "LSRRO":
             st.caption("🔒 Konsentrasi dan debit umpan LSRRO diisi otomatis dari brine tahap sebelumnya.")
     mode = st.segmented_control("Tampilan input", ["Ringkas", "Lengkap"], default="Ringkas", key=f"mode_{mid}_{v}")

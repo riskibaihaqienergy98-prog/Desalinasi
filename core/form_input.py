@@ -1,16 +1,73 @@
-"""Komponen form input gaya WaterTAP (Ringkas / Lengkap) untuk dipakai ulang antarhalaman."""
+"""Komponen form gaya WaterTAP (opsi konfigurasi, input Ringkas / Lengkap) untuk dipakai ulang antarhalaman."""
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
+from typing import Any, Callable
 
 import pandas as pd
 import streamlit as st
 
+from core.flowsheet_ui import BATAS_MIN_OPSI, OPSI_TIDAK_DIDUKUNG
 from core.tampilan import format_angka
 from core.terjemahan import t
 
 FILE_RINGKAS = Path(__file__).resolve().parent.parent / "data" / "ringkas.json"
+
+
+def langkah_desimal(nilai: float) -> float:
+    """Langkah tombol +/- sesuai orde nilai (mis. 3,5e-6 -> 1e-7; 70 -> 1)."""
+    return 10.0 ** (math.floor(math.log10(abs(nilai))) - 1) if nilai else 0.01
+
+
+def form_opsi(fid: str, opsi_def: dict[str, dict], awal: dict[str, Any],
+              kunci: Callable[[str], str]) -> dict[str, Any]:
+    """Widget opsi konfigurasi (build options) gaya WaterTAP; kembalikan {nama: nilai terpilih}.
+
+    `opsi_def`: nama -> {display_name, description, values_allowed, display_values, value, min_val, max_val}
+    (format ModelOption WaterTAP / katalog). Pilihan yang diketahui gagal karena bug WaterTAP
+    disembunyikan dan alasannya ditampilkan.
+    """
+    dipilih: dict[str, Any] = {}
+    catatan: list[str] = []
+    if not opsi_def:
+        return dipilih
+    kolom = st.columns(min(3, len(opsi_def)))
+    for i, (nama, o) in enumerate(opsi_def.items()):
+        nilai = awal.get(nama, o.get("value"))
+        label = t(o.get("display_name")) or nama
+        bantuan = t(o.get("description"))
+        izin = o["values_allowed"]
+        with kolom[i % len(kolom)]:
+            if isinstance(izin, list):
+                tidak = OPSI_TIDAK_DIDUKUNG.get(fid, {}).get(nama, {})
+                peta = dict(zip(izin, list(o.get("display_values") or []) or izin))
+                ok = [x for x in izin if x not in tidak]
+                catatan += [f"**{label}** = *{t(str(peta.get(x, x)))}* tidak tersedia: {alasan}."
+                            for x, alasan in tidak.items()]
+                dipilih[nama] = st.selectbox(
+                    label, ok, index=ok.index(nilai) if nilai in ok else 0, key=kunci(nama),
+                    disabled=len(ok) == 1, format_func=lambda x, p=peta: t(str(p.get(x, x))), help=bantuan)
+            elif izin == "int":
+                minimum, alasan = BATAS_MIN_OPSI.get((fid, nama), (o.get("min_val"), None))
+                if alasan:
+                    catatan.append(f"**{label}** minimal {minimum}: {alasan}.")
+                nilai = int(nilai) if minimum is None else max(int(nilai), int(minimum))
+                dipilih[nama] = int(st.number_input(
+                    label, value=nilai, step=1, key=kunci(nama), help=bantuan,
+                    min_value=None if minimum is None else int(minimum),
+                    max_value=None if o.get("max_val") is None else int(o["max_val"])))
+            elif izin == "float":
+                dipilih[nama] = float(st.number_input(
+                    label, value=float(nilai), format="%g", step=langkah_desimal(float(nilai)), key=kunci(nama),
+                    help=bantuan, min_value=None if o.get("min_val") is None else float(o["min_val"]),
+                    max_value=None if o.get("max_val") is None else float(o["max_val"])))
+            else:
+                dipilih[nama] = st.text_input(label, value=str(nilai), key=kunci(nama), help=bantuan)
+    if catatan:
+        st.caption("Keterbatasan WaterTAP 1.8.0 — " + " ".join(catatan))
+    return dipilih
 
 
 def daftar_ringkas(katalog_id: str) -> list[str]:

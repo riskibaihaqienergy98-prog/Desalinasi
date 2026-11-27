@@ -128,9 +128,11 @@ st.latex(r"""\text{Payback} = \frac{\text{CAPEX}}{\text{Pendapatan} - \text{OPEX
          \text{CO}_2 = E_{\text{listrik}}\,f_{\text{listrik}} + E_{\text{panas}}\,f_{\text{panas}}""")
 st.markdown(
     """
-OPEX lain = biaya operasi WaterTAP dikurangi biaya listriknya (perawatan, bahan kimia, penggantian membran,
-pembuangan, uap). Energi listrik dihitung ulang dengan tarif Rupiah, sehingga perubahan kurs/tarif/harga tidak
-memerlukan simulasi ulang. Biaya dihitung tanpa skala ekonomi antar train (konservatif).
+WaterTAP menghitung OPEX = biaya tetap (perawatan, tenaga kerja, penggantian membran) + Σ biaya aliran
+(listrik, uap, bahan kimia) × faktor utilisasi bawaan model. Aplikasi memisahkannya: **listrik** dihitung ulang
+dari daya × jam operasi plant × tarif Rupiah; **biaya aliran lain** (mis. uap kristalisator) dihitung per jam
+operasi × jam operasi plant; **biaya tetap** diambil apa adanya. Dengan begitu jam operasi, kurs, tarif, dan
+harga dapat diubah tanpa simulasi ulang. Biaya dihitung tanpa skala ekonomi antar train (konservatif).
 """
 )
 
@@ -143,7 +145,10 @@ st.markdown("Perkiraan kemurnian (% berat kering) menganggap gipsum ikut mengend
 st.latex(r"""\text{Kemurnian} = \frac{\dot m_{\text{kristal}}}{\dot m_{\text{kristal}} + \dot m_{\text{gipsum}}
          + \phi\,\dot m_{\text{kristal}}\,\frac{\dot m_{\text{non-NaCl}}}{\dot m_{\text{bittern}}}}""")
 st.markdown("Tambak surya (model sederhana, bukan WaterTAP) menghitung luas dari laju evaporasi bersih:")
-st.latex(r"A = \frac{\dot V_{\text{uap}}\;[\text{m}^3/\text{tahun}]}{e_{\text{bersih}}\;[\text{m/tahun}]\cdot\eta}")
+st.latex(r"A = \frac{\dot V_{\text{uap}}\;[\text{m}^3/\text{jam}]\cdot t_{\text{operasi}}\;[\text{jam/tahun}]}"
+         r"{e_{\text{bersih}}\;[\text{m/tahun}]\cdot\eta}")
+st.caption("Brine dihasilkan selama jam operasi plant, sedangkan tambak menguapkan sepanjang tahun "
+           "(brine ditampung), sehingga volume tahunan memakai jam operasi plant.")
 
 st.header("9. Validasi dan pengujian")
 st.markdown(

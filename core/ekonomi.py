@@ -70,11 +70,19 @@ def hitung_plant(r: HasilRantai, target_t_thn: float, kapasitas_train_m3_jam: fl
     debit = r.umpan.debit * faktor
     jam = e.jam_operasi
 
-    capex_usd = sum(h.capex_usd for h in r.tahap) * faktor
+    def koreksi_jam(h) -> float:
+        """Tahap berbasis volume tahunan kontinu (tambak) diskalakan ke jam operasi plant."""
+        return jam / 8760 if h.basis_8760_jam else 1.0
+
+    capex_usd = sum(h.capex_usd * koreksi_jam(h) for h in r.tahap) * faktor
     daya_kw = sum(h.daya_kw for h in r.tahap) * faktor
     energi_kwh = daya_kw * jam
     opex_listrik = energi_kwh * e.tarif_listrik_rp_kwh
-    opex_lain = sum(h.opex_lain_usd_thn for h in r.tahap) * faktor * e.kurs_rp_per_usd
+    def opex_lain_usd(h) -> float:
+        """OPEX non-listrik per tahun: bagian tetap + biaya aliran (uap, bahan kimia) × jam operasi."""
+        return h.opex_lain_usd_thn + h.opex_aliran_usd_jam * jam
+
+    opex_lain = sum(opex_lain_usd(h) for h in r.tahap) * faktor * e.kurs_rp_per_usd
     capex_rp = capex_usd * e.kurs_rp_per_usd
     capex_tahunan = capex_rp * faktor_pemulihan_modal(e.suku_bunga, e.umur_tahun)
     biaya_total = capex_tahunan + opex_listrik + opex_lain
@@ -91,7 +99,7 @@ def hitung_plant(r: HasilRantai, target_t_thn: float, kapasitas_train_m3_jam: fl
     kons_nf = sum(a.debit for a in akhir if a.nama.startswith("Konsentrat NF")) * faktor * jam
     panas_kw = sum(h.panas_kw for h in r.tahap) * faktor
     energi_panas = panas_kw * jam
-    tambak = [h.luas_tambak_ha for h in r.tahap if h.luas_tambak_ha is not None]
+    tambak = [h.luas_tambak_ha * koreksi_jam(h) for h in r.tahap if h.luas_tambak_ha is not None]
     murni = [h.kemurnian_persen for h in r.tahap if h.kemurnian_persen is not None]
 
     rincian = []
@@ -99,9 +107,9 @@ def hitung_plant(r: HasilRantai, target_t_thn: float, kapasitas_train_m3_jam: fl
     for h in r.tahap:
         if h.model_id.startswith("LEWATI"):
             continue
-        c_rp = h.capex_usd * faktor * e.kurs_rp_per_usd
+        c_rp = h.capex_usd * koreksi_jam(h) * faktor * e.kurs_rp_per_usd
         listrik = h.daya_kw * faktor * jam * e.tarif_listrik_rp_kwh
-        lain = h.opex_lain_usd_thn * faktor * e.kurs_rp_per_usd
+        lain = opex_lain_usd(h) * faktor * e.kurs_rp_per_usd
         rincian.append({
             "Tahap": h.nama_model,
             "Daya (MW)": h.daya_kw * faktor / 1000,

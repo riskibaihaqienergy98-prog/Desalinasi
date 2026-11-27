@@ -111,10 +111,14 @@ class HasilTahap:
     kristal_kg_jam: float = 0.0
     kemurnian_persen: float | None = None   # perkiraan kemurnian NaCl kristal (% berat kering)
     luas_tambak_ha: float | None = None
+    # True: luas & CAPEX dihitung untuk volume tahunan pada operasi kontinu 8760 jam; hitung_plant
+    # menyesuaikannya dengan jam operasi plant (tambak: volume yang diuapkan ∝ jam operasi).
+    basis_8760_jam: bool = False
     panas_kw: float = 0.0                    # energi termal (kW termal)
     daya_kw: float = 0.0
     capex_usd: float = 0.0
-    opex_lain_usd_thn: float = 0.0
+    opex_lain_usd_thn: float = 0.0           # OPEX tetap & variabel unit (USD/tahun), tanpa biaya aliran
+    opex_aliran_usd_jam: float = 0.0         # biaya aliran non-listrik (uap, bahan kimia) per jam operasi
     sec_kwh_m3: float | None = None
     lcow_usd_m3: float | None = None
     keluaran: list[dict] = field(default_factory=list)
@@ -490,8 +494,12 @@ def _baca_hasil(model: ModelTahap, fsi, umpan: Aliran, hasil: HasilTahap) -> Non
 
     hasil.daya_kw = value(c.aggregate_flow_electricity) * k
     hasil.capex_usd = value(c.total_capital_cost) * k
-    listrik = value(c.aggregate_flow_costs["electricity"]) if "electricity" in c.aggregate_flow_costs else 0.0
-    hasil.opex_lain_usd_thn = (value(c.total_operating_cost) - listrik) * k
+    # WaterTAP: OPEX = tetap + variabel unit + Σ biaya aliran (pada operasi 100 %) × faktor utilisasi.
+    # Listrik dihitung terpisah dalam Rupiah (daya × jam operasi); biaya aliran lain (uap, bahan kimia)
+    # disimpan per jam operasi agar ikut jam operasi plant, bukan faktor utilisasi bawaan WaterTAP.
+    aliran = {f: value(v) for f, v in c.aggregate_flow_costs.items()}
+    hasil.opex_lain_usd_thn = (value(c.total_operating_cost) - sum(aliran.values()) * value(c.utilization_factor)) * k
+    hasil.opex_aliran_usd_jam = sum(v for f, v in aliran.items() if f != "electricity") / 8760 * k
     hasil.sec_kwh_m3 = value(c.specific_energy_consumption) if hasattr(c, "specific_energy_consumption") else None
     hasil.lcow_usd_m3 = value(c.LCOW) if hasattr(c, "LCOW") else None
     hasil.keluaran = fu.daftar_export(fsi)
@@ -608,8 +616,10 @@ def _tambak_surya(umpan: Aliran, p: ParameterRantai, hasil: HasilTahap, t0: floa
     tds_bittern = umpan.tds_kg_jam - kristal
     air_bittern = min(umpan.air_kg_jam, tds_bittern * (1 - p.fraksi_bittern) / p.fraksi_bittern)
     uap = umpan.air_kg_jam - air_bittern
-    uap_m3_thn = uap * 8760 / 1000          # tambak menguapkan sepanjang tahun (brine disimpan)
+    # Volume tahunan untuk operasi kontinu (8760 jam); hitung_plant mengoreksi ke jam operasi plant.
+    uap_m3_thn = uap * 8760 / 1000
     luas_m2 = uap_m3_thn / (p.evaporasi_bersih_m_thn * p.efisiensi_tambak)
+    hasil.basis_8760_jam = True
     hasil.kristal_kg_jam = kristal
     hasil.produk = Aliran("Penguapan ke atmosfer", uap, 0.0, umpan.komposisi)
     hasil.konsentrat = Aliran("Bittern", air_bittern, tds_bittern, umpan.komposisi)

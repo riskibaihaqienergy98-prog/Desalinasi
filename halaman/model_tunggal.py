@@ -1,15 +1,13 @@
 """Tahap 2: Mode Model Tunggal — semua flowsheet UI WaterTAP, input gaya WaterTAP."""
 from __future__ import annotations
 
-import math
-
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
 from core import flowsheet_ui as fu
 from core import sweep as sw
-from core.form_input import angka_teks, form_input
+from core.form_input import angka_teks, form_input, form_opsi
 from core.tampilan import format_angka, kunci_solver, status_solver
 from core.terjemahan import t
 
@@ -77,52 +75,12 @@ if path_gambar:
         st.image(str(path_gambar), caption="Diagram flowsheet (sumber: WaterTAP)")
 
 opsi_dipilih: dict = {}
-catatan_opsi: list[str] = []
 if opsi_def:
     st.subheader("1 · Opsi konfigurasi")
-    kolom = st.columns(min(3, len(opsi_def)))
-    for i, (nama, o) in enumerate(opsi_def.items()):
-        awal = (muat or {}).get("opsi", {}).get(nama, s.get("opsi", {}).get(nama, o.value))
-        label = t(o.display_name) or nama
-        with kolom[i % len(kolom)]:
-            kunci = f"opsi_{fid}_{nama}"
-            if isinstance(o.values_allowed, list):
-                tidak = fu.OPSI_TIDAK_DIDUKUNG.get(fid, {}).get(nama, {})
-                tampil = list(o.display_values) if o.display_values else list(o.values_allowed)
-                peta = dict(zip(o.values_allowed, tampil))
-                nilai_ok = [v for v in o.values_allowed if v not in tidak]
-                catatan_opsi += [f"**{label}** = *{t(str(peta.get(v, v)))}* tidak tersedia: {alasan}."
-                                 for v, alasan in tidak.items()]
-                idx = nilai_ok.index(awal) if awal in nilai_ok else 0
-                opsi_dipilih[nama] = st.selectbox(
-                    label, nilai_ok, index=idx, key=kunci, disabled=len(nilai_ok) == 1,
-                    format_func=lambda v, p=peta: t(str(p.get(v, v))),
-                    help=t(o.description),
-                )
-            elif o.values_allowed == "int":
-                batas_min, alasan = fu.BATAS_MIN_OPSI.get((fid, nama), (o.min_val, None))
-                if alasan:
-                    catatan_opsi.append(f"**{label}** minimal {batas_min}: {alasan}.")
-                opsi_dipilih[nama] = int(st.number_input(
-                    label, value=max(int(awal), int(batas_min)) if batas_min is not None else int(awal),
-                    step=1, key=kunci,
-                    min_value=None if batas_min is None else int(batas_min),
-                    max_value=None if o.max_val is None else int(o.max_val),
-                    help=t(o.description),
-                ))
-            elif o.values_allowed == "float":
-                # langkah +/- mengikuti orde nilai (mis. BMax 3,5e-6 -> 1e-7)
-                langkah = 10.0 ** (math.floor(math.log10(abs(float(awal)))) - 1) if float(awal) else 0.01
-                opsi_dipilih[nama] = float(st.number_input(
-                    label, value=float(awal), key=kunci, format="%g", step=langkah,
-                    min_value=None if o.min_val is None else float(o.min_val),
-                    max_value=None if o.max_val is None else float(o.max_val),
-                    help=t(o.description),
-                ))
-            else:
-                opsi_dipilih[nama] = st.text_input(label, value=str(awal), key=kunci)
-    if catatan_opsi:
-        st.caption("Keterbatasan WaterTAP 1.8.0 — " + " ".join(catatan_opsi))
+    opsi_dipilih = form_opsi(
+        fid, {n: o.model_dump() for n, o in opsi_def.items()},
+        {**s.get("opsi", {}), **(muat or {}).get("opsi", {})}, kunci=lambda nama: f"opsi_{fid}_{nama}",
+    )
 
 perlu_bangun = "fsi" not in s or s.get("opsi") != opsi_dipilih
 label_bangun = "Bangun model" if "fsi" not in s else "Bangun ulang dengan opsi ini"
