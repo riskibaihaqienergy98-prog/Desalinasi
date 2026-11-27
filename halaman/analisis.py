@@ -113,7 +113,7 @@ with tab_sweep:
                 gagal = sum(1 for b in baris if not b["sukses"])
                 status.update(label=f"Sweep selesai ({gagal} titik gagal)" if gagal else "Sweep selesai",
                               state="complete")
-            s["sweep"] = {"baris": baris, "s1": s1, "s2": s2}
+            s["sweep"] = {"baris": baris, "s1": s1, "s2": s2, "metrik": metrik, "label": sw.label_skenario(model)}
 
     hasil = s.get("sweep")
     if hasil:
@@ -174,7 +174,8 @@ with tab_tornado:
                 with kunci_solver():
                     dasar, baris = sw.tornado(konfig, sk.ekonomi, sk.target_nacl_t_thn, sumbu, metrik_t, dasar_r,
                                               s["pelari"], kemajuan=lambda teks, f: bar.progress(min(1.0, f), text=teks))
-                s["tornado"] = {"dasar": dasar, "baris": baris, "metrik": metrik_t, "persen": persen}
+                s["tornado"] = {"dasar": dasar, "baris": baris, "metrik": metrik_t, "persen": persen,
+                                "label": sw.label_skenario(model)}
                 status.update(label="Tornado selesai", state="complete")
             except RuntimeError as exc:
                 status.update(label=f"Gagal: {exc}", state="error")

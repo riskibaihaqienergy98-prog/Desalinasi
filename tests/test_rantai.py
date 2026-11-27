@@ -242,3 +242,42 @@ def test_model_pemekatan_alternatif(pelari_default, mid):
     assert r.sukses, r.pesan
     for b in rn.neraca_massa(r):
         assert abs(b["Galat TDS (%)"]) < 1.0 and abs(b["Galat air (%)"]) < 1.0, b
+
+
+# ------------------------------------------------------------ tahap 6: laporan PDF
+def test_laporan_pdf_dengan_analisis(hasil_default):
+    from core import sweep as sw
+    from core.laporan import DataLaporan, buat_pdf
+
+    s, r = hasil_default
+    p = hitung_plant(r, s.target_nacl_t_thn, s.konfig.debit_basis_m3_jam, s.ekonomi)
+    sb = sw.Sumbu("ekonomi", "kurs_rp_per_usd", "Kurs", "Rp/USD", (15000.0, 16000.0, 17000.0))
+    baris = sw.sweep_rantai(s.konfig, s.ekonomi, s.target_nacl_t_thn, sb, hasil_dasar=r)
+    dasar, tor = sw.tornado(s.konfig, s.ekonomi, s.target_nacl_t_thn, sw.sumbu_ekonomi_tornado(s.ekonomi, 0.2), hasil_dasar=r)
+    pdf = buat_pdf(DataLaporan(
+        skenario=s, label="NF → RO-PX → LSRRO → MVC → Kristalisator", hasil=r, plant=p, versi_aplikasi="uji",
+        versi_watertap="1.8.0", disusun_oleh="Penguji", judul_proyek="Uji",
+        sweep={"baris": baris, "s1": sb, "s2": None, "metrik": "biaya_bersih_per_t_rp"},
+        tornado={"dasar": dasar, "baris": tor, "metrik": "biaya_bersih_per_t_rp", "persen": 0.2}))
+    assert pdf[:5] == b"%PDF-" and len(pdf) > 50_000
+    assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") + pdf.count(b"/Type/Page") >= 6
+
+
+def test_tombol_laporan_di_halaman_rantai(hasil_default):
+    from streamlit.testing.v1 import AppTest
+
+    s, r = hasil_default
+    at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app.py"), default_timeout=300)
+    at.secrets["APP_PASSWORD"] = "uji"
+    at.run()
+    at.text_input(key="input_password").input("uji")
+    at.button[0].click().run()
+    at.switch_page("halaman/rantai.py").run()
+    keadaan = at.session_state["rantai"]
+    keadaan["hasil"] = [("NF → RO-PX → LSRRO → MVC → Kristalisator", s.konfig.model, r)]
+    at.session_state["rantai"] = keadaan
+    at.run()
+    next(b for b in at.button if b.label == "Buat laporan PDF").click().run()
+    assert not at.exception, at.exception
+    pdf, nama, konfig_json = at.session_state["rantai"]["laporan"]
+    assert pdf[:5] == b"%PDF-" and nama.startswith("Desalination_Plant_Result_") and '"ion_mg_L"' in konfig_json

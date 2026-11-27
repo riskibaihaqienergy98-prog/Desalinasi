@@ -241,7 +241,8 @@ MODEL: dict[str, ModelTahap] = {
         ModelTahap("NF_LAUT", "NF", "Nanofiltrasi NF-DSPM-DE (mode air laut)", "pretreatment", "NF_LAUT", (),
                    tuple(f"{i} concentration" for i in ION_NF) + ("Feed volumetric flow rate",),
                    "Simulasi NF multi-ion (tekanan & recovery di-fix). Parameter membran default "
-                   "dikalibrasi agar rejeksi sesuai rentang literatur NF air laut (ASUMSI)."),
+                   "dikalibrasi agar rejeksi sesuai rentang literatur NF air laut (ASUMSI). Batas kesadahan "
+                   "produk dinonaktifkan (100.000 mg/L) karena tidak dipakai pada mode simulasi."),
         ModelTahap("LEWATI_PRE", "", "Tanpa pretreatment", "pretreatment", "", (), (),
                    "Air laut langsung ke desalinasi utama."),
         ModelTahap("RO_PX", "RO", "SWRO + pressure exchanger", "desal", "RO_PX",

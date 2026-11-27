@@ -82,7 +82,6 @@
  "asumsi": [
   "Parameter membran NF (pori 0,40 nm, muatan -50 mol/m3) dikalibrasi agar rejeksi sesuai rentang literatur NF air laut.",
   "Kurs, tarif listrik industri, harga garam, harga air, dan faktor emisi jaringan listrik adalah nilai contoh; ganti dengan data terbaru.",
-  "Setiap tahap dimodelkan sebagai modul identik paralel; biaya = jumlah modul x biaya satu modul (tanpa skala ekonomi).",
   "Kristalisasi memakai model Crystallization WaterTAP (pemanas uap, harga uap bawaan WaterTAP); yield NaCl 80 % dari NaCl yang tersedia.",
   "Faktor emisi panas 0,25 kg CO2/kWh termal (boiler gas alam) dan kemurnian garam (gipsum ikut mengendap, cairan induk terbawa 5 %) adalah perkiraan kasar.",
   "Tambak surya (bila dipilih) adalah model sederhana buatan sendiri, bukan WaterTAP: evaporasi bersih 1 m/tahun, efisiensi 70 %, 10 USD/m2."

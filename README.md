@@ -4,9 +4,14 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi garam dan air tawar
 dari air laut — **NF → SWRO → LSRRO → MVC/Kristalisasi → NaCl** — berbasis model
 [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0.
 
-> Status: **v0.5 — Tahap 5 (model tambahan)**.
+> Status: **v0.6 — Tahap 6 (laporan PDF)**.
 
 ## Fitur saat ini
+
+- **Laporan PDF "Desalination Plant Result"** (Bahasa Indonesia, A4) untuk skenario terpilih:
+  sampul, ringkasan, data umpan & parameter, diagram alir, tabel aliran & neraca massa, energi &
+  biaya per tahap, hasil model per tahap, analisis sensitivitas (opsional), asumsi & batasan, serta
+  lampiran input lengkap. File konfigurasi (.json) ikut diunduh agar hasil bisa dihitung ulang persis.
 
 - **Model tambahan** — pemekatan brine: LSRRO, OARO, elektrodialisis, membrane distillation;
   kristalisasi: Crystallizer NaCl WaterTAP (pemanas uap), tambak evaporasi tenaga surya (model

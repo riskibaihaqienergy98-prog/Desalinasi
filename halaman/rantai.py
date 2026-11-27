@@ -453,3 +453,43 @@ if sk.asumsi:
 
 st.download_button("Unduh tabel aliran (CSV)", fu.tabel_ke_csv(baris), file_name="aliran_rantai.csv",
                    mime="text/csv", icon=":material/table:")
+
+# ---------------------------------------------------------- laporan PDF
+st.divider()
+st.header("Laporan PDF")
+st.caption(f"Laporan **Desalination Plant Result** berbahasa Indonesia untuk skenario terpilih: **{label}**. "
+           "File konfigurasi (.json) ikut diunduh agar hasil dapat dihitung ulang persis.")
+c1, c2 = st.columns(2)
+judul_proyek = c1.text_input("Judul proyek (opsional)", value=s.get("judul_proyek", ""), key="lap_judul")
+penyusun = c2.text_input("Disusun oleh (opsional)", value=s.get("penyusun", ""), key="lap_penyusun")
+s["judul_proyek"], s["penyusun"] = judul_proyek, penyusun
+analisis = {n: s.get(n) for n in ("sweep", "tornado") if s.get(n) and s[n].get("label") == label}
+sertakan = False
+if analisis:
+    sertakan = st.checkbox(f"Sertakan analisis sensitivitas ({', '.join(analisis)}) dari halaman Analisis", value=True)
+if s.get("tanda_hasil") != sr.tanda(s):
+    st.warning("Input berubah sejak run terakhir — laporan akan memakai hasil run terakhir.", icon=":material/sync_problem:")
+if st.button("Buat laporan PDF", type="primary", icon=":material/picture_as_pdf:"):
+    from datetime import datetime
+    from importlib import metadata
+
+    from core.laporan import DataLaporan, buat_pdf
+    from core.versi import VERSI_APLIKASI
+
+    sekarang = datetime.now()
+    with st.spinner("Menyusun laporan…"):
+        pdf = buat_pdf(DataLaporan(
+            skenario=sk, label=label, hasil=r, plant=p, versi_aplikasi=VERSI_APLIKASI,
+            versi_watertap=metadata.version("watertap"), disusun_oleh=penyusun, judul_proyek=judul_proyek,
+            sweep=analisis.get("sweep") if sertakan else None, tornado=analisis.get("tornado") if sertakan else None,
+            tanggal=sekarang,
+        ))
+    nama_file = f"Desalination_Plant_Result_{sekarang:%Y%m%d_%H%M}"
+    s["laporan"] = (pdf, nama_file, ke_json(replace(sk, konfig=sr.konfigurasi_run(s, model_terpilih))))
+if s.get("laporan"):
+    pdf, nama_file, konfig_json = s["laporan"]
+    d1, d2 = st.columns(2)
+    d1.download_button("Unduh PDF", pdf, file_name=f"{nama_file}.pdf", mime="application/pdf",
+                       icon=":material/download:", type="primary")
+    d2.download_button("Unduh file input (.json)", konfig_json, file_name=f"{nama_file}.json",
+                       mime="application/json", icon=":material/data_object:")
