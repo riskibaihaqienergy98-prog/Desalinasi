@@ -23,6 +23,7 @@ navigasi = st.navigation(
             st.Page("halaman/beranda.py", title="Beranda", icon=":material/home:", default=True),
         ],
         "Simulasi": [
+            st.Page("halaman/rantai.py", title="Rantai Proses", icon=":material/account_tree:"),
             st.Page("halaman/model_tunggal.py", title="Model Tunggal", icon=":material/tune:"),
         ],
         "Uji sistem": [

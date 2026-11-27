@@ -4,10 +4,17 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi garam dan air tawar
 dari air laut — **NF → SWRO → LSRRO → MVC/Kristalisasi → NaCl** — berbasis model
 [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0.
 
-> Status: **v0.2 — Tahap 2 (Mode Model Tunggal)**.
+> Status: **v0.3 — Tahap 3 (Rantai Proses)**.
 
 ## Fitur saat ini
 
+- **Rantai Proses** — air laut → NF → SWRO (PX) → LSRRO → MVC → kristalisasi → NaCl.
+  Setiap tahap memakai model WaterTAP dengan input gaya WaterTAP; umpan tiap tahap diisi
+  otomatis dari tahap sebelumnya. Kapasitas plant dihitung sebagai train paralel agar produksi
+  NaCl tepat sama dengan target. Hasil: ekonomi dalam Rupiah (CAPEX, biaya per ton NaCl,
+  biaya bersih setelah pendapatan air, payback), energi spesifik, emisi CO₂, volume bittern,
+  diagram aliran massa (Sankey), dan pemeriksaan neraca massa otomatis. Preset "Skema 3
+  (default)" dan simpan/muat konfigurasi JSON.
 - **Model Tunggal** — menjalankan ke-12 flowsheet UI resmi WaterTAP (RO, SWRO, NF,
   LSRRO, OARO, MVC, ED, generic train, GAC, dye, BSM2, BSM2-P) dengan input yang sama
   seperti aplikasi resmi WaterTAP: opsi konfigurasi, nilai, status *fixed*/bebas, dan
@@ -55,6 +62,7 @@ app.py               file utama Streamlit (login + navigasi)
 halaman/             halaman-halaman aplikasi
 core/                autentikasi, penyiapan solver, utilitas tampilan
 models/              adapter model WaterTAP (satu file per model)
+data/preset/         preset skenario rantai (Skema 3 default)
 data/katalog/        definisi input/output tiap flowsheet (hasil tools/buat_katalog.py)
 data/terjemahan.csv  kamus Inggris -> Indonesia (boleh direvisi langsung)
 data/ringkas.json    daftar input utama per flowsheet untuk tampilan Ringkas
@@ -72,6 +80,12 @@ packages.txt         pustaka sistem Linux untuk solver (dibaca Streamlit Cloud)
   konsentrasi terbukti identik (6 desimal) terhadap solve langsung.
 - **Solver di Linux.** IDAES tidak mengenali Debian 11/12 secara otomatis, sehingga
   `core/solver.py` mencoba build `ubuntu2204`, `ubuntu2004`, lalu `el8`.
+- **Rantai & kontinuasi.** Model WaterTAP dibangun pada kondisi bawaannya (pasti konvergen),
+  lalu umpan dan input pengguna digeser bertahap ke target (`core/rantai.py::geser_ke_target`,
+  langkah adaptif + snapshot), sehingga juga bekerja untuk flowsheet berbentuk optimasi.
+- **NF untuk air laut.** Flowsheet NF-DSPM-DE bawaan dikalibrasi untuk air payau. Mode rantai
+  memakai simulasi NF (tekanan & recovery di-fix) dengan parameter membran default yang
+  dikalibrasi (pori 0,40 nm) agar rejeksi sesuai rentang literatur NF air laut (ASUMSI).
 - **Menambah/merevisi terjemahan.** Ubah `data/terjemahan.csv`, lalu jalankan
   `python tools/ekstrak_teks.py` untuk melihat istilah yang belum diterjemahkan.
   Kunci boleh memakai templat angka, mis. `RO Stage {0} width` → `Lebar RO tahap {0}`.
