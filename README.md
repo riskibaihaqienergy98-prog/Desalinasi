@@ -50,8 +50,7 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 idaes get-extensions          # mengunduh solver IPOPT (sekali saja)
-copy .streamlit\secrets.toml.example .streamlit\secrets.toml   # lalu isi password
-streamlit run app.py
+streamlit run app.py          # password ada di .streamlit/secrets.toml
 ```
 
 Tes otomatis: `pytest -q` (±3–6 menit; termasuk menjalankan rantai penuh WaterTAP).
@@ -67,10 +66,8 @@ Tes otomatis: `pytest -q` (±3–6 menit; termasuk menjalankan rantai penuh Wate
    | Branch | `main` |
    | Main file path | `app.py` |
 
-3. **Advanced settings** → Python version **3.11**, lalu di kotak **Secrets** isi:
-   ```toml
-   APP_PASSWORD = "password-anda"
-   ```
+3. **Advanced settings** → Python version **3.11**. Kotak **Secrets** boleh dikosongkan karena password dibaca
+   dari `.streamlit/secrets.toml` di repo (isi Secrets bila file itu dihapus dari repo).
 4. Klik **Deploy**. Pemasangan pertama memakan beberapa menit; saat aplikasi pertama dibuka, solver IPOPT
    diunduh otomatis (1–3 menit, hanya sekali per server).
 
@@ -130,8 +127,9 @@ packages.txt           pustaka sistem Linux untuk solver (dibaca Streamlit Cloud
   yang belum diterjemahkan. Kunci boleh memakai templat angka, mis. `RO Stage {0} width` → `Lebar RO tahap {0}`.
 - **Katalog model.** Bila versi WaterTAP diganti, jalankan `python tools/buat_katalog.py` untuk memperbarui
   `data/katalog/`.
-- **Password** tidak pernah disimpan di repo; hanya di `.streamlit/secrets.toml` (lokal, di-*ignore*) dan di
-  Secrets Streamlit Cloud.
+- **Password** disimpan di `.streamlit/secrets.toml` **di dalam repo** atas keputusan pemilik (repo publik, jadi
+  password dapat dibaca siapa pun di GitHub). Untuk mengganti password, ubah file itu. Untuk menyembunyikannya, jadikan
+  repo *private*, atau hapus file itu dari repo dan isi Secrets di Streamlit Cloud.
 
 Penjelasan lengkap model, rumus, validasi, dan batasan ada di halaman **Metodologi** aplikasi.
 

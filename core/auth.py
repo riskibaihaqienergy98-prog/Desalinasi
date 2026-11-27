@@ -1,7 +1,7 @@
 """Gerbang password sederhana.
 
 Password diambil dari `st.secrets["APP_PASSWORD"]`:
-- lokal  : file `.streamlit/secrets.toml` (tidak di-commit)
+- repo   : file `.streamlit/secrets.toml` (ikut di-commit atas keputusan pemilik repo)
 - cloud  : Streamlit Cloud -> App settings -> Secrets
 """
 from __future__ import annotations

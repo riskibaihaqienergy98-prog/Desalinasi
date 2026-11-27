@@ -5,8 +5,8 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
-# Rahasia Streamlit (password aplikasi) - JANGAN di-commit
-.streamlit/secrets.toml
+# Catatan: .streamlit/secrets.toml (password aplikasi) SENGAJA di-commit atas keputusan pemilik repo
+# agar Streamlit Cloud bisa membacanya. Repo publik -> password terlihat di GitHub.
 
 # Keluaran sementara
 *.log
