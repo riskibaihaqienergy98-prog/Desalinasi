@@ -19,7 +19,8 @@ from core import rantai as rn
 from core.ekonomi import ParameterEkonomi, RingkasanPlant, hitung_plant
 
 SINGKAT = {"NF_LAUT": "NF", "LEWATI_PRE": "–", "RO_PX": "RO-PX", "RO_PAT": "RO-PAT", "RO_NOERD": "RO",
-           "LSRRO": "LSRRO", "LEWATI_PEM": "–", "MVC": "MVC", "KRISTAL_SEDERHANA": "Kristal"}
+           "LSRRO": "LSRRO", "OARO": "OARO", "LEWATI_PEM": "–", "MVC": "MVC", "KRISTAL_SEDERHANA": "Kristal",
+           "KRISTAL_WT": "Kristalisator", "TAMBAK_SURYA": "Tambak", "ED_PEM": "ED", "MD_PEM": "MD"}
 
 METRIK = {
     "biaya_bersih_per_t_rp": ("Biaya bersih per ton NaCl", "Rp/t"),
@@ -31,6 +32,8 @@ METRIK = {
     "co2_t_thn": ("Emisi CO₂", "t/tahun"),
     "payback_thn": ("Payback sederhana", "tahun"),
     "jumlah_train": ("Jumlah train", "train"),
+    "energi_panas_kwh_per_t": ("Energi termal", "kWh_th/t NaCl"),
+    "kemurnian_persen": ("Kemurnian NaCl", "%"),
 }
 
 LABEL_PARAM = {
@@ -39,6 +42,11 @@ LABEL_PARAM = {
     "energi_kristal_kwh_t": ("Energi kristalisasi", "kWh/t"),
     "capex_kristal_usd_per_t_thn": ("CAPEX kristalisator", "USD per t/thn"),
     "fraksi_bittern": ("TDS bittern", "fraksi"),
+    "cairan_terbawa": ("Cairan induk terbawa", "fraksi"),
+    "evaporasi_bersih_m_thn": ("Evaporasi bersih tambak", "m/tahun"),
+    "efisiensi_tambak": ("Efisiensi tambak", "fraksi"),
+    "capex_tambak_usd_m2": ("Biaya tambak", "USD/m²"),
+    "energi_tambak_kwh_m3": ("Energi pompa tambak", "kWh/m³"),
 }
 LABEL_EKONOMI = {
     "kurs_rp_per_usd": ("Kurs", "Rp/USD"),
@@ -49,6 +57,7 @@ LABEL_EKONOMI = {
     "suku_bunga": ("Suku bunga", "fraksi"),
     "umur_tahun": ("Umur plant", "tahun"),
     "jam_operasi": ("Jam operasi", "jam/tahun"),
+    "faktor_emisi_panas_kg_kwh": ("Faktor emisi panas", "kg CO₂/kWh termal"),
 }
 
 
@@ -234,7 +243,7 @@ def tornado(konfig: rn.KonfigurasiRantai, ek: ParameterEkonomi, target: float, s
 def sumbu_ekonomi_tornado(ek: ParameterEkonomi, persen: float) -> list[Sumbu]:
     hasil = []
     for f in fields(ParameterEkonomi):
-        if f.name == "faktor_emisi_kg_kwh":
+        if f.name.startswith("faktor_emisi"):
             continue
         v = getattr(ek, f.name)
         label, satuan = LABEL_EKONOMI[f.name]

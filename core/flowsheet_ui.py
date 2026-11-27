@@ -57,6 +57,14 @@ DAFTAR_FLOWSHEET: dict[str, InfoFlowsheet] = {
         InfoFlowsheet("GENERIC", "watertap.flowsheets.generic_desalination_train.generic_train_ui",
                       "Generic desalination train", "Desalinasi & garam",
                       "Rantai desalinasi generik (black-box): pretreatment, desalter 1–3, valorizer."),
+        InfoFlowsheet("KRISTAL_WT", "core.model_kristal",
+                      "Crystallizer NaCl", "Desalinasi & garam",
+                      "Kristalisator NaCl WaterTAP (pemanas uap). Definisi input dibuat oleh aplikasi ini karena "
+                      "WaterTAP tidak menyediakan file _ui.py untuk model ini."),
+        InfoFlowsheet("MD_PEM", "core.model_md",
+                      "Membrane distillation (MD)", "Desalinasi & garam",
+                      "Distilasi membran dengan resirkulasi dan pemanas listrik. Definisi input dibuat oleh aplikasi "
+                      "ini karena WaterTAP tidak menyediakan file _ui.py untuk model ini."),
         InfoFlowsheet("GAC", "watertap.flowsheets.gac.gac_ui",
                       "Granular Activated Carbon (GAC)", "Pengolahan air lainnya",
                       "Adsorpsi karbon aktif granular untuk menghilangkan kontaminan organik."),

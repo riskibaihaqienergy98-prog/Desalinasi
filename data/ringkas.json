@@ -172,5 +172,20 @@
   "RO salt permeability coefficient",
   "Feed pump efficiency",
   "Electricity cost"
+ ],
+ "KRISTAL_WT": [
+  "Crystallizer operating temperature",
+  "Crystal growth rate",
+  "Crystal median length",
+  "Electricity cost"
+ ],
+ "MD_PEM": [
+  "MD overall water recovery",
+  "MD membrane area",
+  "MD membrane permeability coefficient",
+  "Heater outlet temperature",
+  "Chiller outlet temperature",
+  "Heat exchanger area",
+  "Electricity cost"
  ]
 }

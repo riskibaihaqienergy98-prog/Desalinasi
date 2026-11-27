@@ -39,6 +39,8 @@ FLOWSHEET = {
 # Varian untuk Mode Rantai: id -> (id flowsheet, opsi build). NF_LAUT dibuat lewat core.rantai.
 VARIAN = {"RO_PX": ("RO", {"ERD_type": "pressure_exchanger"}), "RO_NOERD": ("RO", {"ERD_type": "no_ERD"})}
 RANTAI = ("NF_LAUT",)
+# Model tanpa `_ui.py` WaterTAP: FlowsheetInterface buatan sendiri.
+KUSTOM = {"KRISTAL_WT": "core.model_kristal", "MD_PEM": "core.model_md"}
 
 
 def katalog_rantai(mid: str) -> dict:
@@ -74,12 +76,17 @@ def katalog_satu(fid: str) -> dict:
 
     if fid in RANTAI:
         return katalog_rantai(fid)
-    induk, opsi_varian = VARIAN.get(fid, (fid, {}))
-    modul = import_module(FLOWSHEET[induk])
-    fsi = modul.export_to_ui()
-    for k, v in opsi_varian.items():
-        fsi.fs_exp.build_options[k].value = v
-    hasil: dict = {"id": fid, "modul": FLOWSHEET[induk], "nama": fsi.fs_exp.name}
+    if fid in KUSTOM:
+        sys.path.insert(0, str(AKAR))
+        induk, nama_modul = fid, KUSTOM[fid]
+        fsi = import_module(nama_modul).buat_interface()
+    else:
+        induk, opsi_varian = VARIAN.get(fid, (fid, {}))
+        nama_modul = FLOWSHEET[induk]
+        fsi = import_module(nama_modul).export_to_ui()
+        for k, v in opsi_varian.items():
+            fsi.fs_exp.build_options[k].value = v
+    hasil: dict = {"id": fid, "modul": nama_modul, "nama": fsi.fs_exp.name}
     hasil["deskripsi"] = fsi.fs_exp.description
     hasil["build_options"] = {
         k: {

@@ -109,6 +109,9 @@ class HasilTahap:
     produk: Aliran | None = None          # air tawar / permeat
     konsentrat: Aliran | None = None      # brine / retentat / bittern
     kristal_kg_jam: float = 0.0
+    kemurnian_persen: float | None = None   # perkiraan kemurnian NaCl kristal (% berat kering)
+    luas_tambak_ha: float | None = None
+    panas_kw: float = 0.0                    # energi termal (kW termal)
     daya_kw: float = 0.0
     capex_usd: float = 0.0
     opex_lain_usd_thn: float = 0.0
@@ -255,13 +258,31 @@ MODEL: dict[str, ModelTahap] = {
                    "RO 0D (NaCl) tanpa perangkat pemulihan energi (pembanding)."),
         ModelTahap("LSRRO", "LSRRO", "Low-Salt-Rejection RO", "pemekatan", "LSRRO", (), (),
                    "RO bertingkat dengan optimasi LCOW. Konsentrasi & debit umpan diisi otomatis."),
+        ModelTahap("OARO", "OARO", "Osmotically Assisted RO", "pemekatan", "OARO", (),
+                   ("Feed water mass flowrate", "Feed NaCl mass flowrate"),
+                   "RO berbantuan osmotik bertingkat dengan optimasi LCOW. Recovery sistem diatur lewat opsi."),
+        ModelTahap("ED_PEM", "ED", "Elektrodialisis (pemekatan brine)", "pemekatan", "ED", (),
+                   ("Feed solution volume flowrate", "Feed Na_+ molar concentration", "feed Cl_- molar concentration"),
+                   "Elektrodialisis satu stack dengan resirkulasi konsentrat. Konsentrat diteruskan ke tahap "
+                   "berikutnya; diluat (masih payau) tidak dihitung sebagai air tawar."),
+        ModelTahap("MD_PEM", "", "Membrane distillation (pemanas listrik)", "pemekatan", "MD_PEM", (),
+                   ("Feed water mass flowrate", "Feed TDS mass flowrate"),
+                   "MD dengan resirkulasi, pemanas LISTRIK tanpa pemulihan panas: konsumsi energi sangat tinggi. "
+                   "Hanya layak bila tersedia panas buangan; dipakai sebagai pembanding."),
         ModelTahap("LEWATI_PEM", "", "Tanpa pemekatan membran", "pemekatan", "", (), (),
                    "Brine SWRO langsung ke evaporasi termal."),
         ModelTahap("MVC", "MVC", "Mechanical Vapor Compression", "termal", "MVC", (),
                    ("Feed mass flow", "Feed TDS mass fraction", "Volumetric recovery"),
                    "Evaporator MVC satu tahap dengan optimasi LCOW. Recovery diatur dari target salinitas brine."),
+        ModelTahap("KRISTAL_WT", "", "Crystallizer NaCl (WaterTAP)", "kristal", "KRISTAL_WT", (),
+                   ("Crystallizer feed water mass flowrate", "Crystallizer feed NaCl mass flowrate", "Crystallization yield"),
+                   "Model Crystallization WaterTAP (yield di-fix, pemanas uap). Disolve langsung pada debit per "
+                   "train karena biaya kapitalnya memiliki skala ekonomi."),
+        ModelTahap("TAMBAK_SURYA", "", "Tambak evaporasi tenaga surya (bukan WaterTAP)", "kristal", "", (), (),
+                   "Model sederhana buatan sendiri: luas tambak dari laju evaporasi bersih; energi hanya pemompaan. "
+                   "BUKAN model WaterTAP — semua parameter ASUMSI."),
         ModelTahap("KRISTAL_SEDERHANA", "", "Kristalisasi (neraca massa sederhana)", "kristal", "", (), (),
-                   "Neraca massa dengan yield dan energi spesifik ASUMSI. Diganti model WaterTAP di tahap 5."),
+                   "Neraca massa dengan yield dan energi spesifik ASUMSI (pembanding cepat)."),
     ]
 }
 
@@ -278,6 +299,11 @@ class ParameterRantai:
     energi_kristal_kwh_t: float = 200.0     # kWh per ton NaCl (ASUMSI)
     capex_kristal_usd_per_t_thn: float = 0.0  # USD per (t/tahun) kapasitas (ASUMSI)
     fraksi_bittern: float = 0.30            # fraksi massa TDS bittern
+    cairan_terbawa: float = 0.05            # massa cairan induk yang menempel per massa kristal (ASUMSI)
+    evaporasi_bersih_m_thn: float = 1.0     # evaporasi - hujan, tambak surya (ASUMSI)
+    efisiensi_tambak: float = 0.7           # fraksi evaporasi bersih yang efektif (ASUMSI)
+    capex_tambak_usd_m2: float = 10.0       # biaya konstruksi tambak (ASUMSI)
+    energi_tambak_kwh_m3: float = 0.5       # pemompaan brine ke tambak (ASUMSI)
 
 
 # ------------------------------------------------------- pembangun model
@@ -313,6 +339,14 @@ def _solve_sim(flowsheet=None):
 
 def buat_fsi(model: ModelTahap):
     fu.senyapkan_log()
+    if model.id == "KRISTAL_WT":
+        from core import model_kristal
+
+        return model_kristal.buat_interface()
+    if model.id == "MD_PEM":
+        from core import model_md
+
+        return model_md.buat_interface()
     if model.id == "NF_LAUT":
         from idaes_flowsheet_processor.api import FlowsheetInterface
         from watertap.flowsheets.nf_dspmde import nf_ui
@@ -350,6 +384,12 @@ def _pasangan_umpan(model: ModelTahap, fsi, umpan: Aliran, param: ParameterRanta
     from pyomo.environ import value
 
     fs = fsi.fs_exp.obj
+    if model.id == "KRISTAL_WT":
+        # Disolve langsung pada debit sebenarnya (skala 1) karena biaya kapital tidak linear.
+        c = fs.crystallizer
+        return [(c.inlet.flow_mass_phase_comp[0, "Liq", "H2O"], umpan.air_kg_jam / 3600),
+                (c.inlet.flow_mass_phase_comp[0, "Liq", "NaCl"], umpan.tds_kg_jam / 3600),
+                (c.crystallization_yield["NaCl"], param.yield_nacl * umpan.fraksi_nacl_tds())]
     fp = fs.feed.properties[0]
     if model.id == "NF_LAUT":
         komp = dict(umpan.komposisi)
@@ -360,9 +400,17 @@ def _pasangan_umpan(model: ModelTahap, fsi, umpan: Aliran, param: ParameterRanta
         r = umpan.tds_kg_jam / umpan.air_kg_jam
         total_kg_m3 = 1000.0 * r / (1 + r)
         return [(fp.conc_mass_phase_comp["Liq", i], max(komp.get(i, 0.0) * total_kg_m3, 1e-6)) for i in ION_NF]
-    if model.fid in ("RO", "LSRRO"):
+    if model.fid in ("RO", "LSRRO", "OARO"):
         air = value(fp.flow_mass_phase_comp["Liq", "H2O"])
         return [(fp.flow_mass_phase_comp["Liq", "NaCl"], air * umpan.tds_kg_jam / umpan.air_kg_jam)]
+    if model.id == "MD_PEM":
+        air = value(fp.flow_mass_phase_comp["Liq", "H2O"])
+        return [(fp.flow_mass_phase_comp["Liq", "TDS"], air * umpan.tds_kg_jam / umpan.air_kg_jam)]
+    if model.id == "ED_PEM":
+        # MCAS Na⁺/Cl⁻: TDS dianggap NaCl; debit air model tetap (acuan), mol NaCl mengikuti rasio TDS/air.
+        air = value(fp.flow_mol_phase_comp["Liq", "H2O"]) * value(fp.params.mw_comp["H2O"])
+        mol_nacl = air * umpan.tds_kg_jam / umpan.air_kg_jam / (MW_NACL / 1000)
+        return [(fp.flow_mol_phase_comp["Liq", "Na_+"], mol_nacl), (fp.flow_mol_phase_comp["Liq", "Cl_-"], mol_nacl)]
     if model.id == "MVC":
         w = umpan.fraksi_massa
         if w >= param.target_brine_mvc:
@@ -380,10 +428,15 @@ def _massa_komponen(sb) -> dict[str, float]:
     from pyomo.environ import value
 
     state = sb.define_state_vars()
+    hasil: dict[str, float] = {}
     if "flow_mass_phase_comp" in state:
-        return {j: value(v) for (_, j), v in state["flow_mass_phase_comp"].items()}
+        for (_, j), v in state["flow_mass_phase_comp"].items():   # dijumlah lintas fase (cair/padat/uap)
+            hasil[j] = hasil.get(j, 0.0) + value(v)
+        return hasil
     if "flow_mol_phase_comp" in state:
-        return {j: value(v) * value(sb.params.mw_comp[j]) for (_, j), v in state["flow_mol_phase_comp"].items()}
+        for (_, j), v in state["flow_mol_phase_comp"].items():
+            hasil[j] = hasil.get(j, 0.0) + value(v) * value(sb.params.mw_comp[j])
+        return hasil
     raise ValueError(f"Variabel state aliran tidak dikenali: {list(state)}")
 
 
@@ -405,16 +458,29 @@ def _baca_hasil(model: ModelTahap, fsi, umpan: Aliran, hasil: HasilTahap) -> Non
 
     fs = fsi.fs_exp.obj
     c = fs.costing
-    air_model_kg_jam = _massa_komponen(fs.feed.properties[0])["H2O"] * 3600
+    blok_umpan = fs.crystallizer.properties_in[0] if model.id == "KRISTAL_WT" else fs.feed.properties[0]
+    air_model_kg_jam = _massa_komponen(blok_umpan)["H2O"] * 3600
     k = umpan.air_kg_jam / air_model_kg_jam
     hasil.faktor_skala = k
 
-    if model.id == "NF_LAUT":
+    if model.id == "KRISTAL_WT":
+        kr = fs.crystallizer
+        hasil.kristal_kg_jam = value(kr.solids.flow_mass_phase_comp[0, "Sol", "NaCl"]) * 3600 * k
+        hasil.produk = _aliran_dari_blok("Kondensat kristalisator", kr.properties_vapor[0], umpan.komposisi, k)
+        hasil.konsentrat = _aliran_dari_blok("Bittern", kr.properties_out[0], umpan.komposisi, k)
+        hasil.panas_kw = value(kr.work_mechanical[0]) * k
+    elif model.id == "NF_LAUT":
         prod_b, kons_b = fs.product.properties[0], fs.disposal.properties[0]
         hasil.produk = _aliran_dari_blok("Permeat NF", prod_b, _komposisi_dari_blok(prod_b), k)
         hasil.konsentrat = _aliran_dari_blok("Konsentrat NF (dibuang)", kons_b, _komposisi_dari_blok(kons_b), k)
-    elif model.fid in ("RO", "LSRRO"):
-        label = "SWRO" if model.fid == "RO" else "LSRRO"
+    elif model.id == "ED_PEM":
+        hasil.produk = _aliran_dari_blok("Diluat ED (payau)", fs.prod.properties[0], umpan.komposisi, k)
+        hasil.konsentrat = _aliran_dari_blok("Konsentrat ED", fs.disp.properties[0], umpan.komposisi, k)
+    elif model.id == "MD_PEM":
+        hasil.produk = _aliran_dari_blok("Air tawar MD", fs.permeate.properties[0], umpan.komposisi, k)
+        hasil.konsentrat = _aliran_dari_blok("Brine MD", fs.reject.properties[0], umpan.komposisi, k)
+    elif model.fid in ("RO", "LSRRO", "OARO"):
+        label = {"RO": "SWRO", "LSRRO": "LSRRO", "OARO": "OARO"}[model.fid]
         hasil.produk = _aliran_dari_blok(f"Air tawar {label}", fs.product.properties[0], umpan.komposisi, k)
         hasil.konsentrat = _aliran_dari_blok(f"Brine {label}", fs.disposal.properties[0], umpan.komposisi, k)
     elif model.id == "MVC":
@@ -425,8 +491,8 @@ def _baca_hasil(model: ModelTahap, fsi, umpan: Aliran, hasil: HasilTahap) -> Non
     hasil.capex_usd = value(c.total_capital_cost) * k
     listrik = value(c.aggregate_flow_costs["electricity"]) if "electricity" in c.aggregate_flow_costs else 0.0
     hasil.opex_lain_usd_thn = (value(c.total_operating_cost) - listrik) * k
-    hasil.sec_kwh_m3 = value(c.specific_energy_consumption)
-    hasil.lcow_usd_m3 = value(c.LCOW)
+    hasil.sec_kwh_m3 = value(c.specific_energy_consumption) if hasattr(c, "specific_energy_consumption") else None
+    hasil.lcow_usd_m3 = value(c.LCOW) if hasattr(c, "LCOW") else None
     hasil.keluaran = fu.daftar_export(fsi)
 
 
@@ -453,6 +519,8 @@ def jalankan_tahap(model_id: str, umpan: Aliran, input_pengguna: dict | None = N
         return hasil
     if model_id == "KRISTAL_SEDERHANA":
         return _kristalisasi_sederhana(umpan, param, hasil, t0)
+    if model_id == "TAMBAK_SURYA":
+        return _tambak_surya(umpan, param, hasil, t0)
 
     try:
         fsi = buat_fsi(model)
@@ -478,6 +546,9 @@ def _terapkan_selesaikan_baca(model, fsi, umpan, input_pengguna, param, hasil) -
     if not s.sukses:
         raise RuntimeError(s.pesan)
     _baca_hasil(model, fsi, umpan, hasil)
+    if hasil.kristal_kg_jam > 0:
+        hasil.kemurnian_persen = perkiraan_kemurnian(umpan, hasil.kristal_kg_jam, hasil.konsentrat, param.cairan_terbawa)
+        hasil.asumsi.append(f"Kemurnian: gipsum ikut mengendap, cairan induk terbawa {param.cairan_terbawa:.0%} massa kristal")
     hasil.sukses, hasil.pesan = True, "Solusi optimal ditemukan."
 
 
@@ -504,6 +575,55 @@ def jalankan_tahap_hangat(fsi, model_id: str, umpan: Aliran, input_pengguna: dic
     return hasil
 
 
+MW_GIPSUM = 172.17   # CaSO4·2H2O
+MW_CASO4 = 136.14
+
+
+def perkiraan_kemurnian(umpan: Aliran, kristal_kg_jam: float, bittern: Aliran | None, cairan_terbawa: float) -> float | None:
+    """Perkiraan kasar kemurnian NaCl kristal (% berat kering).
+
+    Pengotor = gipsum (CaSO4·2H2O) yang dianggap seluruhnya ikut mengendap bersama garam
+    + garam non-NaCl dari cairan induk (bittern) yang menempel pada kristal.
+    Komposisi ion setelah NF dianggap tetap sepanjang rantai (asumsi).
+    """
+    komp = dict(umpan.komposisi)
+    if kristal_kg_jam <= 0 or not komp:
+        return None
+    tds = umpan.tds_kg_jam
+    mol_ca = tds * komp.get("Ca_2+", 0) / MW_ION["Ca_2+"]
+    mol_so4 = tds * komp.get("SO4_2-", 0) / MW_ION["SO4_2-"]
+    gipsum = min(mol_ca, mol_so4) * MW_GIPSUM
+    pengotor_terbawa = 0.0
+    if bittern is not None and bittern.massa_kg_jam > 0:
+        non_nacl = max(0.0, tds * (1 - umpan.fraksi_nacl_tds()) - min(mol_ca, mol_so4) * MW_CASO4)
+        pengotor_terbawa = cairan_terbawa * kristal_kg_jam * non_nacl / bittern.massa_kg_jam
+    return 100 * kristal_kg_jam / (kristal_kg_jam + gipsum + pengotor_terbawa)
+
+
+def _tambak_surya(umpan: Aliran, p: ParameterRantai, hasil: HasilTahap, t0: float) -> HasilTahap:
+    """Tambak evaporasi tenaga surya — model sederhana buatan sendiri (bukan WaterTAP)."""
+    nacl_masuk = umpan.tds_kg_jam * umpan.fraksi_nacl_tds()
+    kristal = p.yield_nacl * nacl_masuk
+    tds_bittern = umpan.tds_kg_jam - kristal
+    air_bittern = min(umpan.air_kg_jam, tds_bittern * (1 - p.fraksi_bittern) / p.fraksi_bittern)
+    uap = umpan.air_kg_jam - air_bittern
+    uap_m3_thn = uap * 8760 / 1000          # tambak menguapkan sepanjang tahun (brine disimpan)
+    luas_m2 = uap_m3_thn / (p.evaporasi_bersih_m_thn * p.efisiensi_tambak)
+    hasil.kristal_kg_jam = kristal
+    hasil.produk = Aliran("Penguapan ke atmosfer", uap, 0.0, umpan.komposisi)
+    hasil.konsentrat = Aliran("Bittern", air_bittern, tds_bittern, umpan.komposisi)
+    hasil.luas_tambak_ha = luas_m2 / 1e4
+    hasil.daya_kw = p.energi_tambak_kwh_m3 * umpan.debit
+    hasil.capex_usd = luas_m2 * p.capex_tambak_usd_m2
+    hasil.kemurnian_persen = perkiraan_kemurnian(umpan, kristal, hasil.konsentrat, p.cairan_terbawa)
+    hasil.asumsi += [f"Evaporasi bersih {p.evaporasi_bersih_m_thn:g} m/tahun × efisiensi {p.efisiensi_tambak:.0%}",
+                     f"Biaya tambak {p.capex_tambak_usd_m2:g} USD/m²", f"Yield NaCl {p.yield_nacl:.0%}",
+                     "Air yang menguap hilang ke atmosfer (bukan produk air tawar)"]
+    hasil.sukses, hasil.pesan = True, "Neraca tambak surya dihitung (model sederhana, bukan WaterTAP)."
+    hasil.waktu_detik = time.perf_counter() - t0
+    return hasil
+
+
 def _kristalisasi_sederhana(umpan: Aliran, p: ParameterRantai, hasil: HasilTahap, t0: float) -> HasilTahap:
     nacl_masuk = umpan.tds_kg_jam * umpan.fraksi_nacl_tds()
     kristal = p.yield_nacl * nacl_masuk
@@ -518,6 +638,7 @@ def _kristalisasi_sederhana(umpan: Aliran, p: ParameterRantai, hasil: HasilTahap
     hasil.konsentrat = Aliran("Bittern", air_bittern, tds_bittern, umpan.komposisi)
     hasil.daya_kw = p.energi_kristal_kwh_t * kristal / 1000
     hasil.capex_usd = p.capex_kristal_usd_per_t_thn * kristal / 1000 * 8760
+    hasil.kemurnian_persen = perkiraan_kemurnian(umpan, kristal, hasil.konsentrat, p.cairan_terbawa)
     hasil.sec_kwh_m3 = None
     hasil.asumsi += [f"Yield NaCl {p.yield_nacl:.0%}", f"Energi {p.energi_kristal_kwh_t:g} kWh/t NaCl",
                      f"Bittern {p.fraksi_bittern:.0%} TDS"]
@@ -613,7 +734,8 @@ def keluaran_akhir(r: HasilRantai) -> list[Aliran]:
 
 def air_tawar_kg_jam(r: HasilRantai) -> float:
     return sum(h.produk.air_kg_jam + h.produk.tds_kg_jam for h in r.tahap
-               if h.sukses and h.produk is not None and h.tahap != "pretreatment")
+               if h.sukses and h.produk is not None and h.tahap != "pretreatment"
+               and not h.produk.nama.startswith(("Penguapan", "Diluat")))
 
 
 def kristal_kg_jam(r: HasilRantai) -> float:

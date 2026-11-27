@@ -22,6 +22,7 @@ class ParameterEkonomi:
     suku_bunga: float = 0.10
     umur_tahun: int = 20
     jam_operasi: float = 8_000.0
+    faktor_emisi_panas_kg_kwh: float = 0.25   # boiler gas alam, per kWh termal (ASUMSI)
 
 
 def faktor_pemulihan_modal(i: float, n: int) -> float:
@@ -53,6 +54,10 @@ class RingkasanPlant:
     co2_t_thn: float
     bittern_m3_thn: float
     konsentrat_nf_m3_thn: float
+    panas_mw: float = 0.0
+    energi_panas_kwh_per_t: float = 0.0
+    luas_tambak_ha: float | None = None
+    kemurnian_persen: float | None = None
     rincian: list[dict] = field(default_factory=list)
 
 
@@ -84,6 +89,10 @@ def hitung_plant(r: HasilRantai, target_t_thn: float, kapasitas_train_m3_jam: fl
     akhir = keluaran_akhir(r)
     bittern = sum(a.debit for a in akhir if a.nama == "Bittern") * faktor * jam
     kons_nf = sum(a.debit for a in akhir if a.nama.startswith("Konsentrat NF")) * faktor * jam
+    panas_kw = sum(h.panas_kw for h in r.tahap) * faktor
+    energi_panas = panas_kw * jam
+    tambak = [h.luas_tambak_ha for h in r.tahap if h.luas_tambak_ha is not None]
+    murni = [h.kemurnian_persen for h in r.tahap if h.kemurnian_persen is not None]
 
     rincian = []
     crf = faktor_pemulihan_modal(e.suku_bunga, e.umur_tahun)
@@ -97,6 +106,7 @@ def hitung_plant(r: HasilRantai, target_t_thn: float, kapasitas_train_m3_jam: fl
             "Tahap": h.nama_model,
             "Daya (MW)": h.daya_kw * faktor / 1000,
             "Energi (kWh/t NaCl)": h.daya_kw * faktor * jam / garam,
+            "Panas (kWh_th/t NaCl)": h.panas_kw * faktor * jam / garam,
             "CAPEX (Rp miliar)": c_rp / 1e9,
             "Modal tahunan (Rp/t NaCl)": c_rp * crf / garam,
             "Listrik (Rp/t NaCl)": listrik / garam,
@@ -113,6 +123,10 @@ def hitung_plant(r: HasilRantai, target_t_thn: float, kapasitas_train_m3_jam: fl
         biaya_total_rp_thn=biaya_total, pendapatan_garam_rp_thn=pend_garam, pendapatan_air_rp_thn=pend_air,
         biaya_per_t_rp=biaya_total / garam, biaya_bersih_per_t_rp=(biaya_total - pend_air) / garam,
         payback_thn=payback, daya_mw=daya_kw / 1000, energi_mwh_thn=energi_kwh / 1000,
-        energi_kwh_per_t=energi_kwh / garam, co2_t_thn=energi_kwh * e.faktor_emisi_kg_kwh / 1000,
-        bittern_m3_thn=bittern, konsentrat_nf_m3_thn=kons_nf, rincian=rincian,
+        energi_kwh_per_t=energi_kwh / garam,
+        co2_t_thn=(energi_kwh * e.faktor_emisi_kg_kwh + energi_panas * e.faktor_emisi_panas_kg_kwh) / 1000,
+        bittern_m3_thn=bittern, konsentrat_nf_m3_thn=kons_nf,
+        panas_mw=panas_kw / 1000, energi_panas_kwh_per_t=energi_panas / garam,
+        luas_tambak_ha=sum(tambak) * faktor if tambak else None,
+        kemurnian_persen=murni[-1] if murni else None, rincian=rincian,
     )
