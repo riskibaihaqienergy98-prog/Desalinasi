@@ -36,6 +36,26 @@ def test_password_salah_ditolak():
     assert "sudah_masuk" not in at.session_state
 
 
+def test_password_di_bawah_judul_bagian_atau_huruf_kecil_tetap_terbaca():
+    at = AppTest.from_file(APP, default_timeout=300)
+    at.secrets["general"] = {"app_password": PASSWORD_UJI}       # mis. pengguna menulis [general]
+    at.run()
+    at.text_input(key="input_password").input(f" {PASSWORD_UJI} ")
+    at.button[0].click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["sudah_masuk"] is True
+
+
+def test_secrets_tanpa_password_menampilkan_diagnosis_tanpa_nilai():
+    at = AppTest.from_file(APP, default_timeout=300)
+    at.secrets["PASSWORD_LAIN"] = "rahasia-jangan-tampil"
+    at.run()
+    assert not at.exception
+    assert any("belum diatur" in e.value for e in at.error)
+    detail = " ".join(c.value for c in at.caption)
+    assert "PASSWORD_LAIN" in detail and "rahasia-jangan-tampil" not in detail
+
+
 def test_password_benar_membuka_beranda():
     at = _masuk(_aplikasi())
     assert not at.exception, at.exception
