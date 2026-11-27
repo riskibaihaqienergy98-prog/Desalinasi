@@ -133,6 +133,21 @@ def test_jalankan_gagal_mengembalikan_model(ro):
     assert hasil.sukses, hasil.pesan
 
 
+def test_solve_cadangan_berskala_bila_solve_flowsheet_gagal(ro, monkeypatch):
+    lcow = _cari(ro, "Levelized cost of water")["value"]
+
+    def gagal(*a, **k):
+        raise RuntimeError("Solving flowsheet: paksa gagal (tiruan Restoration Failed)")
+
+    monkeypatch.setattr(ro, "solve", gagal)
+    hasil = fu.selesaikan(ro)
+    assert hasil.sukses and "berskala" in hasil.pesan, hasil.pesan
+    assert _cari(ro, "Levelized cost of water")["value"] == pytest.approx(lcow, rel=1e-6)
+    # GENERIC: fungsi solve-nya memperbarui umpan dulu -> cadangan tidak setara, tidak dipakai
+    monkeypatch.setattr(ro, "fid_aplikasi", "GENERIC")
+    assert not fu.selesaikan(ro).sukses
+
+
 def test_bsm2_jalankan_input_bawaan_dan_kontinuasi():
     """BSM2 gagal solve bila electricity cost bergeser sedikit saja (bahkan 1 ulp)."""
     fsi = fu.buat_interface("BSM2")

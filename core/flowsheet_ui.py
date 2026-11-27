@@ -6,6 +6,7 @@ Modul ini tidak bergantung pada Streamlit agar bisa dites langsung.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import io
 import json
@@ -114,7 +115,9 @@ def senyapkan_log() -> None:
 def buat_interface(fid: str):
     """Kembalikan objek FlowsheetInterface baru (belum dibangun)."""
     senyapkan_log()
-    return import_module(DAFTAR_FLOWSHEET[fid].modul).export_to_ui()
+    fsi = import_module(DAFTAR_FLOWSHEET[fid].modul).export_to_ui()
+    fsi.fid_aplikasi = fid
+    return fsi
 
 
 def opsi_bawaan(fsi) -> dict[str, Any]:
@@ -299,11 +302,44 @@ def jalankan(fsi, nilai: dict[str, dict]) -> tuple[HasilLangkah, list[str]]:
                         time.perf_counter() - t0), peringatan
 
 
+# Flowsheet yang fungsi solve-nya bukan sekadar solve model (GENERIC memperbarui umpan dulu),
+# sehingga solve cadangan berskala tidak setara dan tidak dipakai.
+TANPA_SOLVE_BERSKALA = {"GENERIC"}
+
+
+def _solve_berskala(fsi) -> bool:
+    """Solve cadangan pada salinan model berskala (`core.scale_model`), lalu salin solusinya.
+
+    Masalah NLP-nya sama, hanya variabel/kendala yang diskalakan, persis cara build BSM2 WaterTAP.
+    Dipakai bila solve flowsheet gagal karena kondisi numerik, mis. BSM2 di Linux ("Restoration
+    Failed") yang di Windows justru berhasil.
+    """
+    import pyomo.environ as pyo
+    from watertap.core.solvers import get_solver
+
+    m = fsi.fs_exp.m
+    try:
+        skala = pyo.TransformationFactory("core.scale_model")
+        ms = skala.create_using(m, rename=False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            hasil = get_solver().solve(ms)
+        if not pyo.check_optimal_termination(hasil):
+            return False
+        skala.propagate_solution(ms, m)
+        return True
+    except Exception:
+        return False
+
+
 def selesaikan(fsi) -> HasilLangkah:
     t0 = time.perf_counter()
     try:
         fsi.solve()
     except Exception as exc:
+        if getattr(fsi, "fid_aplikasi", None) not in TANPA_SOLVE_BERSKALA and _solve_berskala(fsi):
+            fsi.export_values()
+            return HasilLangkah(True, "Solusi optimal ditemukan (solve cadangan dengan model berskala).",
+                                time.perf_counter() - t0)
         # Pastikan nilai tampilan tetap sinkron dengan model meski gagal.
         try:
             fsi.export_values()
