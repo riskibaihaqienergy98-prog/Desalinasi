@@ -4,9 +4,18 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi garam dan air tawar
 dari air laut — **NF → SWRO → LSRRO → MVC/Kristalisasi → NaCl** — berbasis model
 [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0.
 
-> Status: **v0.3 — Tahap 3 (Rantai Proses)**.
+> Status: **v0.4 — Tahap 4 (skenario, sweep, tornado)**.
 
 ## Fitur saat ini
+
+- **Perbandingan skenario** — pilih satu atau lebih model per tahap (mis. SWRO dengan PX,
+  pompa-turbin, atau tanpa ERD; dengan/tanpa NF; dengan/tanpa LSRRO). Semua kombinasi (maks. 8)
+  dihitung, tahap yang sama antarskenario dihitung sekali, lalu dibandingkan dalam tabel & grafik.
+  Skenario dengan biaya bersih terendah dipilih otomatis untuk detail dan laporan.
+- **Analisis Sensitivitas** — parameter sweep 1D (grafik garis) dan 2D (peta warna) untuk input
+  WaterTAP, parameter rantai, maupun parameter ekonomi; grafik tornado (±%) untuk melihat
+  parameter yang paling berpengaruh terhadap biaya per ton NaCl. Model disimpan selama analisis
+  (warm start) sehingga titik kedua dst. ±8× lebih cepat. Sweep juga tersedia di Model Tunggal.
 
 - **Rantai Proses** — air laut → NF → SWRO (PX) → LSRRO → MVC → kristalisasi → NaCl.
   Setiap tahap memakai model WaterTAP dengan input gaya WaterTAP; umpan tiap tahap diisi

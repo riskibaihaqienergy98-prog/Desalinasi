@@ -1,9 +1,11 @@
-"""Tahap 3: Mode Rantai Proses — air laut -> NF -> SWRO -> LSRRO -> MVC -> kristalisasi -> NaCl."""
+"""Mode Rantai Proses — air laut -> NF -> SWRO -> LSRRO -> MVC -> kristalisasi -> NaCl.
+
+Tahap 3: rantai dasar. Tahap 4: satu atau lebih model per tahap -> beberapa skenario
+dibandingkan, lalu satu skenario dipilih untuk detail (dan laporan PDF).
+"""
 from __future__ import annotations
 
-import hashlib
-import json
-from dataclasses import asdict, replace
+from dataclasses import replace
 
 import pandas as pd
 import plotly.express as px
@@ -12,9 +14,11 @@ import streamlit as st
 
 from core import flowsheet_ui as fu
 from core import rantai as rn
+from core import sesi_rantai as sr
 from core.ekonomi import ParameterEkonomi, hitung_plant
-from core.form_input import form_input, input_awal
+from core.form_input import form_input
 from core.preset import Skenario, dari_json, daftar_preset, ke_json, muat_preset
+from core.sweep import daftar_kombinasi, label_skenario
 from core.tampilan import format_angka, kunci_solver, status_solver
 from core.terjemahan import t
 
@@ -23,74 +27,27 @@ ION_LABEL = {"Na_+": "Na⁺", "K_+": "K⁺", "Ca_2+": "Ca²⁺", "Mg_2+": "Mg²�
 OPSI_OTOMATIS = {"FeedNaClConcentration", "FeedFlowRate"}
 
 
-# ------------------------------------------------------------ cache & state
-@st.cache_data(show_spinner=False)
-def katalog(kid: str) -> dict | None:
-    return fu.baca_katalog(kid)
-
-
-@st.cache_data(show_spinner=False, max_entries=200)
-def _tahap_tercache(model_id, umpan, input_json, opsi_json, param):
-    return rn.jalankan_tahap(model_id, umpan, json.loads(input_json), json.loads(opsi_json), param)
-
-
-def _jalankan_tercache(mid, umpan, inp, opsi, param):
-    return _tahap_tercache(mid, umpan, json.dumps(inp, sort_keys=True, default=float),
-                           json.dumps(opsi, sort_keys=True, default=str), param)
-
-
-def _dari_skenario(sk: Skenario) -> dict:
-    masukan = {}
-    for mid, m in rn.MODEL.items():
-        k = katalog(m.katalog) if m.katalog else None
-        if not k or k.get("status") != "ok":
-            continue
-        dasar = input_awal(k["exports"])
-        for key, nilai in sk.konfig.input_pengguna.get(mid, {}).items():
-            if key in dasar:
-                dasar[key].update(nilai)
-        masukan[mid] = dasar
-    return {"skenario": sk, "input": masukan, "versi": st.session_state.get("rantai", {}).get("versi", 0) + 1,
-            "hasil": None, "tanda_hasil": None}
-
-
-def keadaan() -> dict:
-    if "rantai" not in st.session_state:
-        st.session_state["rantai"] = _dari_skenario(muat_preset(next(iter(daftar_preset()))))
-    return st.session_state["rantai"]
-
-
-def konfigurasi_run(s: dict) -> rn.KonfigurasiRantai:
-    sk: Skenario = s["skenario"]
-    k = sk.konfig
-    masukan = {}
-    for tahap, mid in k.model.items():
-        m = rn.MODEL[mid]
-        if mid not in s["input"]:
-            continue
-        nama = {e["key"]: e["name"] for e in katalog(m.katalog)["exports"]}
-        masukan[mid] = {key: v for key, v in s["input"][mid].items() if nama.get(key) not in m.terkunci}
-    return replace(k, input_pengguna=masukan)
-
-
-def tanda(konfig: rn.KonfigurasiRantai) -> str:
-    data = json.dumps({"ion": konfig.ion_mg_L, "basis": konfig.debit_basis_m3_jam, "model": konfig.model,
-                       "inp": konfig.input_pengguna, "opsi": konfig.opsi_pengguna, "param": asdict(konfig.param)},
-                      sort_keys=True, default=str)
-    return hashlib.sha256(data.encode()).hexdigest()
+def rp(x: float) -> str:
+    if x is None:
+        return "–"
+    for batas, akhiran in ((1e12, "T"), (1e9, "M"), (1e6, "jt")):
+        if abs(x) >= batas:
+            return f"Rp {format_angka(x / batas, 2)} {akhiran}"
+    return f"Rp {format_angka(x, 0)}"
 
 
 # ------------------------------------------------------------------ header
 st.title("Rantai Proses")
 st.caption(
-    "Rantai produksi garam dari air laut. Setiap tahap memakai model WaterTAP dengan input "
-    "gaya WaterTAP; umpan tiap tahap diisi otomatis dari tahap sebelumnya."
+    "Rantai produksi garam dari air laut. Setiap tahap memakai model WaterTAP dengan input gaya "
+    "WaterTAP; umpan tiap tahap diisi otomatis dari tahap sebelumnya. Pilih lebih dari satu model "
+    "per tahap untuk membandingkan skenario."
 )
 if not status_solver().tersedia:
     st.error("Solver IPOPT belum tersedia. Buka halaman Beranda untuk melihat log.")
     st.stop()
 
-s = keadaan()
+s = sr.keadaan()
 sk: Skenario = s["skenario"]
 k = sk.konfig
 v = s["versi"]
@@ -98,13 +55,13 @@ v = s["versi"]
 k1, k2, k3 = st.columns([3, 1, 1], vertical_alignment="bottom")
 nama_preset = k1.selectbox("Preset skenario", list(daftar_preset()), key=f"preset_{v}")
 if k2.button("Muat preset", icon=":material/restart_alt:"):
-    st.session_state["rantai"] = _dari_skenario(muat_preset(nama_preset))
+    st.session_state["rantai"] = sr.dari_skenario(muat_preset(nama_preset))
     st.rerun()
 with k3.popover("Muat file", icon=":material/upload_file:"):
     berkas = st.file_uploader("Konfigurasi rantai (.json)", type=["json"], key=f"unggah_{v}")
     if berkas is not None and st.button("Terapkan file"):
         try:
-            st.session_state["rantai"] = _dari_skenario(dari_json(berkas.getvalue().decode("utf-8")))
+            st.session_state["rantai"] = sr.dari_skenario(dari_json(berkas.getvalue().decode("utf-8")))
             st.rerun()
         except (ValueError, KeyError, TypeError) as exc:
             st.error(f"File tidak valid: {exc}")
@@ -112,17 +69,14 @@ if sk.deskripsi:
     st.caption(sk.deskripsi)
 
 # ------------------------------------------------------------------ tab input
-judul_tab = ["Umpan & target"] + [j for _, j in rn.TAHAP] + ["Ekonomi & lingkungan"]
-tab = st.tabs(judul_tab)
+tab = st.tabs(["Umpan & target"] + [j for _, j in rn.TAHAP] + ["Ekonomi & lingkungan"])
 
 with tab[0]:
     st.subheader("Komposisi air laut (mg/L)")
     kol = st.columns(4)
-    ion_baru = {}
     for i, ion in enumerate(rn.ION_NF):
-        ion_baru[ion] = kol[i % 4].number_input(ION_LABEL[ion], min_value=0.0, value=float(k.ion_mg_L.get(ion, 0.0)),
-                                                step=1.0, key=f"ion_{ion}_{v}")
-    k.ion_mg_L.update(ion_baru)
+        k.ion_mg_L[ion] = kol[i % 4].number_input(ION_LABEL[ion], min_value=0.0, value=float(k.ion_mg_L.get(ion, 0.0)),
+                                                  step=1.0, key=f"ion_{ion}_{v}")
     total = sum(k.ion_mg_L.values())
     cl_seimbang = rn.cl_neraca_muatan(k.ion_mg_L)
 
@@ -148,69 +102,75 @@ with tab[0]:
     st.caption("Jumlah train dihitung otomatis agar produksi NaCl sama dengan target. "
                "Setiap tahap dimodelkan sebagai modul identik yang dipasang paralel.")
 
+
+def _form_model(mid: str) -> None:
+    m = rn.MODEL[mid]
+    st.caption(m.keterangan)
+    if mid == "MVC":
+        k.param = replace(k.param, target_brine_mvc=st.number_input(
+            "Target salinitas brine keluar MVC (fraksi massa TDS)", 0.05, 0.30,
+            float(k.param.target_brine_mvc), 0.01, key=f"brine_{v}",
+            help="Recovery MVC dihitung otomatis dari salinitas umpan dan target ini. NaCl jenuh ≈ 0,264."))
+    if mid == "KRISTAL_SEDERHANA":
+        st.warning("Model sederhana berbasis ASUMSI; diganti model Crystallizer WaterTAP di tahap 5.",
+                   icon=":material/info:")
+        c = st.columns(4)
+        k.param = replace(
+            k.param,
+            yield_nacl=c[0].number_input("Yield NaCl (fraksi)", 0.1, 1.0, float(k.param.yield_nacl), 0.05, key=f"yield_{v}"),
+            energi_kristal_kwh_t=c[1].number_input("Energi (kWh/t NaCl)", 0.0, 2000.0,
+                                                   float(k.param.energi_kristal_kwh_t), 10.0, key=f"ekr_{v}"),
+            capex_kristal_usd_per_t_thn=c[2].number_input("CAPEX (USD per t/tahun)", 0.0, 5000.0,
+                                                          float(k.param.capex_kristal_usd_per_t_thn), 10.0, key=f"ckr_{v}"),
+            fraksi_bittern=c[3].number_input("TDS bittern (fraksi)", 0.27, 0.45, float(k.param.fraksi_bittern), 0.01, key=f"bit_{v}"),
+        )
+    if not m.katalog:
+        return
+    kat = sr.katalog(m.katalog)
+    if not kat or kat.get("status") != "ok":
+        st.error(f"Katalog {m.katalog} belum tersedia.")
+        return
+    opsi = {n: o for n, o in kat.get("build_options", {}).items() if n not in OPSI_OTOMATIS and n != "ERD_type"}
+    if opsi:
+        st.markdown("**Opsi konfigurasi**")
+        pilih = k.opsi_pengguna.setdefault(mid, {})
+        kol = st.columns(min(3, len(opsi)))
+        for i, (nama, o) in enumerate(opsi.items()):
+            awal = pilih.get(nama, o["value"])
+            with kol[i % len(kol)]:
+                kunci = f"op_{mid}_{nama}_{v}"
+                if isinstance(o["values_allowed"], list):
+                    ok = o["values_allowed"]
+                    pilih[nama] = st.selectbox(t(o["display_name"]), ok, index=ok.index(awal) if awal in ok else 0,
+                                               format_func=lambda x: t(str(x)), key=kunci)
+                elif o["values_allowed"] == "int":
+                    pilih[nama] = int(st.number_input(
+                        t(o["display_name"]), value=int(awal), step=1, key=kunci,
+                        min_value=int(o["min_val"]) if o["min_val"] is not None else None,
+                        max_value=int(o["max_val"]) if o["max_val"] is not None else None))
+                else:
+                    pilih[nama] = float(st.number_input(t(o["display_name"]), value=float(awal), format="%g", key=kunci))
+        if mid == "LSRRO":
+            st.caption("🔒 Konsentrasi dan debit umpan LSRRO diisi otomatis dari brine tahap sebelumnya.")
+    mode = st.segmented_control("Tampilan input", ["Ringkas", "Lengkap"], default="Ringkas", key=f"mode_{mid}_{v}")
+    form_input(f"rt_{mid}", m.katalog, kat["exports"], s["input"][mid], v, set(m.terkunci), mode or "Ringkas")
+
+
 for (kunci_tahap, judul), tb in zip(rn.TAHAP, tab[1:-1]):
     with tb:
-        pilihan = rn.model_untuk_tahap(kunci_tahap)
-        ids = [m.id for m in pilihan]
-        sekarang = k.model.get(kunci_tahap, ids[0])
-        mid = st.selectbox("Model", ids, index=ids.index(sekarang) if sekarang in ids else 0,
-                           format_func=lambda x: rn.MODEL[x].nama, key=f"model_{kunci_tahap}_{v}")
-        k.model[kunci_tahap] = mid
-        m = rn.MODEL[mid]
-        st.caption(m.keterangan)
-
-        if mid == "MVC":
-            k.param = replace(k.param, target_brine_mvc=st.number_input(
-                "Target salinitas brine keluar MVC (fraksi massa TDS)", 0.05, 0.30,
-                float(k.param.target_brine_mvc), 0.01, key=f"brine_{v}",
-                help="Recovery MVC dihitung otomatis dari salinitas umpan dan target ini. NaCl jenuh ≈ 0,264."))
-        if mid == "KRISTAL_SEDERHANA":
-            st.warning("Model sederhana berbasis ASUMSI; diganti model Crystallizer WaterTAP di tahap 5.",
-                       icon=":material/info:")
-            c = st.columns(4)
-            k.param = replace(
-                k.param,
-                yield_nacl=c[0].number_input("Yield NaCl (fraksi)", 0.1, 1.0, float(k.param.yield_nacl), 0.05, key=f"yield_{v}"),
-                energi_kristal_kwh_t=c[1].number_input("Energi (kWh/t NaCl)", 0.0, 2000.0,
-                                                       float(k.param.energi_kristal_kwh_t), 10.0, key=f"ekr_{v}"),
-                capex_kristal_usd_per_t_thn=c[2].number_input("CAPEX (USD per t/tahun)", 0.0, 5000.0,
-                                                              float(k.param.capex_kristal_usd_per_t_thn), 10.0, key=f"ckr_{v}"),
-                fraksi_bittern=c[3].number_input("TDS bittern (fraksi)", 0.27, 0.45, float(k.param.fraksi_bittern), 0.01, key=f"bit_{v}"),
-            )
-        if not m.katalog:
-            continue
-        kat = katalog(m.katalog)
-        if not kat or kat.get("status") != "ok":
-            st.error(f"Katalog {m.katalog} belum tersedia.")
-            continue
-
-        opsi = {n: o for n, o in kat.get("build_options", {}).items() if n not in OPSI_OTOMATIS}
-        if opsi:
-            st.markdown("**Opsi konfigurasi**")
-            pilih = k.opsi_pengguna.setdefault(mid, {})
-            kol = st.columns(min(3, len(opsi)))
-            for i, (nama, o) in enumerate(opsi.items()):
-                awal = pilih.get(nama, o["value"])
-                with kol[i % len(kol)]:
-                    if isinstance(o["values_allowed"], list):
-                        nilai_ok = o["values_allowed"]
-                        pilih[nama] = st.selectbox(t(o["display_name"]), nilai_ok,
-                                                   index=nilai_ok.index(awal) if awal in nilai_ok else 0,
-                                                   format_func=lambda x: t(str(x)), key=f"op_{mid}_{nama}_{v}")
-                    elif o["values_allowed"] == "int":
-                        pilih[nama] = int(st.number_input(t(o["display_name"]), value=int(awal), step=1,
-                                                          min_value=int(o["min_val"]) if o["min_val"] is not None else None,
-                                                          max_value=int(o["max_val"]) if o["max_val"] is not None else None,
-                                                          key=f"op_{mid}_{nama}_{v}"))
-                    else:
-                        pilih[nama] = float(st.number_input(t(o["display_name"]), value=float(awal), format="%g",
-                                                            key=f"op_{mid}_{nama}_{v}"))
-            if mid == "LSRRO":
-                st.caption("🔒 Konsentrasi dan debit umpan LSRRO diisi otomatis dari brine tahap sebelumnya.")
-
-        mode = st.segmented_control("Tampilan input", ["Ringkas", "Lengkap"], default="Ringkas",
-                                    key=f"mode_{mid}_{v}")
-        form_input(f"rt_{mid}", m.katalog, kat["exports"], s["input"][mid], v, set(m.terkunci), mode or "Ringkas")
+        ids = [m.id for m in rn.model_untuk_tahap(kunci_tahap)]
+        dipilih = st.multiselect(
+            "Model (pilih satu atau lebih untuk dibandingkan)", ids,
+            default=[x for x in s["pilihan"].get(kunci_tahap, ids[:1]) if x in ids] or ids[:1],
+            format_func=lambda x: rn.MODEL[x].nama, key=f"model_{kunci_tahap}_{v}",
+        )
+        s["pilihan"][kunci_tahap] = dipilih or ids[:1]
+        if len(s["pilihan"][kunci_tahap]) == 1:
+            _form_model(s["pilihan"][kunci_tahap][0])
+        else:
+            for sub, mid in zip(st.tabs([rn.MODEL[x].nama for x in s["pilihan"][kunci_tahap]]), s["pilihan"][kunci_tahap]):
+                with sub:
+                    _form_model(mid)
 
 with tab[-1]:
     e = sk.ekonomi
@@ -229,37 +189,86 @@ with tab[-1]:
     )
 
 # ---------------------------------------------------------- jalankan & simpan
-konfig = konfigurasi_run(s)
-c1, c2 = st.columns([1, 1])
-jalan = c1.button("Jalankan rantai", type="primary", icon=":material/play_arrow:")
+kombinasi = daftar_kombinasi(s["pilihan"])
+konfig = sr.konfigurasi_run(s)
+k.model = dict(konfig.model)
+terlalu_banyak = len(kombinasi) > sr.BATAS_SKENARIO
+c1, c2, c3 = st.columns([1, 1, 2], vertical_alignment="center")
+jalan = c1.button("Jalankan rantai" if len(kombinasi) == 1 else f"Jalankan {len(kombinasi)} skenario",
+                  type="primary", icon=":material/play_arrow:", disabled=terlalu_banyak)
 c2.download_button("Unduh konfigurasi (JSON)", ke_json(replace(sk, konfig=konfig)),
                    file_name="konfigurasi_rantai.json", mime="application/json", icon=":material/save:")
+if terlalu_banyak:
+    c3.error(f"{len(kombinasi)} kombinasi melebihi batas {sr.BATAS_SKENARIO}. Kurangi pilihan model.")
+else:
+    c3.caption(f"{len(kombinasi)} skenario. Tahap yang sama antarskenario dihitung sekali; run pertama ±3–4 menit, "
+               "run berikutnya lebih cepat karena model disimpan (warm start).")
 
 if jalan:
-    with st.status("Menjalankan rantai WaterTAP… (run pertama ±3–4 menit)", expanded=True) as status:
+    hasil_semua = []
+    with st.status("Menjalankan rantai WaterTAP…", expanded=True) as status:
         bar = st.progress(0.0)
-
-        def kemajuan(teks, f):
-            bar.progress(min(1.0, f), text=teks)
-
         with kunci_solver():
-            r = rn.jalankan_rantai(konfig, kemajuan, jalankan=_jalankan_tercache)
-        status.update(label=r.pesan, state="complete" if r.sukses else "error")
-    s["hasil"], s["tanda_hasil"] = r, tanda(konfig)
+            for n, model in enumerate(kombinasi):
+                label = label_skenario(model)
 
-r: rn.HasilRantai | None = s.get("hasil")
-if r is None:
-    st.info("Atur input lalu klik **Jalankan rantai**. Hasil tahap yang tidak berubah disimpan, "
-            "sehingga run berikutnya lebih cepat.")
+                def kemajuan(teks, f, n=n, label=label):
+                    bar.progress(min(1.0, (n + f) / len(kombinasi)), text=f"[{n + 1}/{len(kombinasi)}] {label} · {teks}")
+
+                r = rn.jalankan_rantai(sr.konfigurasi_run(s, model), kemajuan, jalankan=s["pelari"])
+                hasil_semua.append((label, model, r))
+        berhasil = sum(1 for _, _, r in hasil_semua if r.sukses)
+        status.update(label=f"{berhasil}/{len(hasil_semua)} skenario berhasil",
+                      state="complete" if berhasil else "error")
+    s["hasil"], s["tanda_hasil"] = hasil_semua, sr.tanda(s)
+    ringkas = [(i, hitung_plant(r, sk.target_nacl_t_thn, k.debit_basis_m3_jam, sk.ekonomi).biaya_bersih_per_t_rp)
+               for i, (_, _, r) in enumerate(hasil_semua) if r.sukses and rn.kristal_kg_jam(r) > 0]
+    s["terpilih"] = s["terpilih_awal"] = min(ringkas, key=lambda x: x[1])[0] if ringkas else 0
+    s["run_ke"] = s.get("run_ke", 0) + 1
+
+if not s.get("hasil"):
+    st.info("Atur input lalu klik **Jalankan rantai**.")
     st.stop()
 
 # ------------------------------------------------------------------- hasil
 st.divider()
 st.header("Hasil")
-if s.get("tanda_hasil") != tanda(konfig):
-    st.warning("Input proses berubah sejak run terakhir. Klik **Jalankan rantai** untuk memperbarui hasil.",
+if s.get("tanda_hasil") != sr.tanda(s):
+    st.warning("Input proses berubah sejak run terakhir. Klik **Jalankan** untuk memperbarui hasil.",
                icon=":material/sync_problem:")
 
+daftar = s["hasil"]
+if len(daftar) > 1:
+    st.subheader("Perbandingan skenario")
+    baris = []
+    for label, _, r in daftar:
+        b = {"Skenario": label, "Status": "✅" if r.sukses else f"❌ {r.pesan[:60]}"}
+        if r.sukses:
+            try:
+                p = hitung_plant(r, sk.target_nacl_t_thn, k.debit_basis_m3_jam, sk.ekonomi)
+                b.update({"Biaya bersih (Rp/t)": p.biaya_bersih_per_t_rp, "Biaya (Rp/t)": p.biaya_per_t_rp,
+                          "Energi (kWh/t)": p.energi_kwh_per_t, "CAPEX (Rp miliar)": p.capex_rp / 1e9,
+                          "Air laut (m³/jam)": p.debit_air_laut_m3_jam, "Air tawar (m³/hari)": p.air_tawar_m3_thn / 365,
+                          "CO₂ (t/thn)": p.co2_t_thn, "Payback (thn)": p.payback_thn})
+            except ValueError:
+                pass
+        baris.append(b)
+    df = pd.DataFrame(baris)
+    st.dataframe(df.style.format(precision=1, thousands=".", decimal=",", na_rep="–")
+                 .highlight_min(subset=[c for c in ("Biaya bersih (Rp/t)", "Energi (kWh/t)") if c in df], color="#d8f3dc"),
+                 hide_index=True, width="stretch")
+    if "Biaya bersih (Rp/t)" in df:
+        g1, g2 = st.columns(2)
+        g1.plotly_chart(px.bar(df, x="Skenario", y="Biaya bersih (Rp/t)", title="Biaya bersih per ton NaCl"), width="stretch")
+        g2.plotly_chart(px.bar(df, x="Skenario", y="Energi (kWh/t)", title="Energi per ton NaCl"), width="stretch")
+    s["terpilih"] = st.selectbox(
+        "Skenario terpilih (untuk detail dan laporan PDF)", range(len(daftar)), index=min(s["terpilih"], len(daftar) - 1),
+        format_func=lambda i: daftar[i][0] + ("  ★ biaya bersih terendah" if i == s.get("terpilih_awal", -1) else ""),
+        key=f"terpilih_{v}_{s.get('run_ke', 0)}",
+    )
+
+label, model_terpilih, r = sr.hasil_terpilih(s)
+st.subheader(f"Skenario: {label}")
 st.dataframe(pd.DataFrame([
     {"Tahap": judul, "Model": h.nama_model, "Status": "✅" if h.sukses else "❌",
      "Waktu (detik)": format_angka(h.waktu_detik, 1), "Pesan": h.pesan}
@@ -274,17 +283,6 @@ try:
 except ValueError as exc:
     st.error(str(exc))
     st.stop()
-
-
-def rp(x: float) -> str:
-    if abs(x) >= 1e12:
-        return f"Rp {format_angka(x / 1e12, 2)} T"
-    if abs(x) >= 1e9:
-        return f"Rp {format_angka(x / 1e9, 2)} M"
-    if abs(x) >= 1e6:
-        return f"Rp {format_angka(x / 1e6, 2)} jt"
-    return f"Rp {format_angka(x, 0)}"
-
 
 m = st.columns(4)
 m[0].metric("Produksi NaCl", f"{format_angka(p.garam_t_thn, 0)} t/thn")
@@ -315,8 +313,10 @@ def _id(n):
 
 def _hub(a, b, kg_jam):
     if kg_jam > 0:
-        link["source"].append(_id(a)), link["target"].append(_id(b))
-        link["value"].append(kg_jam * f / 1000), link["label"].append(f"{format_angka(kg_jam * f / 1000, 1)} t/jam")
+        link["source"].append(_id(a))
+        link["target"].append(_id(b))
+        link["value"].append(kg_jam * f / 1000)
+        link["label"].append(f"{format_angka(kg_jam * f / 1000, 1)} t/jam")
 
 
 asal = "Air laut"
@@ -368,11 +368,11 @@ st.dataframe(neraca.style.format(precision=3, decimal=","), hide_index=True, wid
 # ---- energi & biaya per tahap
 st.subheader("Energi & biaya per tahap")
 rinci = pd.DataFrame(p.rincian)
-k1, k2 = st.columns(2)
-k1.plotly_chart(px.bar(rinci, x="Tahap", y="Energi (kWh/t NaCl)", title="Energi per ton NaCl"), width="stretch")
+g1, g2 = st.columns(2)
+g1.plotly_chart(px.bar(rinci, x="Tahap", y="Energi (kWh/t NaCl)", title="Energi per ton NaCl"), width="stretch")
 biaya = rinci.melt(id_vars="Tahap", value_vars=["Modal tahunan (Rp/t NaCl)", "Listrik (Rp/t NaCl)", "OPEX lain (Rp/t NaCl)"],
                    var_name="Komponen", value_name="Rp/t NaCl")
-k2.plotly_chart(px.bar(biaya, x="Tahap", y="Rp/t NaCl", color="Komponen", title="Biaya per ton NaCl"), width="stretch")
+g2.plotly_chart(px.bar(biaya, x="Tahap", y="Rp/t NaCl", color="Komponen", title="Biaya per ton NaCl"), width="stretch")
 st.dataframe(rinci.style.format(precision=2, thousands=".", decimal=","), hide_index=True, width="stretch")
 
 # ---- detail tiap tahap

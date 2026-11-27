@@ -24,6 +24,7 @@ navigasi = st.navigation(
         ],
         "Simulasi": [
             st.Page("halaman/rantai.py", title="Rantai Proses", icon=":material/account_tree:"),
+            st.Page("halaman/analisis.py", title="Analisis Sensitivitas", icon=":material/insights:"),
             st.Page("halaman/model_tunggal.py", title="Model Tunggal", icon=":material/tune:"),
         ],
         "Uji sistem": [

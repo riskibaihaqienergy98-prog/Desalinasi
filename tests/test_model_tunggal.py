@@ -70,3 +70,15 @@ def test_konfigurasi_json_bolak_balik(ro):
 def test_input_tak_dikenal_dilewati_dengan_peringatan(ro):
     peringatan = fu.terapkan_input(ro, {"fs.tidak_ada": {"value": 1}})
     assert peringatan and "dilewati" in peringatan[0]
+
+
+def test_sweep_model_tunggal_dan_model_dipulihkan(ro):
+    from core.sweep import sweep_model_tunggal
+
+    lcow_awal = _cari(ro, "Levelized cost of water")["value"]
+    e = _cari(ro, "RO water mass recovery")
+    baris = sweep_model_tunggal(ro, (e["key"], (0.45, 0.5, 0.55)))
+    assert [b["x"] for b in baris] == [0.45, 0.5, 0.55]
+    assert all(b["sukses"] for b in baris)
+    assert all("Levelized cost of water" in b for b in baris)
+    assert _cari(ro, "Levelized cost of water")["value"] == pytest.approx(lcow_awal, rel=1e-6)

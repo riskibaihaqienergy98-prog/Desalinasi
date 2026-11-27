@@ -56,11 +56,20 @@ def test_preset_json_bolak_balik():
 
 # --------------------------------------------------- integrasi (rantai penuh)
 @pytest.fixture(scope="module")
-def hasil_default():
+def pelari_default():
     if not pastikan_solver(boleh_unduh=False).tersedia:
         pytest.skip("IPOPT tidak tersedia")
+    from core.sweep import PelariHangat
+
     s = muat_preset("Skema 3 (default)")
-    return s, rn.jalankan_rantai(s.konfig)
+    pel = PelariHangat()
+    return s, rn.jalankan_rantai(s.konfig, jalankan=pel), pel
+
+
+@pytest.fixture(scope="module")
+def hasil_default(pelari_default):
+    s, r, _ = pelari_default
+    return s, r
 
 
 def test_rantai_default_berhasil_dan_neraca_tertutup(hasil_default):
@@ -100,7 +109,7 @@ def test_ekonomi_plant_tepat_target_dan_linear(hasil_default):
 def test_halaman_rantai_menampilkan_hasil(hasil_default):
     from streamlit.testing.v1 import AppTest
 
-    _, r = hasil_default
+    s, r = hasil_default
     at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app.py"), default_timeout=300)
     at.secrets["APP_PASSWORD"] = "uji"
     at.run()
@@ -109,10 +118,83 @@ def test_halaman_rantai_menampilkan_hasil(hasil_default):
     at.switch_page("halaman/rantai.py").run()
     assert not at.exception, at.exception
     keadaan = at.session_state["rantai"]
-    keadaan["hasil"] = r
+    keadaan["hasil"] = [("NF → RO-PX → LSRRO → MVC → Kristal", s.konfig.model, r)]
     at.session_state["rantai"] = keadaan
     at.run()
     assert not at.exception, at.exception
     label = {m.label for m in at.metric}
     assert {"Produksi NaCl", "Biaya per ton NaCl", "Energi spesifik", "Emisi CO₂"} <= label
     assert any("Neraca massa tertutup" in x.value for x in at.success)
+
+
+# ------------------------------------------------------ tahap 4: skenario & sweep
+def test_kombinasi_dan_label_skenario():
+    from core.sweep import daftar_kombinasi, label_skenario, rentang, titik_ular
+
+    komb = daftar_kombinasi({"pretreatment": ["NF_LAUT", "LEWATI_PRE"], "desal": ["RO_PX", "RO_PAT", "RO_NOERD"]})
+    assert len(komb) == 6
+    assert all(k["pemekatan"] == "LSRRO" and k["termal"] == "MVC" for k in komb)
+    assert label_skenario(komb[0]) == "NF → RO-PX → LSRRO → MVC → Kristal"
+    assert "NF" not in label_skenario(komb[-1])          # tahap dilewati tidak ditulis
+    assert rentang(0.5, 0.7, 3) == pytest.approx((0.5, 0.6, 0.7))
+    assert titik_ular(2, 3) == [(0, 0), (0, 1), (0, 2), (1, 2), (1, 1), (1, 0)]
+
+
+def test_sweep_ekonomi_instan_dan_tornado(pelari_default):
+    from core.sweep import Sumbu, sumbu_ekonomi_tornado, sweep_rantai, tornado
+
+    s, r, pel = pelari_default
+    sb = Sumbu("ekonomi", "tarif_listrik_rp_kwh", "Tarif", "Rp/kWh", (800.0, 1115.0, 1500.0))
+    baris = sweep_rantai(s.konfig, s.ekonomi, s.target_nacl_t_thn, sb, pelari=pel, hasil_dasar=r)
+    biaya = [b["biaya_per_t_rp"] for b in baris]
+    assert all(b["sukses"] for b in baris) and biaya[0] < biaya[1] < biaya[2]
+    dasar, rows = tornado(s.konfig, s.ekonomi, s.target_nacl_t_thn,
+                          sumbu_ekonomi_tornado(s.ekonomi, 0.2), hasil_dasar=r, pelari=pel)
+    assert dasar == pytest.approx(baris[1]["biaya_bersih_per_t_rp"])
+    assert rows == sorted(rows, key=lambda b: -b["Rentang"])
+    assert {b["Parameter"] for b in rows} >= {"Kurs", "Tarif listrik", "Harga air tawar"}
+
+
+def test_sweep_proses_memakai_warm_start(pelari_default):
+    from core.sweep import Sumbu, sweep_rantai
+
+    s, _, pel = pelari_default
+    hangat_awal = pel.jumlah_hangat
+    sb = Sumbu("param", "target_brine_mvc", "Brine MVC", "fraksi", (0.26, 0.24))
+    baris = sweep_rantai(s.konfig, s.ekonomi, s.target_nacl_t_thn, sb, pelari=pel)
+    assert all(b["sukses"] for b in baris), [b["pesan"] for b in baris]
+    assert pel.jumlah_hangat > hangat_awal                 # MVC dihitung ulang secara hangat
+    assert baris[0]["energi_kwh_per_t"] != pytest.approx(baris[1]["energi_kwh_per_t"])
+
+
+def test_skenario_ro_pat_lebih_boros_dari_px(pelari_default):
+    s, r_px, pel = pelari_default
+    k = replace(s.konfig, model={**s.konfig.model, "desal": "RO_PAT"})
+    r_pat = rn.jalankan_rantai(k, jalankan=pel)
+    assert r_pat.sukses, r_pat.pesan
+    sec = lambda r: next(h.sec_kwh_m3 for h in r.tahap if h.tahap == "desal")
+    assert sec(r_px) < sec(r_pat)                          # pressure exchanger lebih hemat energi
+
+
+def test_halaman_analisis_menampilkan_sweep_dan_tornado(hasil_default):
+    from streamlit.testing.v1 import AppTest
+    from core.sweep import Sumbu
+
+    at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app.py"), default_timeout=300)
+    at.secrets["APP_PASSWORD"] = "uji"
+    at.run()
+    at.text_input(key="input_password").input("uji")
+    at.button[0].click().run()
+    at.switch_page("halaman/analisis.py").run()
+    assert not at.exception, at.exception
+    keadaan = at.session_state["rantai"]
+    sb = Sumbu("ekonomi", "kurs_rp_per_usd", "Kurs", "Rp/USD", (15000.0, 17000.0))
+    keadaan["sweep"] = {"s1": sb, "s2": None, "baris": [
+        {"i": 0, "j": 0, "x": 15000.0, "y": None, "sukses": True, "pesan": "", "biaya_bersih_per_t_rp": 9e5},
+        {"i": 1, "j": 0, "x": 17000.0, "y": None, "sukses": True, "pesan": "", "biaya_bersih_per_t_rp": 1e6}]}
+    keadaan["tornado"] = {"dasar": 9.5e5, "metrik": "biaya_bersih_per_t_rp", "persen": 0.2, "baris": [
+        {"Parameter": "Kurs", "Satuan": "Rp/USD", "Nilai rendah": 1, "Nilai tinggi": 2,
+         "Hasil rendah": 8e5, "Hasil tinggi": 1.1e6, "Rentang": 3e5}]}
+    at.session_state["rantai"] = keadaan
+    at.run()
+    assert not at.exception, at.exception

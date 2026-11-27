@@ -6,9 +6,11 @@ import re
 from pathlib import Path
 
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 
 from core import flowsheet_ui as fu
+from core import sweep as sw
 from core.tampilan import format_angka, kunci_solver, status_solver
 from core.terjemahan import t
 
@@ -322,6 +324,61 @@ with k3.popover("Muat konfigurasi", icon=":material/upload_file:"):
                     st.session_state[f"opsi_{f}_{nama}"] = nilai
                 st.session_state["mt_muat"] = {"opsi": o, "input": i}
             st.button(f"Terapkan ({fu.DAFTAR_FLOWSHEET[fid_baru].nama})", on_click=_terapkan)
+
+# ---------------------------------------------------------- parameter sweep
+st.subheader("5 · Parameter sweep")
+tetap = [e for e in fu.daftar_export(fsi) if e["is_input"] and not e["is_readonly"] and e["fixed"]
+         and e["value"] not in (None, 0)]
+keluaran_ada = [e["name"] for e in fu.daftar_export(fsi) if e["is_output"]]
+if not tetap:
+    st.caption("Tidak ada input fixed yang bisa di-sweep.")
+else:
+    dua = st.toggle("Sweep 2 input (peta warna)", key=f"mts_dua_{fid}")
+
+    def _pilih(prefix, maks):
+        i = st.selectbox("Input", range(len(tetap)), key=f"{prefix}_{fid}",
+                         format_func=lambda i: f"{t(tetap[i]['name'])} ({t(tetap[i]['display_units'])})")
+        e = tetap[i]
+        c = st.columns(3)
+        a = c[0].number_input("Dari", value=float(e["value"]) * 0.8, format="%g", key=f"{prefix}_a_{fid}_{i}")
+        b = c[1].number_input("Sampai", value=float(e["value"]) * 1.2, format="%g", key=f"{prefix}_b_{fid}_{i}")
+        n = c[2].number_input("Jumlah titik", 2, maks, min(5, maks), key=f"{prefix}_n_{fid}")
+        return e, sw.rentang(a, b, int(n))
+
+    e1, v1 = _pilih("mts1", 6 if dua else 12)
+    e2, v2 = _pilih("mts2", 6) if dua else (None, None)
+    bawaan = [n for n in keluaran_ada if KPI[0][1].search(n) or KPI[1][1].search(n)][:2] or keluaran_ada[:1]
+    pilih_out = st.multiselect("Output yang ditampilkan", keluaran_ada, default=bawaan, format_func=t, key=f"mts_out_{fid}",
+                               max_selections=1 if dua else 4)
+    if st.button("Jalankan sweep", icon=":material/insights:", key=f"mts_jalan_{fid}"):
+        with st.status("Menjalankan sweep…", expanded=True) as status:
+            bar = st.progress(0.0)
+            with kunci_solver():
+                baris = sw.sweep_model_tunggal(fsi, (e1["key"], v1), (e2["key"], v2) if e2 else None,
+                                               kemajuan=lambda teks, f: bar.progress(min(1.0, f), text=teks))
+            status.update(label="Sweep selesai", state="complete")
+        s["sweep"] = {"baris": baris, "e1": e1, "e2": e2}
+    hasil_sw = s.get("sweep")
+    if hasil_sw and pilih_out:
+        df = pd.DataFrame(hasil_sw["baris"])
+        x_label = f"{t(hasil_sw['e1']['name'])} ({t(hasil_sw['e1']['display_units'])})"
+        ada = [o for o in pilih_out if o in df]
+        if not ada:
+            st.error("Tidak ada titik yang berhasil dihitung.")
+        elif hasil_sw["e2"] is None:
+            panjang = df.melt(id_vars=["x"], value_vars=ada, var_name="Output", value_name="Nilai")
+            panjang["Output"] = panjang["Output"].map(t)
+            st.plotly_chart(px.line(panjang, x="x", y="Nilai", color="Output", markers=True, facet_row="Output",
+                                    labels={"x": x_label}).update_yaxes(matches=None), width="stretch")
+        else:
+            peta = df.pivot(index="y", columns="x", values=ada[0])
+            st.plotly_chart(px.imshow(peta, aspect="auto", origin="lower", color_continuous_scale="Viridis",
+                                      labels={"x": x_label, "y": t(hasil_sw["e2"]["name"]), "color": t(ada[0])}),
+                            width="stretch")
+        if (~df["sukses"]).any():
+            st.warning(f"{int((~df['sukses']).sum())} titik gagal (infeasible) dan ditampilkan kosong.")
+        st.download_button("Unduh hasil sweep (CSV)", fu.tabel_ke_csv(df.drop(columns=["i", "j"]).to_dict("records")),
+                           file_name=f"sweep_{fid}.csv", mime="text/csv", icon=":material/table:", key=f"mts_dl_{fid}")
 
 path_gambar = fu.path_diagram(fid, fsi)
 if path_gambar:
