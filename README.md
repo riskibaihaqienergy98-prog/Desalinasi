@@ -50,7 +50,7 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 idaes get-extensions          # mengunduh solver IPOPT (sekali saja)
-streamlit run app.py          # password ada di .streamlit/secrets.toml
+streamlit run app.py          # password ada di data/akses.toml
 ```
 
 Tes otomatis: `pytest -q` (±3–6 menit; termasuk menjalankan rantai penuh WaterTAP).
@@ -67,7 +67,7 @@ Tes otomatis: `pytest -q` (±3–6 menit; termasuk menjalankan rantai penuh Wate
    | Main file path | `app.py` |
 
 3. **Advanced settings** → Python version **3.11**. Kotak **Secrets** boleh dikosongkan karena password dibaca
-   dari `.streamlit/secrets.toml` di repo (isi Secrets bila file itu dihapus dari repo).
+   dari `data/akses.toml` di repo. Bila Secrets diisi `APP_PASSWORD`, nilai Secrets yang dipakai.
 4. Klik **Deploy**. Pemasangan pertama memakan beberapa menit; saat aplikasi pertama dibuka, solver IPOPT
    diunduh otomatis (1–3 menit, hanya sekali per server).
 
@@ -127,9 +127,10 @@ packages.txt           pustaka sistem Linux untuk solver (dibaca Streamlit Cloud
   yang belum diterjemahkan. Kunci boleh memakai templat angka, mis. `RO Stage {0} width` → `Lebar RO tahap {0}`.
 - **Katalog model.** Bila versi WaterTAP diganti, jalankan `python tools/buat_katalog.py` untuk memperbarui
   `data/katalog/`.
-- **Password** disimpan di `.streamlit/secrets.toml` **di dalam repo** atas keputusan pemilik (repo publik, jadi
-  password dapat dibaca siapa pun di GitHub). Untuk mengganti password, ubah file itu. Untuk menyembunyikannya, jadikan
-  repo *private*, atau hapus file itu dari repo dan isi Secrets di Streamlit Cloud.
+- **Password** disimpan di `data/akses.toml` di dalam repo atas keputusan pemilik (repo publik, jadi password
+  dapat dibaca di GitHub). Secrets Streamlit Cloud (`APP_PASSWORD`) diutamakan bila diisi. Catatan: Streamlit
+  Cloud menimpa `.streamlit/secrets.toml` milik repo dengan isi kotak Secrets, sehingga file itu tidak dipakai
+  untuk menyimpan password di server. Untuk menyembunyikan password, jadikan repo *private*.
 
 Penjelasan lengkap model, rumus, validasi, dan batasan ada di halaman **Metodologi** aplikasi.
 

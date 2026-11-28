@@ -1,8 +1,11 @@
 """Gerbang password sederhana.
 
-Password diambil dari `st.secrets["APP_PASSWORD"]`:
-- repo   : file `.streamlit/secrets.toml` (ikut di-commit atas keputusan pemilik repo)
-- cloud  : Streamlit Cloud -> App settings -> Secrets
+Urutan sumber `APP_PASSWORD` (yang pertama ditemukan dipakai):
+1. Secrets Streamlit (`st.secrets`): Streamlit Cloud -> App settings -> Secrets, atau file
+   `.streamlit/secrets.toml` lokal. Catatan: di Streamlit Cloud file `.streamlit/secrets.toml`
+   milik repo DITIMPA dengan isi kotak Secrets, sehingga isi repo tidak terpakai di sana.
+2. Variabel lingkungan `APP_PASSWORD`.
+3. File `data/akses.toml` di repo (keputusan pemilik repo; repo publik -> password terlihat di GitHub).
 """
 from __future__ import annotations
 
@@ -14,6 +17,7 @@ import streamlit as st
 
 _KUNCI_SESI = "sudah_masuk"
 NAMA_KUNCI = "APP_PASSWORD"
+FILE_AKSES = Path(__file__).resolve().parent.parent / "data" / "akses.toml"
 
 
 def _cari(d: dict, awalan: str = "") -> tuple[str | None, list[str]]:
@@ -39,25 +43,28 @@ def _baca_file_langsung() -> tuple[dict, list[str]]:
     Streamlit Cloud masih kosong dan pemantau file tidak menangkap perubahan, password yang baru
     disimpan tidak terbaca sampai aplikasi di-restart. Fungsi ini membaca isi terbaru file.
     """
-    import tomllib
-
     from streamlit import config
 
     data: dict = {}
     info: list[str] = []
     for path in config.get_option("secrets.files"):
-        p = Path(path)
-        if not p.is_file():
-            info.append(f"{path}: tidak ada")
-            continue
-        try:
-            isi = tomllib.loads(p.read_text(encoding="utf-8"))
-        except Exception as exc:
-            info.append(f"{path}: gagal dibaca ({type(exc).__name__}: {str(exc)[:120]})")
-            continue
+        isi, keterangan = _baca_toml(Path(path))
         data.update(isi)
-        info.append(f"{path}: {len(isi)} kunci")
+        info.append(keterangan)
     return data, info
+
+
+def _baca_toml(p: Path) -> tuple[dict, str]:
+    """Isi file TOML (kosong bila tidak ada/gagal) dan keterangan singkat tanpa nilai."""
+    import tomllib
+
+    if not p.is_file():
+        return {}, f"{p}: tidak ada"
+    try:
+        isi = tomllib.loads(p.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return {}, f"{p}: gagal dibaca ({type(exc).__name__}: {str(exc)[:120]})"
+    return isi, f"{p}: {len(isi)} kunci"
 
 
 def _password_tersimpan() -> tuple[str | None, str]:
@@ -78,7 +85,11 @@ def _password_tersimpan() -> tuple[str | None, str]:
     nilai = (os.environ.get(NAMA_KUNCI) or "").strip() or None
     if nilai:
         return nilai, ""
-    file = "File secrets di server: " + "; ".join(info_disk) + "."
+    data_akses, info_akses = _baca_toml(FILE_AKSES)
+    nilai, _ = _cari(data_akses)
+    if nilai:
+        return nilai, ""
+    file = "File secrets di server: " + "; ".join(info_disk + [info_akses]) + "."
     if galat:
         return None, f"Secrets tidak bisa dibaca — {galat} {file}"
     kunci = sorted(set(nama) | set(nama_disk))

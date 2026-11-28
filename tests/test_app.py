@@ -46,10 +46,13 @@ def test_password_di_bawah_judul_bagian_atau_huruf_kecil_tetap_terbaca():
     assert at.session_state["sudah_masuk"] is True
 
 
-def test_secrets_tanpa_password_menampilkan_diagnosis_tanpa_nilai(tmp_path):
+def test_secrets_tanpa_password_menampilkan_diagnosis_tanpa_nilai(tmp_path, monkeypatch):
     from streamlit import config
 
-    # Abaikan .streamlit/secrets.toml milik pengembang (fallback baca-disk di core/auth.py).
+    from core import auth
+
+    # Abaikan .streamlit/secrets.toml milik pengembang dan data/akses.toml (fallback di core/auth.py).
+    monkeypatch.setattr(auth, "FILE_AKSES", tmp_path / "akses_tidak_ada.toml")
     lama = config.get_option("secrets.files")
     config.set_option("secrets.files", [str(tmp_path / "tidak_ada.toml")])
     try:
