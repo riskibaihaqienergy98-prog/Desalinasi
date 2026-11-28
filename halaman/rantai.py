@@ -478,3 +478,29 @@ if s.get("laporan"):
                        icon=":material/download:", type="primary")
     d2.download_button("Unduh file input (.json)", konfig_json, file_name=f"{nama_file}.json",
                        mime="application/json", icon=":material/data_object:")
+
+# ---------------------------------------------------------- Excel perhitungan
+st.divider()
+st.header("Excel perhitungan equipment")
+st.caption("Workbook .xlsx berisi input, rumus, dan output tiap tahap (NF, SWRO, LSRRO, MVC, kristalisator), jumlah stage & elemen "
+           "equipment, ekonomi, dan ringkasan overall. Rumusnya hidup (bisa diubah di Excel) dan tiap baris dibandingkan dengan "
+           f"hasil WaterTAP. Dibuat dari hasil run skenario terpilih: **{label}**.")
+from core.excel_perhitungan import alasan_tidak_didukung  # noqa: E402
+
+alasan_excel = alasan_tidak_didukung(r)
+if alasan_excel:
+    st.info(alasan_excel, icon=":material/info:")
+else:
+    if st.button("Buat Excel perhitungan", icon=":material/table_view:"):
+        from datetime import datetime
+
+        from core.excel_perhitungan import buat_excel
+        from core.versi import VERSI_APLIKASI
+
+        with st.spinner("Menyusun Excel…"):
+            data_excel = buat_excel(r, replace(sk, konfig=sr.konfigurasi_run(s, model_terpilih)), label, VERSI_APLIKASI)
+        s["excel"] = (data_excel, f"Perhitungan_Equipment_{datetime.now():%Y%m%d_%H%M}", label)
+    if s.get("excel") and s["excel"][2] == label:
+        data_excel, nama_excel, _ = s["excel"]
+        st.download_button("Unduh Excel (.xlsx)", data_excel, file_name=f"{nama_excel}.xlsx", type="primary",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", icon=":material/download:")

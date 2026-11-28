@@ -158,8 +158,13 @@ st.markdown(
   → SEC 24,9 kWh/m³ (25,7).
 * **Invariansi skala RO** terverifikasi hingga 6 desimal (bagian 4).
 * **Neraca massa** diperiksa otomatis setiap run; pada skenario default galat < 0,001 %.
+* **Excel perhitungan equipment** (halaman Rantai Proses → *Buat Excel perhitungan*) menuliskan ulang persamaan tiap
+  tahap sebagai rumus Excel: neraca ion NF, fluks solution-diffusion RO di ujung masuk/keluar, neraca daur ulang LSRRO
+  n tahap, kompresor & evaporator MVC (LMTD Chen), neraca entalpi dan ukuran kristalisator, serta costing WaterTAP.
+  Parameter hasil solver/optimasi (rejeksi ion NF, tekanan & luas optimum, polarisasi konsentrasi) diambil dari model.
+  Hasil utama Excel berselisih < 1 % dari aplikasi; ini juga diuji otomatis untuk kasus default dan kasus yang diubah.
 * **Pengujian otomatis** (pytest) dijalankan di GitHub Actions pada setiap perubahan kode: model, rantai penuh,
-  model alternatif, sweep/tornado, laporan PDF, terjemahan, dan semua halaman aplikasi.
+  model alternatif, sweep/tornado, laporan PDF, Excel perhitungan, terjemahan, dan semua halaman aplikasi.
 """
 )
 

@@ -124,6 +124,7 @@ class HasilTahap:
     keluaran: list[dict] = field(default_factory=list)
     peringatan: list[str] = field(default_factory=list)
     asumsi: list[str] = field(default_factory=list)
+    detail: dict | None = None               # nilai model WaterTAP untuk Excel perhitungan (core/detail_model.py)
 
 
 # ----------------------------------------------------------- kontinuasi
@@ -503,6 +504,12 @@ def _baca_hasil(model: ModelTahap, fsi, umpan: Aliran, hasil: HasilTahap) -> Non
     hasil.sec_kwh_m3 = value(c.specific_energy_consumption) if hasattr(c, "specific_energy_consumption") else None
     hasil.lcow_usd_m3 = value(c.LCOW) if hasattr(c, "LCOW") else None
     hasil.keluaran = fu.daftar_export(fsi)
+    try:                                      # detail tidak boleh menggagalkan rantai
+        from core.detail_model import detail_tahap
+
+        hasil.detail = detail_tahap(model.id, fs)
+    except Exception:
+        hasil.detail = None
 
 
 def _pesan_galat(exc: Exception) -> str:

@@ -4,7 +4,7 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **1.0.0**
+> Versi **1.1.0**
 
 ## Fitur
 
@@ -29,8 +29,9 @@ Seluruh tampilan dan laporan berbahasa Indonesia.
 
 **Keluaran**: produksi NaCl dan air tawar, kebutuhan air laut dan jumlah train, energi listrik & termal per ton,
 biaya per ton NaCl dalam Rupiah (dan biaya bersih setelah pendapatan air), CAPEX, payback, emisi CO₂, bittern,
-perkiraan kemurnian garam, luas tambak, diagram aliran massa (Sankey), pemeriksaan neraca massa otomatis, dan
-**laporan PDF "Desalination Plant Result"** beserta file konfigurasi (.json).
+perkiraan kemurnian garam, luas tambak, diagram aliran massa (Sankey), pemeriksaan neraca massa otomatis,
+**laporan PDF "Desalination Plant Result"** beserta file konfigurasi (.json), dan **Excel perhitungan equipment**
+(.xlsx) berisi input, rumus, output, jumlah stage & elemen tiap tahap serta ringkasan overall.
 
 ## Cara memakai (singkat)
 
@@ -42,6 +43,7 @@ perkiraan kemurnian garam, luas tambak, diagram aliran massa (Sankey), pemeriksa
 5. Klik **Jalankan**. Run pertama ±2–4 menit; run berikutnya lebih cepat (model disimpan).
 6. Pilih skenario, tinjau hasil, lalu (opsional) jalankan sweep/tornado di **Analisis Sensitivitas**.
 7. Kembali ke **Rantai Proses** → **Buat laporan PDF** → unduh PDF dan file konfigurasi.
+8. (Opsional) **Buat Excel perhitungan** → unduh workbook rumus tiap equipment untuk skenario terpilih.
 
 ## Menjalankan di laptop (Windows)
 
@@ -84,6 +86,8 @@ core/
   ekonomi.py           ekonomi & lingkungan plant (Rupiah), train paralel
   sweep.py             skenario, warm start, parameter sweep, tornado
   laporan.py           laporan PDF "Desalination Plant Result"
+  excel_perhitungan.py Excel perhitungan equipment (rumus hidup + pembanding WaterTAP)
+  detail_model.py      nilai model WaterTAP per tahap untuk Excel
   flowsheet_ui.py      mesin Mode Model Tunggal (FlowsheetInterface WaterTAP)
   model_kristal.py     Crystallizer WaterTAP sebagai FlowsheetInterface (tanpa _ui.py resmi)
   model_md.py          Membrane distillation sebagai FlowsheetInterface (tanpa _ui.py resmi)
@@ -95,7 +99,8 @@ data/katalog/          definisi input/output tiap model (hasil tools/buat_katalo
 data/preset/           preset skenario (Skema 3 default)
 data/terjemahan.csv    kamus Inggris → Indonesia (boleh direvisi langsung)
 data/ringkas.json      daftar input utama per model untuk tampilan Ringkas
-tools/                 buat_katalog.py, ekstrak_teks.py (alat pengembang)
+tools/                 buat_excel.py, buat_katalog.py, ekstrak_teks.py
+docs/                  contoh Excel perhitungan kasus default (500.000 t/tahun)
 tests/                 tes otomatis (pytest)
 requirements.txt       paket Python (versi dikunci)
 packages.txt           pustaka sistem Linux untuk solver (dibaca Streamlit Cloud)
@@ -131,6 +136,12 @@ packages.txt           pustaka sistem Linux untuk solver (dibaca Streamlit Cloud
   dapat dibaca di GitHub). Secrets Streamlit Cloud (`APP_PASSWORD`) diutamakan bila diisi. Catatan: Streamlit
   Cloud menimpa `.streamlit/secrets.toml` milik repo dengan isi kotak Secrets, sehingga file itu tidak dipakai
   untuk menyimpan password di server. Untuk menyembunyikan password, jadikan repo *private*.
+
+- **Excel perhitungan equipment (v1.1.0).** Didukung untuk rantai NF → SWRO + PX → LSRRO (n tahap) → MVC →
+  Crystallizer WaterTAP. Sel kuning (ekonomi, ukuran elemen, fluks desain) boleh diubah langsung di Excel. Bila
+  parameter proses berubah, jalankan kasus baru lalu buat Excel lagi — dari aplikasi, atau lokal:
+  `python tools/buat_excel.py --konfigurasi file.json --keluaran kasus.xlsx` (file .json dari tombol *Unduh
+  konfigurasi*). Hasil utama Excel berselisih < 1 % dari aplikasi (diuji otomatis).
 
 Penjelasan lengkap model, rumus, validasi, dan batasan ada di halaman **Metodologi** aplikasi.
 

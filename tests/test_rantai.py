@@ -324,3 +324,83 @@ def test_tombol_laporan_di_halaman_rantai(hasil_default):
     assert not at.exception, at.exception
     pdf, nama, konfig_json = at.session_state["rantai"]["laporan"]
     assert pdf[:5] == b"%PDF-" and nama.startswith("Desalination_Plant_Result_") and '"ion_mg_L"' in konfig_json
+
+
+# ------------------------------------------------- Excel perhitungan equipment
+def _cek_excel(data: bytes, r, s, toleransi: float) -> None:
+    """Semua rumus terhitung tanpa error dan hasil utama Excel = hasil aplikasi."""
+    from bantu_excel import hitung_workbook, nilai_nama
+
+    nilai, error = hitung_workbook(data)
+    assert not error, error[:5]
+    p = hitung_plant(r, s.target_nacl_t_thn, s.konfig.debit_basis_m3_jam, s.ekonomi)
+    for nama, acuan in [("ek_garam", p.garam_t_thn), ("ek_air", p.air_tawar_m3_thn), ("ek_cpt", p.biaya_per_t_rp),
+                        ("ek_cnet", p.biaya_bersih_per_t_rp), ("ek_capex", p.capex_rp), ("ek_daya", p.daya_mw),
+                        ("ek_panas", p.panas_mw), ("ek_co2", p.co2_t_thn), ("b_N", p.jumlah_train), ("b_Qplant", p.debit_air_laut_m3_jam),
+                        ("kr_pur", p.kemurnian_persen / 100)]:
+        x = nilai_nama(data, nilai, nama)
+        assert abs(x / acuan - 1) < toleransi, (nama, x, acuan)
+
+
+def test_excel_tidak_dibuat_untuk_kombinasi_lain():
+    from core.excel_perhitungan import alasan_tidak_didukung
+
+    model = {"pretreatment": "LEWATI_PRE", "desal": "RO_PX", "pemekatan": "LSRRO", "termal": "MVC", "kristal": "TAMBAK_SURYA"}
+    tahap = [rn.HasilTahap(t, mid, rn.MODEL[mid].nama, True, "") for t, mid in model.items()]
+    alasan = alasan_tidak_didukung(rn.HasilRantai(tahap, True, "", rn.aliran_air_laut(500, LAUT)))
+    assert alasan and "Tanpa pretreatment" in alasan and "Tambak" in alasan
+
+
+def test_excel_perhitungan_kasus_default(hasil_default):
+    import io
+
+    import openpyxl
+
+    from core.excel_perhitungan import alasan_tidak_didukung, buat_excel
+
+    s, r = hasil_default
+    assert alasan_tidak_didukung(r) is None
+    data = buat_excel(r, s, "uji", "uji")
+    assert openpyxl.load_workbook(io.BytesIO(data)).sheetnames == [
+        "Petunjuk", "0 Basis", "1 NF", "2 SWRO", "3 LSRRO", "4 MVC", "5 Kristalisasi", "6 Ekonomi", "7 Ringkasan"]
+    _cek_excel(data, r, s, 0.01)
+
+
+def test_tombol_excel_di_halaman_rantai(hasil_default):
+    from streamlit.testing.v1 import AppTest
+
+    s, r = hasil_default
+    at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app.py"), default_timeout=300)
+    at.secrets["APP_PASSWORD"] = "uji"
+    at.run()
+    at.text_input(key="input_password").input("uji")
+    at.button[0].click().run()
+    at.switch_page("halaman/rantai.py").run()
+    keadaan = at.session_state["rantai"]
+    keadaan["hasil"] = [("NF → RO-PX → LSRRO → MVC → Kristalisator", s.konfig.model, r)]
+    at.session_state["rantai"] = keadaan
+    at.run()
+    next(b for b in at.button if b.label == "Buat Excel perhitungan").click().run()
+    assert not at.exception, at.exception
+    data, nama, _ = at.session_state["rantai"]["excel"]
+    assert data[:2] == b"PK" and nama.startswith("Perhitungan_Equipment_")
+
+
+def test_excel_perhitungan_kasus_berubah(pelari_default):
+    """Recovery, jumlah tahap LSRRO, yield, target, dan jam operasi berubah → Excel tetap sama dengan aplikasi."""
+    import json
+
+    from core.excel_perhitungan import buat_excel
+
+    s, _, pel = pelari_default
+    d = json.loads(ke_json(s))
+    d["target_nacl_t_thn"] = 300_000
+    d["opsi_pengguna"]["LSRRO"]["NumberOfStages"] = 2
+    d["input_pengguna"]["NF_LAUT"]["fs.NF.nfUnit.recovery_vol_phase[0.0,Liq]"]["value"] = 0.6
+    d["input_pengguna"]["RO_PX"]["fs.RO.recovery_mass_phase_comp[0.0,Liq,H2O]"]["value"] = 0.55
+    d["param"]["yield_nacl"] = 0.85
+    d["ekonomi"]["jam_operasi"] = 8200
+    s2 = dari_json(json.dumps(d))
+    r2 = rn.jalankan_rantai(s2.konfig, jalankan=pel)
+    assert r2.sukses, r2.pesan
+    _cek_excel(buat_excel(r2, s2), r2, s2, 0.015)
