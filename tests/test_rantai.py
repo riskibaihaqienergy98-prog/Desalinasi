@@ -340,6 +340,7 @@ def _cek_excel(data: bytes, r, s, toleransi: float) -> None:
                         ("kr_pur", p.kemurnian_persen / 100)]:
         x = nilai_nama(data, nilai, nama)
         assert abs(x / acuan - 1) < toleransi, (nama, x, acuan)
+    assert abs(nilai_nama(data, nilai, "bom_selisih")) < 1e-9          # BOM memuat semua komponen CAPEX
 
 
 def test_excel_tidak_dibuat_untuk_kombinasi_lain():
@@ -362,7 +363,8 @@ def test_excel_perhitungan_kasus_default(hasil_default):
     assert alasan_tidak_didukung(r) is None
     data = buat_excel(r, s, "uji", "uji")
     assert openpyxl.load_workbook(io.BytesIO(data)).sheetnames == [
-        "Petunjuk", "0 Basis", "1 NF", "2 SWRO", "3 LSRRO", "4 MVC", "5 Kristalisasi", "6 Ekonomi", "7 Ringkasan"]
+        "Petunjuk", "0 Basis", "1 NF", "2 SWRO", "3 LSRRO", "4 MVC", "5 Kristalisasi", "6 Ekonomi", "7 Ringkasan", "8 BOM",
+        "9 Sumber harga"]
     _cek_excel(data, r, s, 0.01)
 
 

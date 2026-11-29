@@ -4,7 +4,7 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **1.1.0**
+> Versi **1.2.0**
 
 ## Fitur
 
@@ -31,7 +31,8 @@ Seluruh tampilan dan laporan berbahasa Indonesia.
 biaya per ton NaCl dalam Rupiah (dan biaya bersih setelah pendapatan air), CAPEX, payback, emisi CO₂, bittern,
 perkiraan kemurnian garam, luas tambak, diagram aliran massa (Sankey), pemeriksaan neraca massa otomatis,
 **laporan PDF "Desalination Plant Result"** beserta file konfigurasi (.json), dan **Excel perhitungan equipment**
-(.xlsx) berisi input, rumus, output, jumlah stage & elemen tiap tahap serta ringkasan overall.
+(.xlsx) berisi input, rumus, output, jumlah stage & elemen tiap tahap, ringkasan overall, **bill of material** (spesifikasi,
+jumlah, harga model WaterTAP vs harga pasar) dan sumber harga bertautan.
 
 ## Cara memakai (singkat)
 
@@ -137,11 +138,13 @@ packages.txt           pustaka sistem Linux untuk solver (dibaca Streamlit Cloud
   Cloud menimpa `.streamlit/secrets.toml` milik repo dengan isi kotak Secrets, sehingga file itu tidak dipakai
   untuk menyimpan password di server. Untuk menyembunyikan password, jadikan repo *private*.
 
-- **Excel perhitungan equipment (v1.1.0).** Didukung untuk rantai NF → SWRO + PX → LSRRO (n tahap) → MVC →
+- **Excel perhitungan equipment (v1.1.0) & BOM (v1.2.0).** Didukung untuk rantai NF → SWRO + PX → LSRRO (n tahap) → MVC →
   Crystallizer WaterTAP. Sel kuning (ekonomi, ukuran elemen, fluks desain) boleh diubah langsung di Excel. Bila
   parameter proses berubah, jalankan kasus baru lalu buat Excel lagi — dari aplikasi, atau lokal:
   `python tools/buat_excel.py --konfigurasi file.json --keluaran kasus.xlsx` (file .json dari tombol *Unduh
-  konfigurasi*). Hasil utama Excel berselisih < 1 % dari aplikasi (diuji otomatis).
+  konfigurasi*). Hasil utama Excel berselisih < 1 % dari aplikasi (diuji otomatis). Sheet *8 BOM* menjumlahkan
+  semua komponen CAPEX WaterTAP (Σ BOM = CAPEX) dan membandingkan harga peralatan model dengan harga daftar pasar
+  (sheet *9 Sumber harga*, dengan tautan dokumentasi costing WaterTAP dan katalog pemasok; diakses 29-11-2026).
 
 Penjelasan lengkap model, rumus, validasi, dan batasan ada di halaman **Metodologi** aplikasi.
 

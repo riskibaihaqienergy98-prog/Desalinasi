@@ -1398,7 +1398,7 @@ def _petunjuk(bk, sk, label, versi):
                                f"Dibuat {datetime.now():%d-%m-%Y %H:%M} oleh Desalination Plant Simulator v{versi} (WaterTAP 1.8.0)."), g["SUB"]
     baris = [
         ("Rantai proses", "Air laut → 1 NF → 2 SWRO + PX → 3 LSRRO → 4 MVC → 5 Kristalisator → NaCl; 6 Ekonomi & lingkungan; "
-                          "7 Ringkasan overall."),
+                          "7 Ringkasan overall; 8 BOM (spesifikasi, jumlah, harga model & pasar); 9 Sumber harga (tautan)."),
         ("Aliran utama", "Permeat NF masuk SWRO; brine SWRO → LSRRO → MVC → kristalisator. Produk air tawar: permeat SWRO, permeat "
                          "LSRRO, distilat MVC, kondensat kristalisator. Buangan: konsentrat NF & bittern."),
         ("Basis perhitungan", "Semua tahap dihitung per 1 train-basis (kapasitas train skenario). Faktor plant F = target ÷ produksi "
@@ -1458,6 +1458,268 @@ def _petunjuk(bk, sk, label, versi):
         r += 1
 
 
+# ================================================================== BOM & sumber harga
+DOK = "https://watertap.readthedocs.io/en/latest/technical_reference/costing/"
+TGL_AKSES = "29-11-2026"
+URL_SW = "https://www.xylem.com/en-us/catalog/parts--consumables/ecommerce/membranes/seawater-membranes/8-seawater-membranes/"
+URL_NF = "https://prod.xylem.com/en-us/catalog/parts--consumables/ecommerce/membranes/nanofiltration-membranes/8-nf-membranes/"
+URL_PV = "https://www.xylem.com/en-us/catalog/parts--consumables/ecommerce/pressure-vessels/seawater-vessels/8-seawater-vessels/"
+URL_PVCN = ("https://chengdashuichuli.en.made-in-china.com/product/BGpUjZzTglVA/"
+            "China-Hot-Selling-8040-RO-Membrane-Shell-Filer-Pressure-Vessel-FRP-Housing.html")
+URL_UHP = "https://www.dupont.com/products/dupontspecialtymembranesxus180808ultrahighpressureroelement.html"
+URL_PX = "https://energyrecovery.com/wp-content/uploads/2023/11/Q-Series_Product-Brochure.pdf"
+
+# (nama sel, item, harga USD, satuan, sumber, url, catatan) — harga daftar, dapat diperbarui di sheet 9
+HARGA_PASAR = [
+    ("pr_sw", "Elemen SWRO 8\"×40\" DuPont FilmTec SW30HRLE-440i (41 m², 8.200 gpd, rejeksi 99,80 %)", 1049.00, "USD/elemen",
+     "Xylem/Evoqua e-catalog, list price", URL_SW, "Harga daftar untuk ≤ 12 elemen; pembelian proyek lewat penawaran (biasanya lebih murah)."),
+    ("pr_sw2", "Elemen SWRO 8\" Suez AD-400 34 (pembanding)", 1164.00, "USD/elemen", "Xylem/Evoqua e-catalog, list price", URL_SW, ""),
+    ("pr_nf", "Elemen NF 8\"×40\" DuPont FilmTec NF270-400/34i (37 m²)", 1047.00, "USD/elemen", "Xylem/Evoqua e-catalog, list price",
+     URL_NF, "Versi dry & wet sama harganya."),
+    ("pr_nf2", "Elemen NF 8\" DuPont FilmTec NF90-400/34i (pembanding)", 1050.00, "USD/elemen", "Xylem/Evoqua e-catalog, list price",
+     URL_NF, ""),
+    ("pr_pv", "Pressure vessel FRP 8\" Codeline, end entry, 1000 psi", 2730.00, "USD/vessel", "Xylem/Evoqua e-catalog, list price", URL_PV,
+     "Kelas air laut; jumlah elemen per vessel sesuai pesanan."),
+    ("pr_pvcn", "Pressure vessel/housing FRP 8\" side port (pabrikan Tiongkok)", 750.00, "USD/vessel", "Made-in-China, FOB US$26–750",
+     URL_PVCN, "Nilai atas rentang FOB; rating tekanan & jumlah elemen wajib dikonfirmasi ke penjual."),
+]
+# (item, nilai/parameter, sumber, url)
+DOKUMEN_HARGA = [
+    ("Ringkasan sumber (diberikan pengguna)", "WaterTAP — Getting Started", "Dokumentasi resmi WaterTAP",
+     "https://watertap.readthedocs.io/en/latest/getting_started.html"),
+    ("Faktor TIC, f_MLC, faktor utilisasi", "TIC 2; f_MLC 0,03/tahun; f_toti 1,0", "WaterTAP Costing Package", DOK + "watertap_costing.html"),
+    ("Membran RO", "30 USD₂₀₁₈/m² (standar), 75 USD₂₀₁₈/m² (tekanan tinggi); ganti 20 %/tahun", "Bartholomew dkk. 2018; Lu dkk. 2007",
+     DOK + "reverse_osmosis.html"),
+    ("Membran LSRRO (override flowsheet)", "30 USD/m² tahap 1; 50 USD/m² tahap ≥ 2; ganti 15 %/tahun", "flowsheet LSRRO WaterTAP",
+     DOK + "reverse_osmosis.html"),
+    ("Membran NF", "15 USD₂₀₁₈/m²; ganti 20 %/tahun", "WaterTAP nanofiltration costing", DOK + "nanofiltration.html"),
+    ("Pompa tekanan tinggi", "1,908 USD₂₀₁₈/W daya mekanik (pompa rendah 889 USD/(L/s))", "Bartholomew dkk. 2018; Malek dkk. 1996",
+     DOK + "pump.html"),
+    ("Pressure exchanger / ERD", "535 USD₂₀₁₈/(m³/jam)", "WaterTAP PX & ERD costing", DOK + "pressure_exchanger.html"),
+    ("Mixer", "361 USD₂₀₁₈/(L/s)", "WaterTAP mixer costing", DOK + "mixer.html"),
+    ("Evaporator MVC", "1.000 USD₂₀₂₀/m² × faktor material", "WaterTAP evaporator costing", DOK + "evaporator.html"),
+    ("Heat exchanger MVC", "300 USD₂₀₂₀/m² × faktor material", "WaterTAP heat exchanger costing", DOK + "heat_exchanger.html"),
+    ("Kompresor uap MVC", "7.364 USD₂₀₀₁ × ṁ_uap · PR · (η/(1−η))^0,7", "El-Sayed 2001, Desalination 134", DOK + "compressor.html"),
+    ("Kristalisator", "FOB 675.000 USD₂₀₀₇ × (ṁ_kristal/1 kg/s)^0,53 × IEC 1,43; uap 0,004 USD/kg", "Woods 2007; Diab & Gerogiorgis 2017",
+     DOK + "crystallizer.html"),
+    ("Spesifikasi elemen UHP RO (≤ 120 bar)", "DuPont Specialty Membranes XUS180808", "DuPont (harga lewat penawaran)", URL_UHP),
+    ("Spesifikasi PX Q-Series", "PX-Q300 dst.", "Energy Recovery Inc. (harga lewat penawaran)", URL_PX),
+]
+
+
+def _tautan(c, url, g):
+    from openpyxl.styles import Font
+
+    c.hyperlink = url
+    c.font = Font(name=g["N"].name, size=9, color="0563C1", underline="single")
+
+
+def _sumber(bk):
+    g = bk.g
+    S = Lembar(bk, "9 Sumber harga", "9 · Sumber harga & rumus biaya (dengan tautan)",
+               f"Harga pasar = harga daftar (list price) yang tercantum di halaman sumber saat diakses {TGL_AKSES}; belum termasuk ongkos "
+               "kirim, pajak, bea masuk, dan diskon proyek. Ganti sel kuning bila mendapat penawaran baru.")
+    for col, w in {"B": 52, "C": 14, "D": 14, "E": 34, "F": 50, "G": 12, "H": 50}.items():
+        S.ws.column_dimensions[col].width = w
+    S.bagian("A. HARGA REFERENSI PASAR (dipakai di sheet 8 BOM)")
+    S.sel_kepala(S.r, ["No", "Item", "Harga (USD)", "Satuan", "Sumber", "Tautan", "Diakses", "Catatan"])
+    S.r += 1
+    for nama, item, harga, sat, sumber, url, ctt in HARGA_PASAR:
+        r = S.r
+        S.no += 1
+        for i, x in enumerate([S.no, item, harga, sat, sumber, url, TGL_AKSES, ctt], start=1):
+            c = S.ws.cell(r, i, x)
+            c.font, c.border, c.alignment = g["N"], g["GARIS"], g["WRAP"]
+        S.ws.cell(r, 3).number_format = F2
+        S.ws.cell(r, 3).font, S.ws.cell(r, 3).fill = g["IN"], g["fIN"]
+        _tautan(S.ws.cell(r, 6), url, g)
+        S.namai(nama, f"C{r}")
+        S.ws.row_dimensions[r].height = 30
+        S.r += 1
+    S.bagian("B. RUMUS BIAYA WATERTAP & SPESIFIKASI PABRIKAN")
+    S.sel_kepala(S.r, ["No", "Komponen", "", "", "Parameter / rumus", "Tautan dokumentasi", "", "Rujukan literatur / catatan"])
+    S.r += 1
+    for item, nilai, sumber, url in DOKUMEN_HARGA:
+        r = S.r
+        S.no += 1
+        for i, x in enumerate([S.no, item, "", "", nilai, url, "", sumber], start=1):
+            c = S.ws.cell(r, i, x)
+            c.font, c.border, c.alignment = g["N"], g["GARIS"], g["WRAP"]
+        _tautan(S.ws.cell(r, 6), url, g)
+        S.ws.row_dimensions[r].height = 30
+        S.r += 1
+    S.catatan("Konversi mata uang di WaterTAP memakai CEPCI (2001: 394,3; 2007: 525,4; 2018: 603,1; 2020: 596,2) — lihat sheet 0 Basis. "
+              "Biaya model WaterTAP = biaya terpasang (× TIC), sedangkan harga pasar = harga peralatan saja.", 28)
+    S.ws.freeze_panes = "C4"
+
+
+def _bom(bk, h):
+    g = bk.g
+    ws_l = Lembar(bk, "8 BOM", "8 · BILL OF MATERIAL — spesifikasi, jumlah, harga model WaterTAP & harga pasar",
+                  "Jumlah & spesifikasi terhubung ke sheet perhitungan (ikut berubah bila kasus berubah). Harga model = CAPEX terpasang "
+                  "WaterTAP (× TIC); harga peralatan per unit = CAPEX ÷ TIC ÷ jumlah, sebanding dengan harga pasar.")
+    ws = ws_l.ws
+    for col, w in {"A": 5, "B": 11, "C": 32, "D": 46, "E": 12, "F": 9, "G": 9, "H": 10, "I": 9, "J": 15, "K": 14, "L": 12, "M": 12,
+                   "N": 14, "O": 9, "P": 30, "Q": 30, "R": 46}.items():
+        ws.column_dimensions[col].width = w
+    kol = ["No", "Tahap", "Item / equipment", "Spesifikasi", "Ukuran / kapasitas per unit", "Satuan ukuran", "Jumlah per train",
+           "Jumlah total", "Satuan", "CAPEX model terpasang (USD)", "Harga peralatan model per unit (USD)", "CAPEX model (Rp miliar)",
+           "Harga pasar per unit (USD)", "Total harga pasar peralatan (USD)", "Rasio pasar / model", "Sumber harga pasar",
+           "Rumus & sumber WaterTAP", "Catatan"]
+    baris_item = []
+
+    def tulis(tahap, item, spek, ukuran, sat_ukuran, per_train, total, satuan, capex, tic, pasar, url_pasar, ket_pasar, url_wt, ctt,
+              hitung_total=True):
+        r = ws_l.r
+        ws_l.no += 1
+        isi = [ws_l.no, tahap, item, spek, ukuran, sat_ukuran, per_train, total, satuan, capex,
+               f'=IF(AND(ISNUMBER(J{r}),J{r}>0,H{r}>0),J{r}/{tic}/H{r},"")' if tic else "",
+               f'=IF(ISNUMBER(J{r}),J{r}*ek_kurs/1E9,"")', pasar, f'=IF(ISNUMBER(M{r}),M{r}*H{r},"")',
+               f'=IF(AND(ISNUMBER(M{r}),ISNUMBER(K{r})),M{r}/K{r},"")', ket_pasar or "", "WaterTAP costing" if url_wt else "", ctt]
+        for i, x in enumerate(isi, start=1):
+            c = ws.cell(r, i, x)
+            c.font, c.border = g["N"], g["GARIS"]
+            c.alignment = g["WRAP"] if i in (2, 3, 4, 16, 17, 18) else g["ATAS"]
+        for col, fm in zip("EGHJKLMNO", [F1, F0, F0, F0, F0, F2, F0, F0, F2]):
+            ws[f"{col}{r}"].number_format = fm
+        if isinstance(pasar, str) and pasar.startswith("="):
+            ws[f"M{r}"].font = g["LINK"]
+        if url_pasar:
+            _tautan(ws.cell(r, 16), url_pasar, g)
+        if url_wt:
+            _tautan(ws.cell(r, 17), url_wt, g)
+        ws.row_dimensions[r].height = 40
+        if hitung_total:
+            baris_item.append(r)
+        ws_l.r += 1
+
+    ws_l.bagian("A. EQUIPMENT YANG DIMODELKAN (dihitung dalam CAPEX)")
+    ws_l.sel_kepala(ws_l.r, kol, 42)
+    ws_l.r += 1
+    pq = "Penawaran vendor (harga tidak dipublikasikan)"
+    # ---- 1 NF
+    tulis("1 NF", "Elemen membran NF 8\"", '="8 in × 40 in, NF poliamida (kelas NF270-400/34i), "&FIXED(nf_Ael,0)&" m²/elemen, '
+          'operasi "&FIXED(nf_P,0)&" bar"', "=nf_Ael", "m²", "=nf_ELtr", "=nf_ELtr*b_N", "elemen", "=nf_Cmem*b_F", "nf_TIC", "=pr_nf", URL_NF,
+          "Xylem/Evoqua: NF270-400/34i", DOK + "nanofiltration.html", "WaterTAP: 15 USD/m² × luas. Harga model per elemen = biaya luas total ÷ elemen terpasang.")
+    tulis("1 NF", "Pressure vessel FRP 8\" (NF)", '="FRP 8 in, "&nf_nPV&" elemen/vessel, kelas 600 psi (operasi "&FIXED(nf_P,0)&" bar)"',
+          "=nf_nPV", "elemen", "=nf_PVtr", "=nf_PVtr*b_N", "vessel", 0, "nf_TIC", "=pr_pvcn", URL_PVCN, "Made-in-China, FOB",
+          "", "Tidak dihitung terpisah oleh WaterTAP (tercakup kasar dalam TIC). Alternatif bermerek: Codeline 1000 psi US$2.730 (sheet 9).")
+    tulis("1 NF", "Pompa umpan NF (tekanan tinggi)", '="Sentrifugal multistage, Q "&FIXED(nf_Qf*b_beban,0)&" m³/jam, ΔP "&FIXED(nf_dP,1)&" bar, '
+          'η "&FIXED(nf_eta*100,0)&" %"', "=nf_W*b_beban", "kW", 1, "=b_N", "unit", "=nf_Cp*b_F", "nf_TIC", "", None, pq,
+          DOK + "pump.html", "WaterTAP: 1,908 USD/W (≈ 1.900 USD/kW) — cenderung tinggi untuk pompa sentrifugal; verifikasi dengan penawaran. Tambahkan 1 unit standby per train (belum dihitung).")
+    # ---- 2 SWRO
+    tulis("2 SWRO", "Elemen membran SWRO 8\" (luas WaterTAP)", '="8 in × 40 in, SWRO poliamida (kelas SW30HRLE-400/440i), "&FIXED(ro_Ael,0)&'
+          '" m²/elemen, "&FIXED(ro_P,0)&" bar"', "=ro_Ael", "m²", "=ro_PVtr*ro_nPV", "=ro_PVtr*ro_nPV*b_N", "elemen", "=ro_Cmem*b_F", "ro_TIC",
+          "=pr_sw", URL_SW, "Xylem/Evoqua: SW30HRLE-440i", DOK + "reverse_osmosis.html",
+          '="WaterTAP: 30 USD/m². Fluks model "&FIXED(ro_Jlmh,0)&" LMH — lihat bagian B untuk jumlah pada fluks desain."')
+    tulis("2 SWRO", "Pressure vessel FRP 8\" (SWRO)", '="FRP 8 in, "&ro_nPV&" elemen/vessel, kelas 1000–1200 psi (operasi "&FIXED(ro_P,1)&" bar)"',
+          "=ro_nPV", "elemen", "=ro_PVtr", "=ro_PVtr*b_N", "vessel", 0, "ro_TIC", "=pr_pv", URL_PV, "Xylem/Evoqua: Codeline 1000 psi", "",
+          "Tidak dihitung terpisah oleh WaterTAP. Pilih 1200 psi bila tekanan > 69 bar dengan margin.")
+    tulis("2 SWRO", "Pompa tekanan tinggi SWRO", '="Pompa HP (sentrifugal/aksial), Q "&FIXED(ro_Qhp*b_beban,0)&" m³/jam, ΔP "&FIXED(ro_dPhp,1)&" bar, '
+          'η "&FIXED(ro_eHP*100,0)&" %"', "=ro_Whp*b_beban", "kW", 1, "=b_N", "unit", "=ro_Chp*b_F", "ro_TIC", "", None, pq, DOK + "pump.html",
+          "WaterTAP: 1,908 USD/W (≈ 1.900 USD/kW) — verifikasi dengan penawaran pompa HP SWRO.")
+    tulis("2 SWRO", "Pressure exchanger (ERD)", '="Pressure exchanger rotari kelas PX-Q300 (±"&FIXED(ro_Qpxu,0)&" m³/jam/unit), η "&FIXED(ro_ePX*100,0)&" %"',
+          "=ro_Qpxu", "m³/jam", "=ro_nPX", "=ro_nPX*b_N", "unit", "=ro_Cpx*b_F", "ro_TIC", "", URL_PX, "Spesifikasi ERI Q-Series (harga via penawaran)",
+          DOK + "pressure_exchanger.html", "WaterTAP: 535 USD per m³/jam aliran brine.")
+    tulis("2 SWRO", "Pompa booster PX", '="Booster sirkulasi tekanan tinggi, Q "&FIXED(ro_Qpx*b_beban,0)&" m³/jam, ΔP "&FIXED(ro_dPbp,1)&" bar"',
+          "=ro_Wbp*b_beban", "kW", 1, "=b_N", "unit", "=ro_Cbp*b_F", "ro_TIC", "", None, pq, DOK + "pump.html", "WaterTAP: 1,908 USD/W.")
+    # ---- 3 LSRRO
+    st = h["LSRRO"].detail["stage"]
+    n = len(st)
+    for i, s in enumerate(st, start=1):
+        if i == 1:
+            spek = ('="8 in, RO tekanan ultra-tinggi (operasi "&FIXED(ls_P1,0)&" bar; mis. DuPont XUS180808 ≤ 120 bar), "&FIXED(ls_Ael,0)&'
+                    '" m²/elemen"')
+            url_p, ket_p = URL_UHP, "Spesifikasi DuPont XUS180808 (harga via penawaran)"
+        else:
+            spek = (f'="8 in, membran RO rejeksi rendah (B ≈ "&FIXED(ls_B{i},1)&" LMH, rejeksi "&FIXED(ls_rej{i}*100,0)&" %), '
+                    f'"&FIXED(ls_P{i},0)&" bar"')
+            url_p, ket_p = None, "Produk khusus — penawaran pabrikan membran"
+        tulis("3 LSRRO", f"Elemen membran LSRRO tahap {i}", spek, "=ls_Ael", "m²", f"=ls_PV{i}*ls_nPV", f"=ls_PV{i}*ls_nPV*b_N", "elemen",
+              f"=ls_Cmem{i}*b_F", "ls_TIC", "", url_p, ket_p, DOK + "reverse_osmosis.html",
+              "WaterTAP LSRRO: 30 USD/m² tahap 1, 50 USD/m² tahap ≥ 2.")
+        tulis("3 LSRRO", f"Pressure vessel FRP 8\" LSRRO tahap {i}",
+              f'="FRP 8 in, "&ls_nPV&" elemen/vessel, "&IF(ls_P{i}>ro_Pmax,"kelas 1500 psi (UHP)","kelas 1000–1200 psi")&" (operasi "&FIXED(ls_P{i},0)&" bar)"',
+              "=ls_nPV", "elemen", f"=ls_PV{i}", f"=ls_PV{i}*b_N", "vessel", 0, "ls_TIC", f'=IF(ls_P{i}>ro_Pmax,"",pr_pv)', URL_PV,
+              "Xylem/Evoqua: Codeline 1000 psi (vessel UHP: penawaran)", "", "Tidak dihitung terpisah oleh WaterTAP.")
+    tulis("3 LSRRO", "Pompa primer tahap 1 (tekanan tinggi)", '="Pompa HP, Q "&FIXED(ls_Qfeed*b_beban,0)&" m³/jam, P keluar "&FIXED(ls_P1,0)&" bar"',
+          "=ls_Wpp1*b_beban", "kW", 1, "=b_N", "unit", "=ls_Cpp1*b_F", "ls_TIC", "", None, pq, DOK + "pump.html",
+          "WaterTAP LSRRO: biaya = 1,908 USD/W × P_keluar × Q (bukan daya).")
+    for i, s in enumerate(st, start=1):
+        if i >= 2:
+            tulis("3 LSRRO", f"Pompa primer tahap {i}", f'="Pompa tekanan tinggi (head kecil), Q "&FIXED(ls_Qb{i - 1}*b_beban,0)&" m³/jam, P "&FIXED(ls_P{i},0)&" bar"',
+                  f"=ls_Wpp{i}*b_beban", "kW", 1, "=b_N", "unit", f"=ls_Cpp{i}*b_F", "ls_TIC", "", None, pq, DOK + "pump.html",
+                  "Dihargai WaterTAP dari P_keluar × Q walau dayanya bisa ≈ 0 → kemungkinan estimasi berlebih.")
+            tulis("3 LSRRO", f"Pompa booster permeat tahap {i}", f'="Booster permeat, Q "&FIXED(ls_Qbp{i}*b_beban,1)&" m³/jam, ke "&FIXED(ls_P{i - 1},0)&" bar"',
+                  f"=ls_Wbp{i}*b_beban", "kW", 1, "=b_N", "unit", f"=ls_Cbp{i}*b_F", "ls_TIC", "", None, pq, DOK + "pump.html", "")
+        if "erd_eta" in s:
+            tulis("3 LSRRO", f"ERD brine tahap {i}", f'="Pemulih energi brine tahap {i}, Q "&FIXED(ls_Qb{i}*b_beban,1)&" m³/jam, η "&FIXED(ls_eE{i}*100,0)&" %"',
+                  f"=-ls_Werd{i}*b_beban", "kW pulih", 1, "=b_N", "unit", f"=ls_Ce{i}*b_F", "ls_TIC", "", URL_PX,
+                  "Spesifikasi ERI Q-Series (harga via penawaran)", DOK + "energy_recovery_device.html", "WaterTAP: 535 USD per m³/jam.")
+    # ---- 4 MVC
+    tulis("4 MVC", "Evaporator falling-film", '="Paduan tahan klorida (faktor material "&FIXED(mv_fmev,0)&"), U "&FIXED(mv_Uev,0)&" W/m²K, '
+          'brine "&FIXED(mv_Tb,0)&" °C, beban "&FIXED(mv_Qev*b_beban/1000,1)&" MW"', "=mv_Aev*b_beban", "m²", 1, "=b_N", "unit", "=mv_Cev*b_F",
+          "mv_TIC", "", None, pq, DOK + "evaporator.html", "WaterTAP: 1.000 USD₂₀₂₀/m² × faktor material.")
+    tulis("4 MVC", "Kompresor uap", '="Turbo-fan/sentrifugal, PR "&FIXED(mv_PR,2)&", uap "&FIXED(mv_md*b_beban/3600,2)&" kg/s ('
+          '"&FIXED(mv_Qv*b_beban,0)&" m³/s), η "&FIXED(mv_eta*100,0)&" %"', "=mv_Wc*b_beban", "kW", 1, "=b_N", "unit", "=mv_Ccp*b_F", "mv_TIC",
+          "", None, pq, DOK + "compressor.html", "WaterTAP (El-Sayed 2001): 7.364 USD₂₀₀₁ × ṁ × PR × (η/(1−η))^0,7.")
+    tulis("4 MVC", "HX pelat distilat", '="HX pelat titanium (faktor material "&FIXED(mv_fmhx,0)&"), U "&FIXED(mv_Uhx,0)&" W/m²K, beban '
+          '"&FIXED(mv_Qhd*b_beban,0)&" kW"', "=mv_Ahd*b_beban", "m²", 1, "=b_N", "unit", "=mv_Chd*b_F", "mv_TIC", "", None, pq,
+          DOK + "heat_exchanger.html", "WaterTAP: 300 USD₂₀₂₀/m² × faktor material.")
+    tulis("4 MVC", "HX pelat brine", '="HX pelat titanium (faktor material "&FIXED(mv_fmhx,0)&"), U "&FIXED(mv_Uhx,0)&" W/m²K, beban '
+          '"&FIXED(mv_Qhb*b_beban,0)&" kW"', "=mv_Ahb*b_beban", "m²", 1, "=b_N", "unit", "=mv_Chb*b_F", "mv_TIC", "", None, pq,
+          DOK + "heat_exchanger.html", "WaterTAP: 300 USD₂₀₂₀/m² × faktor material.")
+    tulis("4 MVC", "Mixer umpan evaporator", '="Mixer statis, Q "&FIXED(mv_mf/mv_rmx*b_beban,0)&" m³/jam"', "=mv_mf/mv_rmx*b_beban", "m³/jam", 1,
+          "=b_N", "unit", "=mv_Cmx*b_F", "mv_TIC", "", None, pq, DOK + "mixer.html", "WaterTAP: 361 USD per L/s.")
+    tulis("4 MVC", "Pompa umpan, brine, distilat", '="3 pompa sentrifugal; ΔP "&FIXED(mv_dPf,0)&" / "&FIXED(mv_dPb,0)&" / "&FIXED(mv_dPd,0)&" kPa"',
+          "=(mv_Wpf+mv_Wpb+mv_Wpd)*b_beban", "kW total", 3, "=3*b_N", "unit", "=mv_Cpp*b_F", "mv_TIC", "", None, pq, DOK + "pump.html",
+          "WaterTAP: 1,908 USD/W.")
+    # ---- 5 Kristalisator
+    tulis("5 Kristal", "Kristalisator forced-circulation", '="D "&FIXED(kr_D,2)&" m × H "&FIXED(kr_H,2)&" m (train-basis), "&FIXED(kr_Top,0)&'
+          '" °C, "&FIXED(kr_cr*b_beban/1000,2)&" t/jam NaCl; uap "&FIXED(kr_Pst,0)&" bar g"', "=kr_cr*b_beban/1000", "t/jam NaCl", 1, "=b_N",
+          "unit", "=kr_C*b_F", "kr_TIC", "", None, pq, DOK + "crystallizer.html",
+          "Woods 2007: FOB 675.000 USD₂₀₀₇ × (ṁ/1 kg/s)^0,53 × IEC 1,43; termasuk pompa sirkulasi & pemanas.")
+    r_awal, r_akhir = baris_item[0], baris_item[-1]
+    r = ws_l.r
+    ws.cell(r, 3, "TOTAL equipment yang dimodelkan").font = g["B"]
+    for col, f, fm in [("J", f"=SUM(J{r_awal}:J{r_akhir})", F0), ("L", f"=SUM(L{r_awal}:L{r_akhir})", F2),
+                       ("N", f"=SUM(N{r_awal}:N{r_akhir})", F0)]:
+        c = ws[f"{col}{r}"]
+        c.value, c.font, c.number_format, c.border, c.fill = f, g["B"], fm, g["GARIS"], g["fOUT"]
+    ws_l.namai("bom_capex", f"J{r}")
+    ws_l.r += 1
+    r = ws_l.r
+    ws.cell(r, 3, "Cek: Σ BOM ÷ CAPEX sheet 6 − 1").font = g["N"]
+    ws.cell(r, 10, "=bom_capex/(ek_capex/ek_kurs)-1").number_format = "0.000%"
+    ws_l.namai("bom_selisih", f"J{r}")
+    ws.cell(r, 18, "Harus 0 % (BOM memuat semua komponen CAPEX WaterTAP)").font = g["NOTE"]
+    ws_l.r += 1
+
+    ws_l.bagian("B. ALTERNATIF KONSULTAN — SWRO PADA FLUKS DESAIN (tidak dijumlahkan di atas)")
+    ws_l.sel_kepala(ws_l.r, kol, 42)
+    ws_l.r += 1
+    tulis("2 SWRO", "Elemen SWRO 8\" pada fluks desain", '="Kelas SW30HRLE-400/440i, fluks desain "&FIXED(ro_Jd,0)&" LMH"', "=ro_Ael", "m²",
+          "=ro_PVd*ro_nPV", "=ro_PVd*ro_nPV*b_N", "elemen", "=ro_hm*ro_Ael*ro_TIC*ro_PVd*ro_nPV*b_N", "ro_TIC", "=pr_sw", URL_SW,
+          "Xylem/Evoqua: SW30HRLE-440i", DOK + "reverse_osmosis.html", "Harga model = 30 USD/m² × luas elemen × TIC.", hitung_total=False)
+    tulis("2 SWRO", "Pressure vessel 8\" pada fluks desain", '="FRP 8 in, "&ro_nPV&" elemen/vessel, kelas 1000–1200 psi"', "=ro_nPV", "elemen",
+          "=ro_PVd", "=ro_PVd*b_N", "vessel", 0, "ro_TIC", "=pr_pv", URL_PV, "Xylem/Evoqua: Codeline 1000 psi", "", "", hitung_total=False)
+
+    ws_l.bagian("C. DI LUAR LINGKUP MODEL (perlu penawaran / estimasi terpisah)")
+    ws_l.sel_kepala(ws_l.r, kol, 42)
+    ws_l.r += 1
+    for item, spek in [("Intake air laut & pompa intake", '="Q "&FIXED(b_Qplant,0)&" m³/jam (plant)"'),
+                       ("Pretreatment sebelum NF (saringan, UF/DAF, antiscalant)", "Kapasitas = debit air laut plant"),
+                       ("Sentrifus & pengering garam", '="Kapasitas "&FIXED(kr_cr*b_beban/1000,2)&" t/jam per train"'),
+                       ("Remineralisasi & desinfeksi air minum", '="Produk air tawar "&FIXED(rs_airh,0)&" m³/hari"'),
+                       ("Outfall konsentrat NF & penanganan bittern", '="Konsentrat "&FIXED(nf_Qbuang*b_F,0)&" m³/jam"'),
+                       ("Listrik, instrumentasi & kontrol, pipa, sipil", '="Daya terpasang ±"&FIXED(ek_daya,1)&" MW"')]:
+        tulis("Lainnya", item, spek, "", "", "", "", "lot", "", None, "", None, "Penawaran / estimasi EPC", None,
+              "Belum termasuk dalam CAPEX aplikasi.", hitung_total=False)
+    ws_l.catatan("Kolom M (harga pasar) diambil dari sheet 9 — perbarui di sana bila mendapat penawaran. Harga pasar adalah harga daftar "
+                 "peralatan (tanpa instalasi, pajak, kirim); bandingkan dengan kolom K (harga peralatan model = CAPEX ÷ TIC).", 28)
+    ws.freeze_panes = "D4"
+
+
 # ================================================================== API
 def buat_excel(r: rn.HasilRantai, sk, label: str = "", versi: str = "") -> bytes:
     """Workbook .xlsx (bytes) untuk hasil rantai `r` dan skenario `sk` (Skenario, ekonomi & target)."""
@@ -1477,5 +1739,7 @@ def buat_excel(r: rn.HasilRantai, sk, label: str = "", versi: str = "") -> bytes
     _kristal(bk, h["KRISTAL_WT"], sk)
     _ekonomi(bk, sk, P)
     _ringkasan(bk, sk, P, h["LSRRO"].detail["n"])
+    _bom(bk, h)
+    _sumber(bk)
     _petunjuk(bk, sk, label or "NF → SWRO-PX → LSRRO → MVC → Kristalisator", versi)
     return bk.simpan()
