@@ -17,18 +17,30 @@ from core import rantai as rn
 from core.detail_model import ION_NF
 from core.ekonomi import hitung_plant
 
-KOMBINASI = {"pretreatment": "NF_LAUT", "desal": "RO_PX", "pemekatan": "LSRRO", "termal": "MVC", "kristal": "KRISTAL_WT"}
+INTI = ("NF_LAUT", "RO_PX", "LSRRO", "MVC", "KRISTAL_WT")
+ZO_DIDUKUNG = ("KOAG_ZO", "CLARIFIER_ZO", "UF_ZO", "ANTISKALAN_ZO")
+
+
+def susunan(r: rn.HasilRantai) -> tuple[list, list]:
+    """(tahap pretreatment zero-order di depan, tahap sisanya) — tahap 'lewati' diabaikan."""
+    tahap = [h for h in r.tahap if not rn.lewati(h.model_id)]
+    pt = []
+    while tahap and tahap[0].model_id in ZO_DIDUKUNG:
+        pt.append(tahap.pop(0))
+    return pt, tahap
 
 
 def alasan_tidak_didukung(r: rn.HasilRantai) -> str | None:
     """None bila skenario bisa dibuatkan Excel; selain itu alasan (Bahasa Indonesia)."""
     if not r.sukses:
         return "Rantai belum berhasil dihitung."
-    beda = [rn.MODEL[h.model_id].nama for h in r.tahap if KOMBINASI.get(h.tahap) != h.model_id]
-    if beda:
-        return ("Excel perhitungan tersedia untuk rantai NF → SWRO + pressure exchanger → LSRRO → MVC → "
-                f"Crystallizer WaterTAP. Skenario ini memakai: {', '.join(beda)}.")
-    if any(getattr(h, "detail", None) is None for h in r.tahap):
+    pt, inti = susunan(r)
+    if tuple(h.model_id for h in inti) != INTI:
+        return ("Excel perhitungan tersedia untuk susunan: [pretreatment zero-order — koagulasi-flokulasi, clarifier, UF, "
+                "antiscalant + cartridge; opsional, urutan bebas] → NF → SWRO + pressure exchanger → LSRRO → MVC → "
+                "Crystallizer WaterTAP. Susunan skenario ini: "
+                + " → ".join(f"{h.posisi}. {rn.MODEL[h.model_id].singkat}" for h in r.tahap) + ".")
+    if any(getattr(h, "detail", None) is None for h in pt + inti):
         return "Detail model belum tersedia untuk hasil ini — klik **Jalankan** sekali lagi lalu buat Excel."
     return None
 
@@ -204,6 +216,11 @@ class Buku:
         self.wb.remove(self.wb.active)
         self.g = _gaya()
         self._nama: set[str] = set()
+        # nomor tahap (posisi rantai) & nama sheet; diisi buat_excel()
+        self.no = {"nf": 1, "ro": 2, "ls": 3, "mv": 4, "kr": 5}
+        self.lembar = {"basis": "0 Basis", "nf": "1 NF", "ro": "2 SWRO", "ls": "3 LSRRO", "mv": "4 MVC", "kr": "5 Kristalisasi",
+                       "ek": "6 Ekonomi", "rs": "7 Ringkasan", "bom": "8 BOM", "src": "9 Sumber harga"}
+        self.pt: list = []            # HasilTahap pretreatment zero-order (urut)
 
     def namai(self, nama, lembar, sel):
         from openpyxl.workbook.defined_name import DefinedName
@@ -229,7 +246,7 @@ class Buku:
 
 # ================================================================== sheet
 def _basis(bk, r, sk, P):
-    B = Lembar(bk, "0 Basis", "0 · Basis desain: air laut, target produksi, faktor plant, konstanta",
+    B = Lembar(bk, bk.lembar["basis"], "0 · Basis desain: air laut, target produksi, faktor plant, konstanta",
                f"Semua tahap dihitung per 1 train-basis ({r.umpan.debit:,.0f} m³/jam air laut) lalu dikalikan faktor plant F "
                "agar produksi NaCl = target. Sel kuning = input pengguna.")
     B.bagian("A. INPUT — DATA ION AIR LAUT (dari skenario)")
@@ -263,11 +280,15 @@ def _basis(bk, r, sk, P):
             fmt=F1)
     B.baris("b_mw", "Laju air masuk", "ṁ_w", "ṁ_w = ρ·Q − ṁ_TDS", "=b_rho*b_Q-b_mtds", "kg/jam", wt=r.umpan.air_kg_jam, total="F",
             fmt=F1)
+    B.baris("b_TSS", "TSS air laut (padatan tersuspensi)", "TSS", "data skenario (ASUMSI bila tidak diukur)", sk.konfig.tss_mg_L, "mg/L",
+            "in", ket="Disisihkan unit pretreatment; di luar TDS & massa larutan", fmt=F1)
+    B.baris("b_mtss", "Laju TSS masuk", "ṁ_TSS", "ṁ_TSS = TSS × Q / 1000", "=b_TSS*b_Q/1000", "kg/jam", wt=r.umpan.tss_kg_jam,
+            total="F", fmt=F3)
     B.baris("b_target", "Target produksi NaCl", "P_NaCl", "input proyek", sk.target_nacl_t_thn, "t/tahun", "in", fmt=F0)
     B.baris("b_jam", "Jam operasi plant", "t_op", "input proyek", sk.ekonomi.jam_operasi, "jam/tahun", "in", fmt=F0)
 
     B.bagian("C. FAKTOR PLANT & JUMLAH TRAIN", "Rantai linear terhadap debit (modul identik paralel), sehingga hasil per "
-             "train-basis cukup dikalikan F. Produksi kristal per train-basis diambil dari sheet 5 Kristalisasi.")
+             f"train-basis cukup dikalikan F. Produksi kristal per train-basis diambil dari sheet {bk.lembar['kr']}.")
     B.kepala()
     B.baris("b_F", "Faktor plant", "F", "F = (P_NaCl / t_op) / ṁ_kristal,basis", "=(b_target/b_jam)/(kr_cr/1000)", "×", "out", P.faktor,
             "Pengali dari 1 train-basis ke plant penuh", fmt=F4)
@@ -290,6 +311,8 @@ def _basis(bk, r, sk, P):
         ("c_CE07", "CEPCI 2007", "", 525.4, "-", ""),
         ("c_CE18", "CEPCI 2018 (mata uang dasar WaterTAP)", "", 603.1, "-", ""),
         ("c_CE20", "CEPCI 2020", "", 596.2, "-", ""),
+        ("c_gal", "Galon AS per m³", "", 264.172052, "gal/m³", "konversi kurva biaya zero-order"),
+        ("c_lb", "Pound per kg", "", 2.20462262, "lb/kg", ""),
         ("c_d0", "Densitas NaCl: konstanta", "ρ = d0 + d1·w", 995, "kg/m³", "Bartholomew dkk. (WaterTAP)"),
         ("c_d1", "Densitas NaCl: koefisien w", "", 756, "kg/m³", ""),
         ("c_o0", "Koefisien osmotik φ: a0", "φ = a0 + a1·w + a2·w²", 0.918, "-", "WaterTAP NaCl_prop_pack"),
@@ -313,21 +336,229 @@ def _basis(bk, r, sk, P):
     B.selesai()
 
 
+DOK_ZO_UNIT = "https://watertap.readthedocs.io/en/latest/technical_reference/unit_models/zero_order_unit_models/"
+DOK_ZO = {"CoagulationFlocculationZO": DOK_ZO_UNIT + "coag_and_floc_zo.html", "ClarifierZO": DOK_ZO_UNIT + "clarifier_zo.html",
+          "UltraFiltrationZO": DOK_ZO_UNIT + "ultra_filtration_zo.html",
+          "ChemicalAdditionZO": DOK_ZO_UNIT + "chemical_addition_zo.html",
+          "CartridgeFiltrationZO": DOK_ZO_UNIT + "cartridge_filtration_zo.html"}
+LABEL_ZO = {"CoagulationFlocculationZO": "Koagulasi-flokulasi (rapid mix, flokulator, dosing alum & polimer)",
+            "ClarifierZO": "Clarifier", "UltraFiltrationZO": "Ultrafiltrasi (UF)",
+            "ChemicalAdditionZO": "Dosing antiscalant (pompa + tangki)", "CartridgeFiltrationZO": "Cartridge filter"}
+CATATAN_ZO = {
+    "CoagulationFlocculationZO": "WaterTAP (McGivney & Kawamura 2008): Σ (a·ukuran + b) rapid mix, flokulator, injeksi alum & polimer, "
+                                 "× TPEC.",
+    "ClarifierZO": "WaterTAP (McGivney & Kawamura 2008): A·(Q/Q_ref)^B × TPEC.",
+    "UltraFiltrationZO": "WaterTAP (TWDB IT3P): A·(Q/1 MGD)^B, tanpa faktor tambahan.",
+    "ChemicalAdditionZO": "WaterTAP (McGivney & Kawamura 2008): A·(Q_larutan [gal/hari])^B × TPEC.",
+    "CartridgeFiltrationZO": "WaterTAP (TWDB IT3P): A·(Q/1 MGD)^B, tanpa faktor tambahan.",
+}
+
+
+def _spek_zo(j, q, u):
+    """(spesifikasi, ukuran per train aktual, satuan ukuran) untuk BOM."""
+    n = f"p{j}u{q}_"
+    if u["kelas"] == "CoagulationFlocculationZO":
+        return (f'="Rapid mix "&FIXED({n}Vrm,1)&" m³ (G "&FIXED({n}Grm,0)&" 1/s) + flokulator "&FIXED({n}Vfl,0)&" m³ (G "&'
+                f'FIXED({n}Gfl,0)&" 1/s, "&FIXED({n}tfl,0)&" menit); alum "&FIXED({n}dA,1)&" mg/L, polimer "&FIXED({n}dP,2)&" mg/L"',
+                f"=p{j}_Q*b_beban", "m³/jam")
+    if u["kelas"] == "ChemicalAdditionZO":
+        return (f'="Dosis "&FIXED({n}dos,1)&" mg/L, larutan "&FIXED({n}QL*b_beban,2)&" L/jam per train, kadar "&FIXED({n}rat*100,0)&" %"',
+                f"={n}QL*b_beban", "L/jam")
+    teks = {"ClarifierZO": "Clarifier konvensional", "UltraFiltrationZO": "Membran UF",
+            "CartridgeFiltrationZO": "Cartridge filter (tipikal 5 µm)"}[u["kelas"]]
+    return (f'="{teks}, recovery air "&FIXED({n}r*100,2)&" %, penyisihan TSS "&FIXED({n}Rtss*100,1)&" %, energi "&FIXED({n}Ein,4)&'
+            f'" kWh/m³"', f"=p{j}_Q*b_beban", "m³/jam")
+
+
+def _pretreatment(bk, pt):
+    """Sheet pretreatment zero-order: satu bagian per tahap, rumus = persamaan unit ZO WaterTAP."""
+    a, b = pt[0].posisi, pt[-1].posisi
+    L = Lembar(bk, bk.lembar["pt"], f"TAHAP {a}–{b} · Pretreatment zero-order WaterTAP (koagulasi-flokulasi, clarifier, UF, "
+               "antiscalant + cartridge)" if b > a else f"TAHAP {a} · Pretreatment zero-order WaterTAP",
+               "Unit zero-order: neraca air/TDS/TSS dengan koefisien recovery & penyisihan, daya dari intensitas/gradien kecepatan, "
+               "dosis bahan kimia, dan kurva biaya database WaterTAP (ZeroOrderCosting, studi kasus Seawater RO Desalination, USD 2018). "
+               "Disolve langsung pada debit per train-basis.")
+    g0 = pt[0].detail["glob"]
+    L.bagian("A. PARAMETER BIAYA ZERO-ORDER (seawater_RO_desalination_global_costing.yaml)")
+    L.kepala()
+    for nm, prm, kunci, sat in [("pt_land", "Biaya lahan (% FCI)", "land_cost_percent_FCI", "-"),
+                                ("pt_wc", "Modal kerja (% FCI)", "working_capital_percent_FCI", "-"),
+                                ("pt_sal", "Gaji (% FCI per tahun)", "salaries_percent_FCI", "/tahun"),
+                                ("pt_ben", "Tunjangan (% gaji)", "benefit_percent_of_salary", "-"),
+                                ("pt_mnt", "Perawatan (% FCI per tahun)", "maintenance_costs_percent_FCI", "/tahun"),
+                                ("pt_lab", "Laboratorium (% FCI per tahun)", "laboratory_fees_percent_FCI", "/tahun"),
+                                ("pt_ins", "Asuransi & pajak (% FCI per tahun)", "insurance_and_taxes_percent_FCI", "/tahun")]:
+        L.baris(nm, prm, "", "ZeroOrderCosting WaterTAP", g0[kunci], sat, "in", fmt=FP1 if g0[kunci] >= 0.01 else "0.000%")
+    L.baris("pt_fcap", "Faktor total capital cost", "f_cap", "1 + lahan + modal kerja", "=1+pt_land+pt_wc", "×", fmt=F4)
+    L.baris("pt_ffix", "Faktor OPEX tetap", "f_fix", "gaji·(1 + tunjangan) + perawatan + lab + asuransi",
+            "=pt_sal*(1+pt_ben)+pt_mnt+pt_lab+pt_ins", "/tahun × FCI", fmt="0.000%")
+
+    for j, h in enumerate(pt, start=1):
+        d = h.detail
+        p = f"p{j}_"
+        asal = ("b_mw", "b_mtds", "b_mtss") if j == 1 else (f"p{j - 1}_mwo", f"p{j - 1}_mso", f"p{j - 1}_msso")
+        L.bagian(f"TAHAP {h.posisi} · {h.nama_model}", rn.MODEL[h.model_id].keterangan)
+        L.kepala()
+        L.sub("Input aliran")
+        L.baris(p + "mw", "Air masuk", "ṁ_w", "link tahap sebelumnya", f"={asal[0]}", "kg/jam", "link", h.umpan.air_kg_jam, total="F", fmt=F1)
+        L.baris(p + "ms", "TDS masuk", "ṁ_TDS", "link", f"={asal[1]}", "kg/jam", "link", h.umpan.tds_kg_jam, total="F", fmt=F1)
+        L.baris(p + "mss", "TSS masuk", "ṁ_TSS", "link", f"={asal[2]}", "kg/jam", "link", h.umpan.tss_kg_jam, total="F", fmt=F4)
+        L.baris(p + "rho", "Densitas larutan (konversi massa → volume di model ZO)", "ρ", "aplikasi: ρ aliran masuk", d["rho"],
+                "kg/m³", "in", fmt=F1)
+        L.baris(p + "Q", "Debit masuk model ZO", "Q", "Q = (ṁ_w + ṁ_TDS + ṁ_TSS) / ρ", f"=({p}mw+{p}ms+{p}mss)/{p}rho", "m³/jam",
+                wt=d["unit"][0]["Qin"], total="F", fmt=F2)
+        cap, daya, opa = [], [], []
+        sido = None
+        for q, u in enumerate(d["unit"], start=1):
+            n = f"p{j}u{q}_"
+            L.sub(f"Unit {q}: {LABEL_ZO.get(u['kelas'], u['label'])} — WaterTAP {u['kelas']}")
+            if u["kelas"] == "CoagulationFlocculationZO":
+                for nm, prm, sim, val, sat, fm in [
+                        ("dA", "Dosis alum", "D_alum", u["dA"], "mg/L", F2), ("rA", "Kadar alum dalam larutan", "", u["rA"], "-", FP1),
+                        ("dP", "Dosis polimer", "D_pol", u["dP"], "mg/L", F3), ("rP", "Kadar polimer dalam larutan", "", u["rP"], "-", FP1),
+                        ("trm", "Waktu tinggal rapid mix", "t_rm", u["trm"], "s", F1),
+                        ("tfl", "Waktu tinggal flokulasi", "t_fl", u["tfl"], "menit", F1),
+                        ("Grm", "Gradien kecepatan rapid mix", "G_rm", u["Grm"], "1/s", F0),
+                        ("Gfl", "Gradien kecepatan flokulasi", "G_fl", u["Gfl"], "1/s", F0),
+                        ("nrm", "Jumlah pengaduk rapid mix", "", u["nrm"], "unit", F0), ("nfl", "Jumlah pengaduk flokulator", "", u["nfl"], "unit", F0),
+                        ("mu", "Viskositas dinamik air", "μ", u["mu"], "Pa·s", FE),
+                        ("head", "Head pompa bahan kimia", "H", u["head"], "m", F2), ("eta", "Efisiensi pompa bahan kimia", "η", u["eta"], "-", FP1)]:
+                    L.baris(n + nm, prm, sim, "database WaterTAP (coag_and_floc.yaml)", val, sat, "in", fmt=fm)
+                L.baris(n + "Vrm", "Volume bak rapid mix", "V_rm", "V = Q·t_rm", f"=p{j}_Q/3600*{n}trm", "m³", wt=u["Vrm"], fmt=F2)
+                L.baris(n + "Vfl", "Volume bak flokulasi", "V_fl", "V = Q·t_fl", f"=p{j}_Q/60*{n}tfl", "m³", wt=u["Vfl"], fmt=F1)
+                L.baris(n + "mA", "Kebutuhan larutan alum", "ṁ_alum", "D·Q / kadar", f"={n}dA*p{j}_Q/1000/{n}rA", "kg/jam", wt=u["mA"],
+                        total="F", fmt=F3)
+                L.baris(n + "mP", "Kebutuhan polimer", "ṁ_pol", "D·Q / kadar", f"={n}dP*p{j}_Q/1000/{n}rP", "kg/jam", wt=u["mP"],
+                        total="F", fmt=F4)
+                L.baris(n + "Wrm", "Daya rapid mix", "P_rm", "P = n·μ·V·G²", f"={n}nrm*{n}mu*{n}Vrm*{n}Grm^2/1000", "kW", wt=u["Wrm"], fmt=F3)
+                L.baris(n + "Wfl", "Daya flokulator", "P_fl", "P = n·μ·V·G²", f"={n}nfl*{n}mu*{n}Vfl*{n}Gfl^2/1000", "kW", wt=u["Wfl"], fmt=F3)
+                L.baris(n + "WA", "Daya pompa alum", "", "H·ṁ·g/η", f"={n}head*{n}mA/3600*c_g/{n}eta/1000", "kW", wt=u["WA"], fmt=F5)
+                L.baris(n + "WP", "Daya pompa polimer", "", "H·ṁ·g/η", f"={n}head*{n}mP/3600*c_g/{n}eta/1000", "kW", wt=u["WP"], fmt=F5)
+                L.baris(n + "W", "Daya listrik unit", "P", "Σ", f"={n}Wrm+{n}Wfl+{n}WA+{n}WP", "kW", "out", u["W"], total="F", fmt=F3)
+                for k_, prm, sat in [("kA", "a rapid mix", "USD₂₀₀₇/gal"), ("kB", "b rapid mix", "USD₂₀₀₇"),
+                                     ("kC", "a flokulator", "USD₂₀₀₇/Mgal"), ("kD", "b flokulator", "USD₂₀₀₇"),
+                                     ("kE", "a injeksi alum", "USD₂₀₀₇/(lb/jam)"), ("kF", "b injeksi alum", "USD₂₀₀₇"),
+                                     ("kG", "a injeksi polimer", "USD₂₀₀₇/(lb/hari)"), ("kH", "b injeksi polimer", "USD₂₀₀₇")]:
+                    L.baris(n + k_, f"Parameter biaya {prm}", "", "coag_and_floc.yaml (McGivney & Kawamura)", u[k_], sat, "in", fmt=F2)
+                for k_, prm, kunci in [("prm", "Jumlah proses rapid mix", "prm"), ("pfl", "Jumlah proses flokulasi", "pfl"),
+                                       ("pco", "Jumlah proses injeksi koagulan", "pco"), ("pfi", "Jumlah proses injeksi polimer", "pfi")]:
+                    L.baris(n + k_, prm, "", "database WaterTAP", u[kunci], "-", "in", fmt=F0)
+                L.baris(n + "fx", "Konversi USD₂₀₀₇ → USD₂₀₁₈ (CEPCI)", "", "CEPCI 2018 / CEPCI 2007", "=c_CE18/c_CE07", "×", wt=u["fx"],
+                        fmt=F4)
+                L.baris(n + "Crm", "Biaya rapid mix", "", "(a·V[gal] + b)·n_proses·fx", f"=({n}kA*{n}Vrm*c_gal+{n}kB)*{n}prm*{n}fx",
+                        "USD", wt=u["Crm"], fmt=F0)
+                L.baris(n + "Cfl", "Biaya flokulator", "", "(c·V[Mgal] + d)·n_proses·fx", f"=({n}kC*{n}Vfl*c_gal/1E6+{n}kD)*{n}pfl*{n}fx",
+                        "USD", wt=u["Cfl"], fmt=F0)
+                L.baris(n + "Cco", "Biaya injeksi alum", "", "(e·ṁ[lb/jam] + f)·n_proses·fx", f"=({n}kE*{n}mA*c_lb+{n}kF)*{n}pco*{n}fx",
+                        "USD", wt=u["Cco"], fmt=F0)
+                L.baris(n + "Cfi", "Biaya injeksi polimer", "", "(g·ṁ[lb/hari] + h)·n_proses·fx",
+                        f"=({n}kG*{n}mP*24*c_lb+{n}kH)*{n}pfi*{n}fx", "USD", wt=u["Cfi"], fmt=F0)
+                L.baris(n + "fk", "Faktor biaya (TPEC)", "", "ZeroOrderCosting", u["fakt"], "×", "in", fmt=F2)
+                L.baris(n + "C", "CAPEX unit", "C", "TPEC·Σ komponen", f"={n}fk*({n}Crm+{n}Cfl+{n}Cco+{n}Cfi)", "USD", "out", u["C"],
+                        total="F", fmt=F0)
+                L.baris(n + "hA", "Harga alum", "", "studi kasus WaterTAP (0,67 USD₂₀₂₃/kg)", u["hA"], "USD₂₀₁₈/kg", "in", fmt=F4)
+                L.baris(n + "hP", "Harga polimer", "", "studi kasus WaterTAP (0,79 USD₂₀₁₇/kg)", u["hP"], "USD₂₀₁₈/kg", "in", fmt=F4)
+                L.baris(n + "Op", "Biaya bahan kimia", "", "(harga·ṁ)·8766/8760", f"=({n}hA*{n}mA+{n}hP*{n}mP)*c_jamWT/8760", "USD/jam",
+                        fmt=F3)
+                opa.append(n + "Op")
+            elif u["kelas"] == "ChemicalAdditionZO":
+                for nm, prm, sim, val, sat, fm in [
+                        ("dos", "Dosis antiscalant", "D", u["dosis"], "mg/L", F2), ("rat", "Kadar bahan aktif dalam larutan", "", u["ratio"], "-", FP1),
+                        ("rhoL", "Densitas larutan", "ρ_L", u["rhoL"], "kg/m³", F0), ("lift", "Head pompa dosis", "H", u["lift"], "ft", F1),
+                        ("ep", "Efisiensi pompa", "η_p", u["ep"], "-", FP1), ("em", "Efisiensi motor", "η_m", u["em"], "-", FP1)]:
+                    L.baris(n + nm, prm, sim, "database WaterTAP (chemical_addition.yaml, anti-scalant)", val, sat, "in", fmt=fm)
+                L.baris(n + "mC", "Kebutuhan antiscalant", "ṁ", "D·Q / kadar", f"={n}dos*p{j}_Q/1000/{n}rat", "kg/jam", wt=u["mC"],
+                        total="F", fmt=F3)
+                L.baris(n + "QL", "Debit larutan dosis", "Q_L", "ṁ / ρ_L", f"={n}mC/{n}rhoL*1000", "L/jam", wt=u["QL"], fmt=F3)
+                L.baris(n + "Qgd", "Debit larutan (galon/hari)", "", "Q_L·24 / 3,785", f"={n}QL*24*c_gal/1000", "gal/hari", fmt=F2)
+                L.baris(n + "W", "Daya pompa dosis", "P", "0,746·Q[gpm]·H / (3960·η_p·η_m)",
+                        f"=0.746*({n}QL/60/(1000/c_gal))*{n}lift/(3960*{n}ep*{n}em)", "kW", "out", u["W"], total="F", fmt=F5)
+                L.baris(n + "kA", "Parameter biaya A", "A", "chemical_addition.yaml", u["kA"], "USD₂₀₀₇", "in", fmt=F2)
+                L.baris(n + "kB", "Parameter biaya B (eksponen)", "B", "chemical_addition.yaml", u["kB"], "-", "in", fmt=F4)
+                L.baris(n + "fx", "Konversi mata uang ke USD₂₀₁₈ (CEPCI)", "", "CEPCI 2018 / CEPCI 2007", "=c_CE18/c_CE07", "×", wt=u["fx"],
+                        fmt=F4)
+                L.baris(n + "fk", "Faktor biaya (TPEC)", "", "ZeroOrderCosting", u["fakt"], "×", "in", fmt=F2)
+                L.baris(n + "C", "CAPEX unit", "C", "TPEC·fx·A·Q_L[gal/hari]^B", f"={n}fk*{n}fx*{n}kA*{n}Qgd^{n}kB", "USD", "out", u["C"],
+                        total="F", fmt=F0)
+                L.baris(n + "harga", "Harga antiscalant", "", "studi kasus WaterTAP (3,49 USD₂₀₂₀/kg)", u["harga"], "USD₂₀₁₈/kg", "in",
+                        fmt=F4)
+                L.baris(n + "Op", "Biaya antiscalant", "", "harga·ṁ·8766/8760", f"={n}harga*{n}mC*c_jamWT/8760", "USD/jam", fmt=F3)
+                opa.append(n + "Op")
+            else:
+                sido = (n, u)
+                yaml_ = {"ClarifierZO": "clarifier.yaml", "UltraFiltrationZO": "ultra_filtration.yaml",
+                         "CartridgeFiltrationZO": "cartridge_filtration.yaml"}[u["kelas"]]
+                L.baris(n + "r", "Recovery air (ke air terolah)", "r", f"database WaterTAP ({yaml_})", u["r"], "-", "in", fmt="0.00%")
+                L.baris(n + "Rtss", "Penyisihan TSS (ke limbah)", "R_TSS", f"database WaterTAP ({yaml_})", u["Rtss"], "-", "in", fmt="0.00%")
+                L.baris(n + "Rtds", "Fraksi TDS ke limbah", "R_TDS", "aplikasi: 1 − r (garam terlarut lolos)", f"=1-{n}r", "-",
+                        wt=u["Rtds"], fmt="0.00%")
+                L.baris(n + "Ein", "Intensitas listrik", "e", f"database WaterTAP ({yaml_})", u["Ein"], "kWh/m³", "in", fmt=F5)
+                L.baris(n + "W", "Daya listrik unit", "P", "P = e·Q", f"={n}Ein*p{j}_Q", "kW", "out",
+                        u["W"] if abs(u["W"]) > 1e-6 else None, total="F", fmt=F3)
+                L.baris(n + "kA", "Parameter biaya A", "A", yaml_, u["kA"], "USD (tahun data)", "in", fmt=F0)
+                L.baris(n + "kB", "Parameter biaya B (eksponen)", "B", yaml_, u["kB"], "-", "in", fmt=F4)
+                L.baris(n + "Qref", "Debit acuan kurva biaya", "Q_ref", yaml_, u["Qref"], "m³/jam", "in", fmt=F2)
+                L.baris(n + "fx", "Konversi mata uang ke USD₂₀₁₈ (CEPCI)", "", "CEPCI 2018 / CEPCI tahun data", u["fx"], "×", "in", fmt=F4)
+                L.baris(n + "fk", "Faktor biaya", "", "ZeroOrderCosting (TPEC atau 1)", u["fakt"], "×", "in", fmt=F2)
+                L.baris(n + "C", "CAPEX unit", "C", "faktor·fx·A·(Q/Q_ref)^B", f"={n}fk*{n}fx*{n}kA*(p{j}_Q/{n}Qref)^{n}kB", "USD", "out",
+                        u["C"], total="F", fmt=F0)
+            cap.append(n + "C")
+            daya.append(n + "W")
+        L.sub("Output aliran (air terolah diteruskan, limbah dibuang)")
+        if sido:
+            n = sido[0]
+            L.baris(p + "mwo", "Air terolah", "", "r·ṁ_w", f"={n}r*{p}mw", "kg/jam", "out", h.produk.air_kg_jam, total="F", fmt=F1)
+            L.baris(p + "mso", "TDS air terolah", "", "(1 − R_TDS)·ṁ_TDS", f"=(1-{n}Rtds)*{p}ms", "kg/jam", wt=h.produk.tds_kg_jam,
+                    total="F", fmt=F1)
+            L.baris(p + "msso", "TSS air terolah", "", "(1 − R_TSS)·ṁ_TSS", f"=(1-{n}Rtss)*{p}mss", "kg/jam", wt=h.produk.tss_kg_jam,
+                    total="F", fmt=FE)
+        else:
+            L.baris(p + "mwo", "Air terolah (diteruskan utuh)", "", "= ṁ_w", f"={p}mw", "kg/jam", "out", h.produk.air_kg_jam, total="F",
+                    fmt=F1)
+            L.baris(p + "mso", "TDS air terolah", "", "= ṁ_TDS", f"={p}ms", "kg/jam", wt=h.produk.tds_kg_jam, total="F", fmt=F1)
+            L.baris(p + "msso", "TSS air terolah", "", "= ṁ_TSS (flok dipisahkan di clarifier)", f"={p}mss", "kg/jam",
+                    wt=h.produk.tss_kg_jam, total="F", fmt=FE)
+        L.baris(p + "Qo", "Debit air terolah", "Q_o", "aplikasi: ṁ/(997 + 750·w)",
+                f"=({p}mwo+{p}mso)/(997+750*{p}mso/({p}mwo+{p}mso))", "m³/jam", wt=h.produk.debit, total="F", fmt=F2)
+        L.baris(p + "TSSo", "TSS air terolah", "TSS_o", "ṁ_TSS / Q_o", f"={p}msso/{p}Qo*1000", "mg/L", "out", h.produk.tss_mg_L, fmt=F4)
+        L.baris(p + "mwb", "Air ke limbah (lumpur/backwash)", "", "ṁ_w − air terolah", f"={p}mw-{p}mwo", "kg/jam",
+                wt=h.konsentrat.air_kg_jam if h.konsentrat else None, total="F", fmt=F1)
+        L.baris(p + "msb", "TDS ke limbah", "", "ṁ_TDS − TDS air terolah", f"={p}ms-{p}mso", "kg/jam",
+                wt=h.konsentrat.tds_kg_jam if h.konsentrat else None, total="F", fmt=F2)
+        L.baris(p + "mssb", "TSS ke limbah", "", "ṁ_TSS − TSS air terolah", f"={p}mss-{p}msso", "kg/jam",
+                wt=h.konsentrat.tss_kg_jam if h.konsentrat else None, total="F", fmt=F4)
+        L.baris(p + "Qw", "Debit limbah", "Q_w", "aplikasi: ṁ/(997 + 750·w)",
+                f"=IF({p}mwb>0,({p}mwb+{p}msb)/(997+750*{p}msb/({p}mwb+{p}msb)),0)", "m³/jam",
+                wt=h.konsentrat.debit if h.konsentrat else None, total="F", fmt=F3)
+        L.sub("Biaya & energi tahap")
+        L.baris(p + "Cu", "Σ CAPEX unit (FCI)", "", "Σ C", "=" + "+".join(cap), "USD", wt=d["Cagg"], total="F", fmt=F0)
+        L.baris(p + "TCC", "CAPEX tahap (total capital cost)", "CAPEX", "FCI·f_cap", f"={p}Cu*pt_fcap", "USD", "out", h.capex_usd,
+                total="F", fmt=F0)
+        L.baris(p + "daya", "Daya listrik tahap", "", "Σ P", "=" + "+".join(daya), "kW", "out", h.daya_kw, total="F", fmt=F3)
+        L.baris(p + "OPf", "OPEX tetap", "", "FCI·f_fix", f"={p}Cu*pt_ffix", "USD/tahun", wt=h.opex_lain_usd_thn, fmt=F0)
+        L.baris(p + "OPa", "OPEX bahan kimia", "", "Σ biaya bahan kimia", "=" + ("+".join(opa) if opa else "0"), "USD/jam",
+                wt=h.opex_aliran_usd_jam if h.opex_aliran_usd_jam else None, fmt=F3)
+    L.catatan("Pemeriksaan: umpan membran NF/SWRO umumnya perlu TSS < ±1 mg/L (SDI < 3–5). Nilai TSS air terolah tahap terakhir: "
+              "lihat baris TSS air terolah. Unit zero-order tidak menghitung SDI/fouling.", 28)
+    L.selesai()
+
+
 def _biaya_umum(L, pre, d):
     L.baris(f"{pre}_TIC", "Faktor instalasi (Total Installed Cost)", "TIC", "costing WaterTAP", d["TIC"], "×", "in", fmt=F2)
     L.baris(f"{pre}_MLC", "Faktor perawatan-tenaga kerja-kimia", "f_MLC", "costing WaterTAP", d["MLC"], "/tahun × CAPEX", "in", fmt=FP1)
     L.baris(f"{pre}_hp", "Biaya pompa tekanan tinggi", "c_HP", "costing WaterTAP", d["hp"], "USD/W", "in", fmt=F3)
 
 
-def _nf(bk, h):
+def _nf(bk, h, umpan=("b_mw", "b_mtds")):
     d, k = h.detail, h.faktor_skala
-    NF = Lembar(bk, "1 NF", "TAHAP 1 · Nanofiltrasi (NF-DSPM-DE, mode air laut) — softening / pretreatment",
+    asal = bk.lembar["pt"] if bk.pt else bk.lembar["basis"]
+    NF = Lembar(bk, bk.lembar["nf"], f"TAHAP {bk.no['nf']} · Nanofiltrasi (NF-DSPM-DE, mode air laut) — softening",
                 "Model WaterTAP: Donnan-Steric Pore Model with Dielectric Exclusion. Excel: neraca massa per ion + pompa + luas + "
                 "biaya, dengan rejeksi ion & fluks dari solusi WaterTAP (sel oranye).")
     NF.bagian("A. INPUT")
     NF.kepala()
-    NF.baris("nf_mw", "Air masuk (dari 0 Basis)", "ṁ_w,f", "link", "=b_mw", "kg/jam", "link", total="F", fmt=F1)
-    NF.baris("nf_mtds", "TDS masuk", "ṁ_TDS,f", "link", "=b_mtds", "kg/jam", "link", total="F", fmt=F1)
+    NF.baris("nf_mw", f"Air masuk (dari {asal})", "ṁ_w,f", "link", f"={umpan[0]}", "kg/jam", "link", total="F", fmt=F1)
+    NF.baris("nf_mtds", "TDS masuk", "ṁ_TDS,f", "link", f"={umpan[1]}", "kg/jam", "link", total="F", fmt=F1)
     NF.baris("nf_rho", "Densitas larutan di model NF", "ρ_NF", "WaterTAP NF: densitas tetap", d["rho"], "kg/m³", "in",
              ket="Debit model = massa/ρ_NF", fmt=F0)
     NF.baris("nf_Rv", "Recovery volumetrik NF", "R_v", "input skenario", d["Rv"], "-", "in", fmt=FP1)
@@ -457,7 +688,7 @@ def _nf(bk, h):
 
 def _swro(bk, h):
     d, k = h.detail, h.faktor_skala
-    RO = Lembar(bk, "2 SWRO", "TAHAP 2 · SWRO + pressure exchanger (RO 0D, model solution-diffusion WaterTAP)",
+    RO = Lembar(bk, bk.lembar["ro"], f"TAHAP {bk.no['ro']} · SWRO + pressure exchanger (RO 0D, model solution-diffusion WaterTAP)",
                 "Fluks lokal dihitung di ujung masuk (x=0) dan keluar (x=1) lalu dirata-rata — sama dengan ReverseOsmosis0D "
                 "WaterTAP. CP (polarisasi konsentrasi) diambil dari solusi WaterTAP (model film).")
     RO.bagian("A. INPUT")
@@ -633,7 +864,7 @@ def _swro(bk, h):
 def _lsrro(bk, h):
     d, k = h.detail, h.faktor_skala
     n, st = d["n"], d["stage"]
-    LS = Lembar(bk, "3 LSRRO", f"TAHAP 3 · Low-Salt-Rejection RO ({n} tahap, optimasi LCOW WaterTAP)",
+    LS = Lembar(bk, bk.lembar["ls"], f"TAHAP {bk.no['ls']} · Low-Salt-Rejection RO ({n} tahap, optimasi LCOW WaterTAP)",
                 "Tahap 1 = RO rejeksi tinggi (produk), tahap 2..n = membran rejeksi rendah; permeat tahap i+1 didaur ulang ke "
                 "umpan tahap i. Tekanan, luas, dan B tahap 2..n adalah hasil optimasi WaterTAP (sel oranye).")
     LS.bagian("A. INPUT")
@@ -821,7 +1052,7 @@ def _lsrro(bk, h):
 
 def _mvc(bk, h, sk):
     d, k = h.detail, h.faktor_skala
-    MV = Lembar(bk, "4 MVC", "TAHAP 4 · Mechanical Vapor Compression (evaporator 1 efek + kompresor uap)",
+    MV = Lembar(bk, bk.lembar["mv"], f"TAHAP {bk.no['mv']} · Mechanical Vapor Compression (evaporator 1 efek + kompresor uap)",
                 "Brine dipanaskan awal oleh 2 HX (distilat & brine panas), diuapkan di evaporator; uap dikompresi lalu mengembun "
                 "di sisi panas evaporator. Suhu & rasio tekanan = hasil optimasi LCOW WaterTAP (sel oranye).")
     MV.bagian("A. INPUT")
@@ -991,7 +1222,7 @@ def _mvc(bk, h, sk):
 
 def _kristal(bk, h, sk):
     d = h.detail
-    KR = Lembar(bk, "5 Kristalisasi", "TAHAP 5 · Crystallizer NaCl (forced-circulation, model Crystallization WaterTAP)",
+    KR = Lembar(bk, bk.lembar["kr"], f"TAHAP {bk.no['kr']} · Crystallizer NaCl (forced-circulation, model Crystallization WaterTAP)",
                 "Disolve pada debit per train-basis (faktor skala 1) karena biaya kristalisator berskala ekonomi. WaterTAP "
                 "menganggap seluruh TDS = NaCl; yield dibatasi fraksi NaCl dari komposisi ion permeat NF.")
     KR.bagian("A. INPUT")
@@ -999,7 +1230,7 @@ def _kristal(bk, h, sk):
     KR.baris("kr_mw", "Air umpan (brine MVC)", "ṁ_w,f", "link", "=mv_mbw", "kg/jam", "link", total="F", fmt=F1)
     KR.baris("kr_ms", "TDS umpan (dianggap NaCl di model)", "ṁ_s,f", "link", "=mv_ms", "kg/jam", "link", total="F", fmt=F1)
     for kode in ("Na", "Cl", "Ca", "SO4"):
-        KR.baris(f"kr_x{kode}", f"Fraksi {kode} dalam TDS (komposisi permeat NF)", f"x_{kode}", "link 1 NF", f"=nf_xp_{kode}", "-", "link",
+        KR.baris(f"kr_x{kode}", f"Fraksi {kode} dalam TDS (komposisi permeat NF)", f"x_{kode}", f"link {bk.lembar['nf']}", f"=nf_xp_{kode}", "-", "link",
                  fmt=F5)
     KR.baris("kr_Y", "Yield NaCl (fraksi NaCl tersedia yang mengkristal)", "Y", "input skenario", sk.konfig.param.yield_nacl, "-", "in",
              fmt=FP1)
@@ -1130,7 +1361,7 @@ def _kristal(bk, h, sk):
 
 def _ekonomi(bk, sk, P):
     e = sk.ekonomi
-    EK = Lembar(bk, "6 Ekonomi", "TAHAP 6 · Ekonomi & lingkungan plant (Rupiah) — sama dengan core/ekonomi.py",
+    EK = Lembar(bk, bk.lembar["ek"], f"{bk.lembar['ek'].split()[0]} · Ekonomi & lingkungan plant (Rupiah) — sama dengan core/ekonomi.py",
                 "Nilai default bertanda ASUMSI — ganti sel kuning dengan data terbaru (kurs, tarif PLN, harga garam & air).")
     EK.bagian("A. INPUT EKONOMI")
     EK.kepala()
@@ -1142,7 +1373,7 @@ def _ekonomi(bk, sk, P):
     EK.baris("ek_efp", "Faktor emisi panas (boiler)", "", "skenario (ASUMSI)", e.faktor_emisi_panas_kg_kwh, "kg CO₂/kWh_th", "in", fmt=F2)
     EK.baris("ek_i", "Suku bunga", "i", "skenario (ASUMSI)", e.suku_bunga, "/tahun", "in", fmt=FP1)
     EK.baris("ek_n", "Umur plant", "n", "skenario (ASUMSI)", e.umur_tahun, "tahun", "in", fmt=F0)
-    EK.baris("ek_jam", "Jam operasi", "t_op", "link 0 Basis", "=b_jam", "jam/tahun", "link", fmt=F0)
+    EK.baris("ek_jam", "Jam operasi", "t_op", f"link {bk.lembar['basis']}", "=b_jam", "jam/tahun", "link", fmt=F0)
 
     EK.bagian("B. RINCIAN PER TAHAP (per train-basis → plant)")
     EK.sel_kepala(EK.r, ["No", "Tahap", "CAPEX basis (USD)", "Daya basis (kW)", "Panas basis (kW_th)", "OPEX tetap basis (USD/thn)",
@@ -1151,9 +1382,14 @@ def _ekonomi(bk, sk, P):
                          "Website Total (Rp/t)", "Selisih"], 42)
     EK.r += 1
     g = bk.g
-    tahap = [("1 NF", "nf_TCC", "nf_daya", "0", "nf_OPf", "nf_OPa"), ("2 SWRO + PX", "ro_TCC", "ro_daya", "0", "ro_OPf", "ro_OPa"),
-             ("3 LSRRO", "ls_TCC", "ls_daya", "0", "ls_OPf", "ls_OPa"), ("4 MVC", "mv_TCC", "mv_daya", "0", "mv_OPf", "mv_OPa"),
-             ("5 Kristalisator", "kr_C", "kr_daya", "kr_panas", "kr_OPf", "kr_OPa")]
+    no = bk.no
+    tahap = [(f"{h.posisi} {rn.MODEL[h.model_id].singkat}", f"p{j}_TCC", f"p{j}_daya", "0", f"p{j}_OPf", f"p{j}_OPa")
+             for j, h in enumerate(bk.pt, start=1)]
+    tahap += [(f"{no['nf']} NF", "nf_TCC", "nf_daya", "0", "nf_OPf", "nf_OPa"),
+              (f"{no['ro']} SWRO + PX", "ro_TCC", "ro_daya", "0", "ro_OPf", "ro_OPa"),
+              (f"{no['ls']} LSRRO", "ls_TCC", "ls_daya", "0", "ls_OPf", "ls_OPa"),
+              (f"{no['mv']} MVC", "mv_TCC", "mv_daya", "0", "mv_OPf", "mv_OPa"),
+              (f"{no['kr']} Kristalisator", "kr_C", "kr_daya", "kr_panas", "kr_OPf", "kr_OPa")]
     awal = EK.r
     for j, (lbl, cap, dy, pn, opf, opa) in enumerate(tahap):
         r = EK.r
@@ -1214,13 +1450,19 @@ def _ekonomi(bk, sk, P):
     EK.baris("ek_bit", "Bittern", "", "Q_bit·F·t_op", "=kr_Qbit*b_F*ek_jam", "m³/tahun", "out", P.bittern_m3_thn, fmt=F0)
     EK.baris("ek_knf", "Konsentrat NF dibuang", "", "Q_r,NF·F·t_op", "=nf_Qbuang*b_F*ek_jam", "m³/tahun", "out", P.konsentrat_nf_m3_thn,
              fmt=F0)
+    if bk.pt:
+        EK.baris("ek_lpt", "Limbah pretreatment (lumpur/backwash)", "", "Σ Q_limbah·F·t_op",
+                 "=(" + "+".join(f"p{j}_Qw" for j in range(1, len(bk.pt) + 1)) + ")*b_F*ek_jam", "m³/tahun", "out",
+                 P.limbah_pretreatment_m3_thn, fmt=F0)
     EK.selesai()
 
 
 def _ringkasan(bk, sk, P, n_ls):
     g = bk.g
-    RS = Lembar(bk, "7 Ringkasan", f"TAHAP 7 · RINGKASAN OVERALL — Garam NaCl {sk.target_nacl_t_thn:,.0f} t/tahun + air tawar (produk samping)",
-                "Semua angka terhubung ke sheet perhitungan; ubah input di sheet 0–6 dan ringkasan ikut berubah.")
+    no, npt = bk.no, len(bk.pt)
+    RS = Lembar(bk, bk.lembar["rs"], f"{bk.lembar['rs'].split()[0]} · RINGKASAN OVERALL — Garam NaCl {sk.target_nacl_t_thn:,.0f} t/tahun "
+                "+ air tawar (produk samping)",
+                f"Semua angka terhubung ke sheet perhitungan; ubah input di sheet 0–{bk.lembar['ek'].split()[0]} dan ringkasan ikut berubah.")
     RS.bagian("A. KINERJA UTAMA PLANT")
     RS.kepala()
     jam = sk.ekonomi.jam_operasi
@@ -1243,7 +1485,8 @@ def _ringkasan(bk, sk, P, n_ls):
         ("rs_pur", "Perkiraan kemurnian NaCl", "=kr_pur", "-", None if P.kemurnian_persen is None else P.kemurnian_persen / 100, FP),
         ("rs_bit", "Bittern", "=ek_bit", "m³/tahun", P.bittern_m3_thn, F0),
         ("rs_knf", "Konsentrat NF dibuang ke laut", "=ek_knf", "m³/tahun", P.konsentrat_nf_m3_thn, F0),
-    ]:
+    ] + ([("rs_lpt", "Limbah pretreatment (lumpur/backwash)", "=ek_lpt", "m³/tahun", P.limbah_pretreatment_m3_thn, F0)]
+         if npt else []):
         RS.baris(nm, p, "", "link", f, sat, "out", wtv, fmt=fm)
     RS.baris("rs_recN", "Recovery NaCl dari air laut", "", "ṁ_cr / (ṁ_TDS,sw·f_NaCl)", "=kr_cr/(b_mtds*b_fNaCl)", "-", fmt=FP1)
     RS.baris("rs_recW", "Recovery air tawar dari air laut", "", "Σ air tawar / ṁ_w,sw", "=(ro_mwp+ls_pw1+mv_md+kr_mv)/b_mw", "-", fmt=FP1)
@@ -1253,13 +1496,16 @@ def _ringkasan(bk, sk, P, n_ls):
                          "Kristal NaCl (t/jam)", "Brine / buangan (t/jam)", "Fraksi TDS brine", "Daya listrik (MW)",
                          "CAPEX (Rp miliar)"], 30)
     RS.r += 1
-    aliran = [
-        ("1 NF", "1 stage", "nf_mw+nf_mtds", "nf_mtds", "nf_mwp+nf_tdsp", "0", "nf_mwr+nf_tdsr", "nf_tdsr", "nf_daya", "nf_TCC"),
-        ("2 SWRO + PX", "1 stage, 1 pass", "ro_mw+ro_ms", "ro_ms", "ro_mwp+ro_msp", "0", "ro_mwb+ro_msb", "ro_msb", "ro_daya", "ro_TCC"),
-        ("3 LSRRO", f"{n_ls} tahap + daur ulang", "ls_fw+ls_fs", "ls_fs", "ls_pw1+ls_ps1", "0", "ls_bwN+ls_bsN", "ls_bsN", "ls_daya",
+    aliran = [(f"{h.posisi} {rn.MODEL[h.model_id].singkat}", "zero-order WaterTAP", f"p{j}_mw+p{j}_ms", f"p{j}_ms",
+               f"p{j}_mwo+p{j}_mso", "0", f"p{j}_mwb+p{j}_msb", f"p{j}_msb", f"p{j}_daya", f"p{j}_TCC")
+              for j, h in enumerate(bk.pt, start=1)]
+    aliran += [
+        (f"{no['nf']} NF", "1 stage", "nf_mw+nf_mtds", "nf_mtds", "nf_mwp+nf_tdsp", "0", "nf_mwr+nf_tdsr", "nf_tdsr", "nf_daya", "nf_TCC"),
+        (f"{no['ro']} SWRO + PX", "1 stage, 1 pass", "ro_mw+ro_ms", "ro_ms", "ro_mwp+ro_msp", "0", "ro_mwb+ro_msb", "ro_msb", "ro_daya", "ro_TCC"),
+        (f"{no['ls']} LSRRO", f"{n_ls} tahap + daur ulang", "ls_fw+ls_fs", "ls_fs", "ls_pw1+ls_ps1", "0", "ls_bwN+ls_bsN", "ls_bsN", "ls_daya",
          "ls_TCC"),
-        ("4 MVC", "1 efek + kompresor", "mv_mf", "mv_ms", "mv_md", "0", "mv_mb", "mv_ms", "mv_daya", "mv_TCC"),
-        ("5 Kristalisator", "forced-circulation", "kr_mw+kr_ms", "kr_ms", "kr_mv", "kr_cr", "kr_bit", "kr_MLs", "kr_daya", "kr_C"),
+        (f"{no['mv']} MVC", "1 efek + kompresor", "mv_mf", "mv_ms", "mv_md", "0", "mv_mb", "mv_ms", "mv_daya", "mv_TCC"),
+        (f"{no['kr']} Kristalisator", "forced-circulation", "kr_mw+kr_ms", "kr_ms", "kr_mv", "kr_cr", "kr_bit", "kr_MLs", "kr_daya", "kr_C"),
     ]
     awal = RS.r
     for lbl, konf, um, tu, pr, kr, br, tb, dy, cx in aliran:
@@ -1272,6 +1518,8 @@ def _ringkasan(bk, sk, P, n_ls):
             c.font, c.border = g["N"], g["GARIS"]
             c.alignment = g["WRAP"] if i in (2, 3) else g["ATAS"]
         RS.ws.row_dimensions[r].height = 27
+        if br == "0" or "_mwb" in br:
+            RS.ws[f"I{r}"] = f'=IFERROR(({tb})/({br}),0)'
         for col, fm in zip("DEFGHIJK", [F1, F4, F1, F2, F1, F4, F2, F1]):
             RS.ws[f"{col}{r}"].number_format = fm
         RS.r += 1
@@ -1283,8 +1531,11 @@ def _ringkasan(bk, sk, P, n_ls):
         c = RS.ws[f"{col}{r}"]
         c.value, c.font, c.number_format, c.border = f"=SUM({col}{awal}:{col}{r - 1})", g["B"], fm, g["GARIS"]
     RS.r += 1
-    RS.catatan("Brine tahap 1–4 menjadi umpan tahap berikutnya; yang meninggalkan plant hanya konsentrat NF dan bittern. Kolom 'Air "
-               "tawar / produk' baris 1 adalah permeat NF (umpan SWRO, bukan produk akhir).", 28)
+    RS.catatan((f"Tahap 1–{npt} (pretreatment): kolom 'Air tawar / produk' = air terolah yang diteruskan, kolom 'Brine / buangan' = "
+                "lumpur/backwash yang dibuang. " if npt else "")
+               + f"Permeat NF (baris tahap {no['nf']}) menjadi umpan SWRO, bukan produk akhir. Brine tahap {no['ro']}–{no['mv']} menjadi "
+               "umpan tahap berikutnya; yang meninggalkan plant hanya " + ("limbah pretreatment, " if npt else "")
+               + "konsentrat NF dan bittern.", 28)
 
     RS.bagian("C. AIR TAWAR PER SUMBER (plant)")
     RS.kepala(["No", "Sumber", "", "Massa basis (kg/jam)", "Debit plant (m³/jam)", "Satuan", "Debit plant (m³/hari)", "TDS (mg/L)",
@@ -1319,41 +1570,48 @@ def _ringkasan(bk, sk, P, n_ls):
     RS.bagian("D. NERACA MASSA PLANT (masuk = keluar)")
     RS.kepala()
     RS.baris("rs_inw", "Air masuk (air laut)", "", "ṁ_w,sw·F", "=b_mw*b_F", "kg/jam", fmt=F0)
-    RS.baris("rs_outw", "Air keluar", "", "konsentrat NF + air tawar + bittern", "=(nf_mwr+ro_mwp+ls_pw1+mv_md+kr_mv+kr_MLw)*b_F", "kg/jam",
-             fmt=F0)
+    lw = "".join(f"+p{j}_mwb" for j in range(1, npt + 1))
+    ls_ = "".join(f"+p{j}_msb" for j in range(1, npt + 1))
+    RS.baris("rs_outw", "Air keluar", "", ("limbah pretreatment + " if npt else "") + "konsentrat NF + air tawar + bittern",
+             f"=(nf_mwr+ro_mwp+ls_pw1+mv_md+kr_mv+kr_MLw{lw})*b_F", "kg/jam", fmt=F0)
     RS.baris(None, "Galat neraca air", "", "(keluar − masuk)/masuk", "=rs_outw/rs_inw-1", "-", fmt="0.0000%")
     RS.baris("rs_ins", "TDS masuk", "", "ṁ_TDS,sw·F", "=b_mtds*b_F", "kg/jam", fmt=F0)
-    RS.baris("rs_outs", "TDS keluar", "", "konsentrat NF + TDS air tawar + bittern + kristal", "=(nf_tdsr+ro_msp+ls_ps1+kr_MLs+kr_cr)*b_F",
-             "kg/jam", fmt=F0)
+    RS.baris("rs_outs", "TDS keluar", "", ("limbah pretreatment + " if npt else "") + "konsentrat NF + TDS air tawar + bittern + kristal",
+             f"=(nf_tdsr+ro_msp+ls_ps1+kr_MLs+kr_cr{ls_})*b_F", "kg/jam", fmt=F0)
     RS.baris(None, "Galat neraca TDS", "", "(keluar − masuk)/masuk", "=rs_outs/rs_ins-1", "-", fmt="0.0000%")
 
     RS.bagian("E. DAFTAR EQUIPMENT UTAMA (jumlah stage & elemen)")
     RS.kepala(["No", "Tahap / equipment", "", "Ukuran / kapasitas per unit", "Nilai", "Satuan", "Unit per train", "Total terpasang", "",
                "Catatan"])
-    eq = [
-        ("1 NF (1 stage) — pressure vessel 6 elemen 8\"", "Luas membran plant", "=nf_A*b_F", "m²", "=nf_PVtr", "=nf_PVtr*b_N", "elemen 37 m²"),
-        ("1 NF — pompa umpan NF", "Daya per pompa", "=nf_W*b_beban", "kW", 1, "=b_N", "+ standby disarankan"),
-        ("2 SWRO (1 stage) — PV 7 elemen (luas WaterTAP)", "Luas membran plant", "=ro_Aa*b_F", "m²", "=ro_PVtr", "=ro_PVtr*b_N",
+    eq = []
+    for j, h in enumerate(bk.pt, start=1):
+        for q, u in enumerate(h.detail["unit"], start=1):
+            eq.append((f"{h.posisi} {u['label']}", "Kapasitas (debit masuk per train-basis)", f"=p{j}_Q", "m³/jam", 1, "=b_N",
+                       "unit zero-order WaterTAP"))
+    eq += [
+        (f"{no['nf']} NF (1 stage) — pressure vessel 6 elemen 8\"", "Luas membran plant", "=nf_A*b_F", "m²", "=nf_PVtr", "=nf_PVtr*b_N", "elemen 37 m²"),
+        (f"{no['nf']} NF — pompa umpan NF", "Daya per pompa", "=nf_W*b_beban", "kW", 1, "=b_N", "+ standby disarankan"),
+        (f"{no['ro']} SWRO (1 stage) — PV 7 elemen (luas WaterTAP)", "Luas membran plant", "=ro_Aa*b_F", "m²", "=ro_PVtr", "=ro_PVtr*b_N",
          "fluks model WaterTAP"),
-        ("2 SWRO — PV 7 elemen (fluks desain)", "Luas membran plant", "=ro_Ad*b_F", "m²", "=ro_PVd", "=ro_PVd*b_N", "rekomendasi konsultan"),
-        ("2 SWRO — pompa HP", "Daya per pompa", "=ro_Whp*b_beban", "kW", 1, "=b_N", ""),
-        ("2 SWRO — pressure exchanger", "Kapasitas per unit", "=ro_Qpxu", "m³/jam", "=ro_nPX", "=ro_nPX*b_N", ""),
-        ("2 SWRO — pompa booster", "Daya per pompa", "=ro_Wbp*b_beban", "kW", 1, "=b_N", ""),
+        (f"{no['ro']} SWRO — PV 7 elemen (fluks desain)", "Luas membran plant", "=ro_Ad*b_F", "m²", "=ro_PVd", "=ro_PVd*b_N", "rekomendasi konsultan"),
+        (f"{no['ro']} SWRO — pompa HP", "Daya per pompa", "=ro_Whp*b_beban", "kW", 1, "=b_N", ""),
+        (f"{no['ro']} SWRO — pressure exchanger", "Kapasitas per unit", "=ro_Qpxu", "m³/jam", "=ro_nPX", "=ro_nPX*b_N", ""),
+        (f"{no['ro']} SWRO — pompa booster", "Daya per pompa", "=ro_Wbp*b_beban", "kW", 1, "=b_N", ""),
     ]
     for i in range(1, n_ls + 1):
-        eq.append((f"3 LSRRO — PV tahap {i}", "Luas membran plant", f"=ls_A{i}*b_F", "m²", f"=ls_PV{i}", f"=ls_PV{i}*b_N", ""))
+        eq.append((f"{no['ls']} LSRRO — PV tahap {i}", "Luas membran plant", f"=ls_A{i}*b_F", "m²", f"=ls_PV{i}", f"=ls_PV{i}*b_N", ""))
     eq += [
-        ("3 LSRRO — pompa primer 1", "Daya per pompa", "=ls_Wpp1*b_beban", "kW", 1, "=b_N", ""),
-        ("3 LSRRO — pompa booster & primer 2..n", "Jumlah per train", 2 * (n_ls - 1), "unit", 2 * (n_ls - 1), f"={2 * (n_ls - 1)}*b_N", ""),
-        ("4 MVC (1 efek) — evaporator", "Luas per unit", "=mv_Aev*b_beban", "m²", 1, "=b_N", ""),
-        ("4 MVC — kompresor uap", "Daya per unit", "=mv_Wc*b_beban", "kW", 1, "=b_N", ""),
-        ("4 MVC — HX pelat distilat", "Luas per unit", "=mv_Ahd*b_beban", "m²", 1, "=b_N", ""),
-        ("4 MVC — HX pelat brine", "Luas per unit", "=mv_Ahb*b_beban", "m²", 1, "=b_N", ""),
-        ("4 MVC — pompa umpan/brine/distilat", "Daya total per train", "=(mv_Wpf+mv_Wpb+mv_Wpd)*b_beban", "kW", 3, "=3*b_N", ""),
-        ("5 Kristalisator forced-circulation", "Diameter (train-basis)", "=kr_D", "m", 1, "=b_N", "tinggi = sheet 5"),
-        ("5 Kristalisator — pemanas uap", "Beban per unit", "=kr_Q*b_beban", "kW_th", 1, "=b_N", ""),
-        ("5 Kristalisator — pompa sirkulasi", "Debit per unit", "=kr_Qci*3600*b_beban", "m³/jam", 1, "=b_N", ""),
-        ("5 Sentrifus + pengering (tidak dimodelkan)", "Kapasitas garam per train", "=kr_cr*b_beban/1000", "t/jam", 1, "=b_N", "rekomendasi"),
+        (f"{no['ls']} LSRRO — pompa primer 1", "Daya per pompa", "=ls_Wpp1*b_beban", "kW", 1, "=b_N", ""),
+        (f"{no['ls']} LSRRO — pompa booster & primer 2..n", "Jumlah per train", 2 * (n_ls - 1), "unit", 2 * (n_ls - 1), f"={2 * (n_ls - 1)}*b_N", ""),
+        (f"{no['mv']} MVC (1 efek) — evaporator", "Luas per unit", "=mv_Aev*b_beban", "m²", 1, "=b_N", ""),
+        (f"{no['mv']} MVC — kompresor uap", "Daya per unit", "=mv_Wc*b_beban", "kW", 1, "=b_N", ""),
+        (f"{no['mv']} MVC — HX pelat distilat", "Luas per unit", "=mv_Ahd*b_beban", "m²", 1, "=b_N", ""),
+        (f"{no['mv']} MVC — HX pelat brine", "Luas per unit", "=mv_Ahb*b_beban", "m²", 1, "=b_N", ""),
+        (f"{no['mv']} MVC — pompa umpan/brine/distilat", "Daya total per train", "=(mv_Wpf+mv_Wpb+mv_Wpd)*b_beban", "kW", 3, "=3*b_N", ""),
+        (f"{no['kr']} Kristalisator forced-circulation", "Diameter (train-basis)", "=kr_D", "m", 1, "=b_N", f"tinggi = sheet {bk.lembar['kr']}"),
+        (f"{no['kr']} Kristalisator — pemanas uap", "Beban per unit", "=kr_Q*b_beban", "kW_th", 1, "=b_N", ""),
+        (f"{no['kr']} Kristalisator — pompa sirkulasi", "Debit per unit", "=kr_Qci*3600*b_beban", "m³/jam", 1, "=b_N", ""),
+        (f"{no['kr']} Sentrifus + pengering (tidak dimodelkan)", "Kapasitas garam per train", "=kr_cr*b_beban/1000", "t/jam", 1, "=b_N", "rekomendasi"),
     ]
     for lbl, uk, nilai, sat, per, tot, ctt in eq:
         r = RS.r
@@ -1379,14 +1637,18 @@ def _ringkasan(bk, sk, P, n_ls):
         'LSRRO "&FIXED(ls_SEC,2)&" kWh/m³."',
         '="5. Biaya produksi "&FIXED(ek_cpt,0)&" Rp/t vs harga garam "&FIXED(ek_hg,0)&" Rp/t; biaya bersih setelah pendapatan air '
         '"&FIXED(ek_cnet,0)&" Rp/t; payback "&IF(ISNUMBER(ek_pb),FIXED(ek_pb,1)&" tahun","tidak balik modal")&"."',
-        "6. Belum termasuk: intake & outfall, pretreatment sebelum NF, bahan kimia, remineralisasi air minum, sentrifus/pengering, "
-        "utilitas, lahan, owner's cost → CAPEX setara estimasi kelas konsep (AACE kelas 4–5).",
+        ("6. Pretreatment zero-order (tahap 1–" + str(npt) + ") sudah termasuk dengan koefisien & kurva biaya database WaterTAP. "
+         if npt else "6. Belum termasuk: pretreatment sebelum NF. ")
+        + "Belum termasuk: intake & outfall, remineralisasi air minum, sentrifus/pengering, utilitas, owner's cost → CAPEX setara "
+        "estimasi kelas konsep (AACE kelas 4–5).",
     ]:
         RS.catatan(t, 28)
     RS.selesai()
 
 
 def _petunjuk(bk, sk, label, versi):
+    L, no = bk.lembar, bk.no
+    pt = "".join(f"{h.posisi} {rn.MODEL[h.model_id].singkat} → " for h in bk.pt)
     g, ws = bk.g, bk.wb.create_sheet("Petunjuk", 0)
     from openpyxl.styles import Alignment
 
@@ -1397,12 +1659,14 @@ def _petunjuk(bk, sk, label, versi):
     ws["B2"], ws["B2"].font = (f"Skenario: {sk.nama} — {label}. Target {sk.target_nacl_t_thn:,.0f} t/tahun NaCl + air tawar. "
                                f"Dibuat {datetime.now():%d-%m-%Y %H:%M} oleh Desalination Plant Simulator v{versi} (WaterTAP 1.8.0)."), g["SUB"]
     baris = [
-        ("Rantai proses", "Air laut → 1 NF → 2 SWRO + PX → 3 LSRRO → 4 MVC → 5 Kristalisator → NaCl; 6 Ekonomi & lingkungan; "
-                          "7 Ringkasan overall; 8 BOM (spesifikasi, jumlah, harga model & pasar); 9 Sumber harga (tautan)."),
-        ("Aliran utama", "Permeat NF masuk SWRO; brine SWRO → LSRRO → MVC → kristalisator. Produk air tawar: permeat SWRO, permeat "
-                         "LSRRO, distilat MVC, kondensat kristalisator. Buangan: konsentrat NF & bittern."),
+        ("Rantai proses", f"Air laut → {pt}{no['nf']} NF → {no['ro']} SWRO + PX → {no['ls']} LSRRO → {no['mv']} MVC → "
+                          f"{no['kr']} Kristalisator → NaCl. Sheet: " + "; ".join(L[k] for k in L if k in L) + "."),
+        ("Aliran utama", ("Air laut → unit pretreatment zero-order (air terolah diteruskan, lumpur/backwash dibuang) → " if bk.pt else "")
+                         + "permeat NF masuk SWRO; brine SWRO → LSRRO → MVC → kristalisator. Produk air tawar: permeat SWRO, permeat "
+                         "LSRRO, distilat MVC, kondensat kristalisator. Buangan: " + ("limbah pretreatment, " if bk.pt else "")
+                         + "konsentrat NF & bittern."),
         ("Basis perhitungan", "Semua tahap dihitung per 1 train-basis (kapasitas train skenario). Faktor plant F = target ÷ produksi "
-                              "NaCl per train-basis (sheet 0). Kolom 'Total plant' = nilai × F; jumlah train N = ROUNDUP(F)."),
+                              f"NaCl per train-basis (sheet {L['basis']}). Kolom 'Total plant' = nilai × F; jumlah train N = ROUNDUP(F)."),
         ("Susunan tiap sheet", "A. INPUT → B. PERHITUNGAN (rumus) → C. OUTPUT (aliran ke tahap berikut) → D. JUMLAH EQUIPMENT → "
                                "E. BIAYA (metode costing WaterTAP) → F. PEMERIKSAAN DESAIN & CATATAN."),
         ("Kolom", "Parameter | Simbol | Rumus (teks) | Nilai (rumus Excel hidup) | Satuan | Total plant | WaterTAP (website) | "
@@ -1419,8 +1683,9 @@ def _petunjuk(bk, sk, label, versi):
                                "yield): jalankan kasus baru di aplikasi (Rantai Proses → Jalankan), lalu klik 'Buat Excel perhitungan' "
                                "untuk workbook baru dengan nilai oranye yang sesuai. Alternatif lokal: python tools/buat_excel.py "
                                "--konfigurasi file.json."),
-        ("Sumber korelasi", "WaterTAP 1.8.0 (NaCl_prop_pack, nanofiltration_DSPMDE_0D, reverse_osmosis_0D/1D, LSRRO, MVC, "
-                            "Crystallization & costing); Sharqawy dkk. 2010; El-Dessouky & Ettouney 2002; Chen 1987 (LMTD); "
+        ("Sumber korelasi", "WaterTAP 1.8.0 (unit zero-order & ZeroOrderCosting, NaCl_prop_pack, nanofiltration_DSPMDE_0D, "
+                            "reverse_osmosis_0D/1D, LSRRO, MVC, Crystallization & costing); McGivney & Kawamura 2008 dan Texas Water "
+                            "Development Board IT3P (kurva biaya zero-order); Sharqawy dkk. 2010; El-Dessouky & Ettouney 2002; Chen 1987 (LMTD); "
                             "Woods 2007 (biaya kristalisator); katalog elemen 8\" 37 m² & PX ±68 m³/jam."),
     ]
     r = 4
@@ -1516,12 +1781,12 @@ def _tautan(c, url, g):
 
 def _sumber(bk):
     g = bk.g
-    S = Lembar(bk, "9 Sumber harga", "9 · Sumber harga & rumus biaya (dengan tautan)",
+    S = Lembar(bk, bk.lembar["src"], f"{bk.lembar['src'].split()[0]} · Sumber harga & rumus biaya (dengan tautan)",
                f"Harga pasar = harga daftar (list price) yang tercantum di halaman sumber saat diakses {TGL_AKSES}; belum termasuk ongkos "
                "kirim, pajak, bea masuk, dan diskon proyek. Ganti sel kuning bila mendapat penawaran baru.")
     for col, w in {"B": 52, "C": 14, "D": 14, "E": 34, "F": 50, "G": 12, "H": 50}.items():
         S.ws.column_dimensions[col].width = w
-    S.bagian("A. HARGA REFERENSI PASAR (dipakai di sheet 8 BOM)")
+    S.bagian(f"A. HARGA REFERENSI PASAR (dipakai di sheet {bk.lembar['bom']})")
     S.sel_kepala(S.r, ["No", "Item", "Harga (USD)", "Satuan", "Sumber", "Tautan", "Diakses", "Catatan"])
     S.r += 1
     for nama, item, harga, sat, sumber, url, ctt in HARGA_PASAR:
@@ -1548,14 +1813,15 @@ def _sumber(bk):
         _tautan(S.ws.cell(r, 6), url, g)
         S.ws.row_dimensions[r].height = 30
         S.r += 1
-    S.catatan("Konversi mata uang di WaterTAP memakai CEPCI (2001: 394,3; 2007: 525,4; 2018: 603,1; 2020: 596,2) — lihat sheet 0 Basis. "
+    S.catatan(f"Konversi mata uang di WaterTAP memakai CEPCI (2001: 394,3; 2007: 525,4; 2018: 603,1; 2020: 596,2) — lihat sheet {bk.lembar['basis']}. "
               "Biaya model WaterTAP = biaya terpasang (× TIC), sedangkan harga pasar = harga peralatan saja.", 28)
     S.ws.freeze_panes = "C4"
 
 
 def _bom(bk, h):
     g = bk.g
-    ws_l = Lembar(bk, "8 BOM", "8 · BILL OF MATERIAL — spesifikasi, jumlah, harga model WaterTAP & harga pasar",
+    no = bk.no
+    ws_l = Lembar(bk, bk.lembar["bom"], f"{bk.lembar['bom'].split()[0]} · BILL OF MATERIAL — spesifikasi, jumlah, harga model WaterTAP & harga pasar",
                   "Jumlah & spesifikasi terhubung ke sheet perhitungan (ikut berubah bila kasus berubah). Harga model = CAPEX terpasang "
                   "WaterTAP (× TIC); harga peralatan per unit = CAPEX ÷ TIC ÷ jumlah, sebanding dengan harga pasar.")
     ws = ws_l.ws
@@ -1597,31 +1863,42 @@ def _bom(bk, h):
     ws_l.sel_kepala(ws_l.r, kol, 42)
     ws_l.r += 1
     pq = "Penawaran vendor (harga tidak dipublikasikan)"
+    # ---- pretreatment zero-order
+    for j, hp in enumerate(bk.pt, start=1):
+        for q, u in enumerate(hp.detail["unit"], start=1):
+            spek, ukuran, sat_u = _spek_zo(j, q, u)
+            tulis(f"{hp.posisi} {rn.MODEL[hp.model_id].singkat}", LABEL_ZO.get(u["kelas"], u["label"]),
+                  spek, ukuran, sat_u, 1, "=b_N", "unit", f"=p{j}u{q}_C*b_F", f"p{j}u{q}_fk", "", None, pq, DOK_ZO.get(u["kelas"]),
+                  CATATAN_ZO.get(u["kelas"], ""))
+        tulis(f"{hp.posisi} {rn.MODEL[hp.model_id].singkat}", "Lahan & modal kerja (ZeroOrderCosting)",
+              '="Lahan "&FIXED(pt_land*100,2)&" % + modal kerja "&FIXED(pt_wc*100,1)&" % × Σ biaya unit"', "", "", "", "", "lot",
+              f"=p{j}_Cu*(pt_fcap-1)*b_F", None, "", None, "", DOK + "zero_order_costing.html",
+              "Bagian total capital cost zero-order WaterTAP di luar biaya unit.")
     # ---- 1 NF
-    tulis("1 NF", "Elemen membran NF 8\"", '="8 in × 40 in, NF poliamida (kelas NF270-400/34i), "&FIXED(nf_Ael,0)&" m²/elemen, '
+    tulis(f"{no['nf']} NF", "Elemen membran NF 8\"", '="8 in × 40 in, NF poliamida (kelas NF270-400/34i), "&FIXED(nf_Ael,0)&" m²/elemen, '
           'operasi "&FIXED(nf_P,0)&" bar"', "=nf_Ael", "m²", "=nf_ELtr", "=nf_ELtr*b_N", "elemen", "=nf_Cmem*b_F", "nf_TIC", "=pr_nf", URL_NF,
           "Xylem/Evoqua: NF270-400/34i", DOK + "nanofiltration.html", "WaterTAP: 15 USD/m² × luas. Harga model per elemen = biaya luas total ÷ elemen terpasang.")
-    tulis("1 NF", "Pressure vessel FRP 8\" (NF)", '="FRP 8 in, "&nf_nPV&" elemen/vessel, kelas 600 psi (operasi "&FIXED(nf_P,0)&" bar)"',
+    tulis(f"{no['nf']} NF", "Pressure vessel FRP 8\" (NF)", '="FRP 8 in, "&nf_nPV&" elemen/vessel, kelas 600 psi (operasi "&FIXED(nf_P,0)&" bar)"',
           "=nf_nPV", "elemen", "=nf_PVtr", "=nf_PVtr*b_N", "vessel", 0, "nf_TIC", "=pr_pvcn", URL_PVCN, "Made-in-China, FOB",
-          "", "Tidak dihitung terpisah oleh WaterTAP (tercakup kasar dalam TIC). Alternatif bermerek: Codeline 1000 psi US$2.730 (sheet 9).")
-    tulis("1 NF", "Pompa umpan NF (tekanan tinggi)", '="Sentrifugal multistage, Q "&FIXED(nf_Qf*b_beban,0)&" m³/jam, ΔP "&FIXED(nf_dP,1)&" bar, '
+          "", f"Tidak dihitung terpisah oleh WaterTAP (tercakup kasar dalam TIC). Alternatif bermerek: Codeline 1000 psi US$2.730 (sheet {bk.lembar['src']}).")
+    tulis(f"{no['nf']} NF", "Pompa umpan NF (tekanan tinggi)", '="Sentrifugal multistage, Q "&FIXED(nf_Qf*b_beban,0)&" m³/jam, ΔP "&FIXED(nf_dP,1)&" bar, '
           'η "&FIXED(nf_eta*100,0)&" %"', "=nf_W*b_beban", "kW", 1, "=b_N", "unit", "=nf_Cp*b_F", "nf_TIC", "", None, pq,
           DOK + "pump.html", "WaterTAP: 1,908 USD/W (≈ 1.900 USD/kW) — cenderung tinggi untuk pompa sentrifugal; verifikasi dengan penawaran. Tambahkan 1 unit standby per train (belum dihitung).")
     # ---- 2 SWRO
-    tulis("2 SWRO", "Elemen membran SWRO 8\" (luas WaterTAP)", '="8 in × 40 in, SWRO poliamida (kelas SW30HRLE-400/440i), "&FIXED(ro_Ael,0)&'
+    tulis(f"{no['ro']} SWRO", "Elemen membran SWRO 8\" (luas WaterTAP)", '="8 in × 40 in, SWRO poliamida (kelas SW30HRLE-400/440i), "&FIXED(ro_Ael,0)&'
           '" m²/elemen, "&FIXED(ro_P,0)&" bar"', "=ro_Ael", "m²", "=ro_PVtr*ro_nPV", "=ro_PVtr*ro_nPV*b_N", "elemen", "=ro_Cmem*b_F", "ro_TIC",
           "=pr_sw", URL_SW, "Xylem/Evoqua: SW30HRLE-440i", DOK + "reverse_osmosis.html",
           '="WaterTAP: 30 USD/m². Fluks model "&FIXED(ro_Jlmh,0)&" LMH — lihat bagian B untuk jumlah pada fluks desain."')
-    tulis("2 SWRO", "Pressure vessel FRP 8\" (SWRO)", '="FRP 8 in, "&ro_nPV&" elemen/vessel, kelas 1000–1200 psi (operasi "&FIXED(ro_P,1)&" bar)"',
+    tulis(f"{no['ro']} SWRO", "Pressure vessel FRP 8\" (SWRO)", '="FRP 8 in, "&ro_nPV&" elemen/vessel, kelas 1000–1200 psi (operasi "&FIXED(ro_P,1)&" bar)"',
           "=ro_nPV", "elemen", "=ro_PVtr", "=ro_PVtr*b_N", "vessel", 0, "ro_TIC", "=pr_pv", URL_PV, "Xylem/Evoqua: Codeline 1000 psi", "",
           "Tidak dihitung terpisah oleh WaterTAP. Pilih 1200 psi bila tekanan > 69 bar dengan margin.")
-    tulis("2 SWRO", "Pompa tekanan tinggi SWRO", '="Pompa HP (sentrifugal/aksial), Q "&FIXED(ro_Qhp*b_beban,0)&" m³/jam, ΔP "&FIXED(ro_dPhp,1)&" bar, '
+    tulis(f"{no['ro']} SWRO", "Pompa tekanan tinggi SWRO", '="Pompa HP (sentrifugal/aksial), Q "&FIXED(ro_Qhp*b_beban,0)&" m³/jam, ΔP "&FIXED(ro_dPhp,1)&" bar, '
           'η "&FIXED(ro_eHP*100,0)&" %"', "=ro_Whp*b_beban", "kW", 1, "=b_N", "unit", "=ro_Chp*b_F", "ro_TIC", "", None, pq, DOK + "pump.html",
           "WaterTAP: 1,908 USD/W (≈ 1.900 USD/kW) — verifikasi dengan penawaran pompa HP SWRO.")
-    tulis("2 SWRO", "Pressure exchanger (ERD)", '="Pressure exchanger rotari kelas PX-Q300 (±"&FIXED(ro_Qpxu,0)&" m³/jam/unit), η "&FIXED(ro_ePX*100,0)&" %"',
+    tulis(f"{no['ro']} SWRO", "Pressure exchanger (ERD)", '="Pressure exchanger rotari kelas PX-Q300 (±"&FIXED(ro_Qpxu,0)&" m³/jam/unit), η "&FIXED(ro_ePX*100,0)&" %"',
           "=ro_Qpxu", "m³/jam", "=ro_nPX", "=ro_nPX*b_N", "unit", "=ro_Cpx*b_F", "ro_TIC", "", URL_PX, "Spesifikasi ERI Q-Series (harga via penawaran)",
           DOK + "pressure_exchanger.html", "WaterTAP: 535 USD per m³/jam aliran brine.")
-    tulis("2 SWRO", "Pompa booster PX", '="Booster sirkulasi tekanan tinggi, Q "&FIXED(ro_Qpx*b_beban,0)&" m³/jam, ΔP "&FIXED(ro_dPbp,1)&" bar"',
+    tulis(f"{no['ro']} SWRO", "Pompa booster PX", '="Booster sirkulasi tekanan tinggi, Q "&FIXED(ro_Qpx*b_beban,0)&" m³/jam, ΔP "&FIXED(ro_dPbp,1)&" bar"',
           "=ro_Wbp*b_beban", "kW", 1, "=b_N", "unit", "=ro_Cbp*b_F", "ro_TIC", "", None, pq, DOK + "pump.html", "WaterTAP: 1,908 USD/W.")
     # ---- 3 LSRRO
     st = h["LSRRO"].detail["stage"]
@@ -1635,47 +1912,47 @@ def _bom(bk, h):
             spek = (f'="8 in, membran RO rejeksi rendah (B ≈ "&FIXED(ls_B{i},1)&" LMH, rejeksi "&FIXED(ls_rej{i}*100,0)&" %), '
                     f'"&FIXED(ls_P{i},0)&" bar"')
             url_p, ket_p = None, "Produk khusus — penawaran pabrikan membran"
-        tulis("3 LSRRO", f"Elemen membran LSRRO tahap {i}", spek, "=ls_Ael", "m²", f"=ls_PV{i}*ls_nPV", f"=ls_PV{i}*ls_nPV*b_N", "elemen",
+        tulis(f"{no['ls']} LSRRO", f"Elemen membran LSRRO tahap {i}", spek, "=ls_Ael", "m²", f"=ls_PV{i}*ls_nPV", f"=ls_PV{i}*ls_nPV*b_N", "elemen",
               f"=ls_Cmem{i}*b_F", "ls_TIC", "", url_p, ket_p, DOK + "reverse_osmosis.html",
               "WaterTAP LSRRO: 30 USD/m² tahap 1, 50 USD/m² tahap ≥ 2.")
-        tulis("3 LSRRO", f"Pressure vessel FRP 8\" LSRRO tahap {i}",
+        tulis(f"{no['ls']} LSRRO", f"Pressure vessel FRP 8\" LSRRO tahap {i}",
               f'="FRP 8 in, "&ls_nPV&" elemen/vessel, "&IF(ls_P{i}>ro_Pmax,"kelas 1500 psi (UHP)","kelas 1000–1200 psi")&" (operasi "&FIXED(ls_P{i},0)&" bar)"',
               "=ls_nPV", "elemen", f"=ls_PV{i}", f"=ls_PV{i}*b_N", "vessel", 0, "ls_TIC", f'=IF(ls_P{i}>ro_Pmax,"",pr_pv)', URL_PV,
               "Xylem/Evoqua: Codeline 1000 psi (vessel UHP: penawaran)", "", "Tidak dihitung terpisah oleh WaterTAP.")
-    tulis("3 LSRRO", "Pompa primer tahap 1 (tekanan tinggi)", '="Pompa HP, Q "&FIXED(ls_Qfeed*b_beban,0)&" m³/jam, P keluar "&FIXED(ls_P1,0)&" bar"',
+    tulis(f"{no['ls']} LSRRO", "Pompa primer tahap 1 (tekanan tinggi)", '="Pompa HP, Q "&FIXED(ls_Qfeed*b_beban,0)&" m³/jam, P keluar "&FIXED(ls_P1,0)&" bar"',
           "=ls_Wpp1*b_beban", "kW", 1, "=b_N", "unit", "=ls_Cpp1*b_F", "ls_TIC", "", None, pq, DOK + "pump.html",
           "WaterTAP LSRRO: biaya = 1,908 USD/W × P_keluar × Q (bukan daya).")
     for i, s in enumerate(st, start=1):
         if i >= 2:
-            tulis("3 LSRRO", f"Pompa primer tahap {i}", f'="Pompa tekanan tinggi (head kecil), Q "&FIXED(ls_Qb{i - 1}*b_beban,0)&" m³/jam, P "&FIXED(ls_P{i},0)&" bar"',
+            tulis(f"{no['ls']} LSRRO", f"Pompa primer tahap {i}", f'="Pompa tekanan tinggi (head kecil), Q "&FIXED(ls_Qb{i - 1}*b_beban,0)&" m³/jam, P "&FIXED(ls_P{i},0)&" bar"',
                   f"=ls_Wpp{i}*b_beban", "kW", 1, "=b_N", "unit", f"=ls_Cpp{i}*b_F", "ls_TIC", "", None, pq, DOK + "pump.html",
                   "Dihargai WaterTAP dari P_keluar × Q walau dayanya bisa ≈ 0 → kemungkinan estimasi berlebih.")
-            tulis("3 LSRRO", f"Pompa booster permeat tahap {i}", f'="Booster permeat, Q "&FIXED(ls_Qbp{i}*b_beban,1)&" m³/jam, ke "&FIXED(ls_P{i - 1},0)&" bar"',
+            tulis(f"{no['ls']} LSRRO", f"Pompa booster permeat tahap {i}", f'="Booster permeat, Q "&FIXED(ls_Qbp{i}*b_beban,1)&" m³/jam, ke "&FIXED(ls_P{i - 1},0)&" bar"',
                   f"=ls_Wbp{i}*b_beban", "kW", 1, "=b_N", "unit", f"=ls_Cbp{i}*b_F", "ls_TIC", "", None, pq, DOK + "pump.html", "")
         if "erd_eta" in s:
-            tulis("3 LSRRO", f"ERD brine tahap {i}", f'="Pemulih energi brine tahap {i}, Q "&FIXED(ls_Qb{i}*b_beban,1)&" m³/jam, η "&FIXED(ls_eE{i}*100,0)&" %"',
+            tulis(f"{no['ls']} LSRRO", f"ERD brine tahap {i}", f'="Pemulih energi brine tahap {i}, Q "&FIXED(ls_Qb{i}*b_beban,1)&" m³/jam, η "&FIXED(ls_eE{i}*100,0)&" %"',
                   f"=-ls_Werd{i}*b_beban", "kW pulih", 1, "=b_N", "unit", f"=ls_Ce{i}*b_F", "ls_TIC", "", URL_PX,
                   "Spesifikasi ERI Q-Series (harga via penawaran)", DOK + "energy_recovery_device.html", "WaterTAP: 535 USD per m³/jam.")
     # ---- 4 MVC
-    tulis("4 MVC", "Evaporator falling-film", '="Paduan tahan klorida (faktor material "&FIXED(mv_fmev,0)&"), U "&FIXED(mv_Uev,0)&" W/m²K, '
+    tulis(f"{no['mv']} MVC", "Evaporator falling-film", '="Paduan tahan klorida (faktor material "&FIXED(mv_fmev,0)&"), U "&FIXED(mv_Uev,0)&" W/m²K, '
           'brine "&FIXED(mv_Tb,0)&" °C, beban "&FIXED(mv_Qev*b_beban/1000,1)&" MW"', "=mv_Aev*b_beban", "m²", 1, "=b_N", "unit", "=mv_Cev*b_F",
           "mv_TIC", "", None, pq, DOK + "evaporator.html", "WaterTAP: 1.000 USD₂₀₂₀/m² × faktor material.")
-    tulis("4 MVC", "Kompresor uap", '="Turbo-fan/sentrifugal, PR "&FIXED(mv_PR,2)&", uap "&FIXED(mv_md*b_beban/3600,2)&" kg/s ('
+    tulis(f"{no['mv']} MVC", "Kompresor uap", '="Turbo-fan/sentrifugal, PR "&FIXED(mv_PR,2)&", uap "&FIXED(mv_md*b_beban/3600,2)&" kg/s ('
           '"&FIXED(mv_Qv*b_beban,0)&" m³/s), η "&FIXED(mv_eta*100,0)&" %"', "=mv_Wc*b_beban", "kW", 1, "=b_N", "unit", "=mv_Ccp*b_F", "mv_TIC",
           "", None, pq, DOK + "compressor.html", "WaterTAP (El-Sayed 2001): 7.364 USD₂₀₀₁ × ṁ × PR × (η/(1−η))^0,7.")
-    tulis("4 MVC", "HX pelat distilat", '="HX pelat titanium (faktor material "&FIXED(mv_fmhx,0)&"), U "&FIXED(mv_Uhx,0)&" W/m²K, beban '
+    tulis(f"{no['mv']} MVC", "HX pelat distilat", '="HX pelat titanium (faktor material "&FIXED(mv_fmhx,0)&"), U "&FIXED(mv_Uhx,0)&" W/m²K, beban '
           '"&FIXED(mv_Qhd*b_beban,0)&" kW"', "=mv_Ahd*b_beban", "m²", 1, "=b_N", "unit", "=mv_Chd*b_F", "mv_TIC", "", None, pq,
           DOK + "heat_exchanger.html", "WaterTAP: 300 USD₂₀₂₀/m² × faktor material.")
-    tulis("4 MVC", "HX pelat brine", '="HX pelat titanium (faktor material "&FIXED(mv_fmhx,0)&"), U "&FIXED(mv_Uhx,0)&" W/m²K, beban '
+    tulis(f"{no['mv']} MVC", "HX pelat brine", '="HX pelat titanium (faktor material "&FIXED(mv_fmhx,0)&"), U "&FIXED(mv_Uhx,0)&" W/m²K, beban '
           '"&FIXED(mv_Qhb*b_beban,0)&" kW"', "=mv_Ahb*b_beban", "m²", 1, "=b_N", "unit", "=mv_Chb*b_F", "mv_TIC", "", None, pq,
           DOK + "heat_exchanger.html", "WaterTAP: 300 USD₂₀₂₀/m² × faktor material.")
-    tulis("4 MVC", "Mixer umpan evaporator", '="Mixer statis, Q "&FIXED(mv_mf/mv_rmx*b_beban,0)&" m³/jam"', "=mv_mf/mv_rmx*b_beban", "m³/jam", 1,
+    tulis(f"{no['mv']} MVC", "Mixer umpan evaporator", '="Mixer statis, Q "&FIXED(mv_mf/mv_rmx*b_beban,0)&" m³/jam"', "=mv_mf/mv_rmx*b_beban", "m³/jam", 1,
           "=b_N", "unit", "=mv_Cmx*b_F", "mv_TIC", "", None, pq, DOK + "mixer.html", "WaterTAP: 361 USD per L/s.")
-    tulis("4 MVC", "Pompa umpan, brine, distilat", '="3 pompa sentrifugal; ΔP "&FIXED(mv_dPf,0)&" / "&FIXED(mv_dPb,0)&" / "&FIXED(mv_dPd,0)&" kPa"',
+    tulis(f"{no['mv']} MVC", "Pompa umpan, brine, distilat", '="3 pompa sentrifugal; ΔP "&FIXED(mv_dPf,0)&" / "&FIXED(mv_dPb,0)&" / "&FIXED(mv_dPd,0)&" kPa"',
           "=(mv_Wpf+mv_Wpb+mv_Wpd)*b_beban", "kW total", 3, "=3*b_N", "unit", "=mv_Cpp*b_F", "mv_TIC", "", None, pq, DOK + "pump.html",
           "WaterTAP: 1,908 USD/W.")
     # ---- 5 Kristalisator
-    tulis("5 Kristal", "Kristalisator forced-circulation", '="D "&FIXED(kr_D,2)&" m × H "&FIXED(kr_H,2)&" m (train-basis), "&FIXED(kr_Top,0)&'
+    tulis(f"{no['kr']} Kristal", "Kristalisator forced-circulation", '="D "&FIXED(kr_D,2)&" m × H "&FIXED(kr_H,2)&" m (train-basis), "&FIXED(kr_Top,0)&'
           '" °C, "&FIXED(kr_cr*b_beban/1000,2)&" t/jam NaCl; uap "&FIXED(kr_Pst,0)&" bar g"', "=kr_cr*b_beban/1000", "t/jam NaCl", 1, "=b_N",
           "unit", "=kr_C*b_F", "kr_TIC", "", None, pq, DOK + "crystallizer.html",
           "Woods 2007: FOB 675.000 USD₂₀₀₇ × (ṁ/1 kg/s)^0,53 × IEC 1,43; termasuk pompa sirkulasi & pemanas.")
@@ -1689,7 +1966,7 @@ def _bom(bk, h):
     ws_l.namai("bom_capex", f"J{r}")
     ws_l.r += 1
     r = ws_l.r
-    ws.cell(r, 3, "Cek: Σ BOM ÷ CAPEX sheet 6 − 1").font = g["N"]
+    ws.cell(r, 3, f"Cek: Σ BOM ÷ CAPEX sheet {bk.lembar['ek']} − 1").font = g["N"]
     ws.cell(r, 10, "=bom_capex/(ek_capex/ek_kurs)-1").number_format = "0.000%"
     ws_l.namai("bom_selisih", f"J{r}")
     ws.cell(r, 18, "Harus 0 % (BOM memuat semua komponen CAPEX WaterTAP)").font = g["NOTE"]
@@ -1698,24 +1975,26 @@ def _bom(bk, h):
     ws_l.bagian("B. ALTERNATIF KONSULTAN — SWRO PADA FLUKS DESAIN (tidak dijumlahkan di atas)")
     ws_l.sel_kepala(ws_l.r, kol, 42)
     ws_l.r += 1
-    tulis("2 SWRO", "Elemen SWRO 8\" pada fluks desain", '="Kelas SW30HRLE-400/440i, fluks desain "&FIXED(ro_Jd,0)&" LMH"', "=ro_Ael", "m²",
+    tulis(f"{no['ro']} SWRO", "Elemen SWRO 8\" pada fluks desain", '="Kelas SW30HRLE-400/440i, fluks desain "&FIXED(ro_Jd,0)&" LMH"', "=ro_Ael", "m²",
           "=ro_PVd*ro_nPV", "=ro_PVd*ro_nPV*b_N", "elemen", "=ro_hm*ro_Ael*ro_TIC*ro_PVd*ro_nPV*b_N", "ro_TIC", "=pr_sw", URL_SW,
           "Xylem/Evoqua: SW30HRLE-440i", DOK + "reverse_osmosis.html", "Harga model = 30 USD/m² × luas elemen × TIC.", hitung_total=False)
-    tulis("2 SWRO", "Pressure vessel 8\" pada fluks desain", '="FRP 8 in, "&ro_nPV&" elemen/vessel, kelas 1000–1200 psi"', "=ro_nPV", "elemen",
+    tulis(f"{no['ro']} SWRO", "Pressure vessel 8\" pada fluks desain", '="FRP 8 in, "&ro_nPV&" elemen/vessel, kelas 1000–1200 psi"', "=ro_nPV", "elemen",
           "=ro_PVd", "=ro_PVd*b_N", "vessel", 0, "ro_TIC", "=pr_pv", URL_PV, "Xylem/Evoqua: Codeline 1000 psi", "", "", hitung_total=False)
 
     ws_l.bagian("C. DI LUAR LINGKUP MODEL (perlu penawaran / estimasi terpisah)")
     ws_l.sel_kepala(ws_l.r, kol, 42)
     ws_l.r += 1
     for item, spek in [("Intake air laut & pompa intake", '="Q "&FIXED(b_Qplant,0)&" m³/jam (plant)"'),
-                       ("Pretreatment sebelum NF (saringan, UF/DAF, antiscalant)", "Kapasitas = debit air laut plant"),
+                       (("Screen intake & penanganan lumpur pretreatment (thickener/dewatering)" if bk.pt else
+                         "Pretreatment sebelum NF (saringan, UF/DAF, antiscalant)"),
+                        ('="Lumpur/backwash "&FIXED(ek_lpt/ek_jam,1)&" m³/jam (plant)"' if bk.pt else "Kapasitas = debit air laut plant")),
                        ("Sentrifus & pengering garam", '="Kapasitas "&FIXED(kr_cr*b_beban/1000,2)&" t/jam per train"'),
                        ("Remineralisasi & desinfeksi air minum", '="Produk air tawar "&FIXED(rs_airh,0)&" m³/hari"'),
                        ("Outfall konsentrat NF & penanganan bittern", '="Konsentrat "&FIXED(nf_Qbuang*b_F,0)&" m³/jam"'),
                        ("Listrik, instrumentasi & kontrol, pipa, sipil", '="Daya terpasang ±"&FIXED(ek_daya,1)&" MW"')]:
         tulis("Lainnya", item, spek, "", "", "", "", "lot", "", None, "", None, "Penawaran / estimasi EPC", None,
               "Belum termasuk dalam CAPEX aplikasi.", hitung_total=False)
-    ws_l.catatan("Kolom M (harga pasar) diambil dari sheet 9 — perbarui di sana bila mendapat penawaran. Harga pasar adalah harga daftar "
+    ws_l.catatan(f"Kolom M (harga pasar) diambil dari sheet {bk.lembar['src']} — perbarui di sana bila mendapat penawaran. Harga pasar adalah harga daftar "
                  "peralatan (tanpa instalasi, pajak, kirim); bandingkan dengan kolom K (harga peralatan model = CAPEX ÷ TIC).", 28)
     ws.freeze_panes = "D4"
 
@@ -1729,10 +2008,23 @@ def buat_excel(r: rn.HasilRantai, sk, label: str = "", versi: str = "") -> bytes
     if not versi:
         from core.versi import VERSI_APLIKASI as versi
     P = hitung_plant(r, sk.target_nacl_t_thn, r.umpan.debit, sk.ekonomi)
-    h = {x.model_id: x for x in r.tahap}
+    pt, inti = susunan(r)
+    h = {x.model_id: x for x in inti}
     bk = Buku()
+    bk.pt = pt
+    bk.no = {k: h[mid].posisi or i + 1 for i, (k, mid) in enumerate(zip(("nf", "ro", "ls", "mv", "kr"), INTI))}
+    akhir = bk.no["kr"]
+    bk.lembar = {"basis": "0 Basis", "nf": f"{bk.no['nf']} NF", "ro": f"{bk.no['ro']} SWRO", "ls": f"{bk.no['ls']} LSRRO",
+                 "mv": f"{bk.no['mv']} MVC", "kr": f"{bk.no['kr']} Kristalisasi", "ek": f"{akhir + 1} Ekonomi",
+                 "rs": f"{akhir + 2} Ringkasan", "bom": f"{akhir + 3} BOM", "src": f"{akhir + 4} Sumber harga"}
+    if pt:
+        a, b = pt[0].posisi, pt[-1].posisi
+        bk.lembar = {"basis": "0 Basis", "pt": f"{a}-{b} Pretreatment" if b > a else f"{a} Pretreatment", **{
+            k: v for k, v in bk.lembar.items() if k != "basis"}}
     _basis(bk, r, sk, P)
-    _nf(bk, h["NF_LAUT"])
+    if pt:
+        _pretreatment(bk, pt)
+    _nf(bk, h["NF_LAUT"], (f"p{len(pt)}_mwo", f"p{len(pt)}_mso") if pt else ("b_mw", "b_mtds"))
     _swro(bk, h["RO_PX"])
     _lsrro(bk, h["LSRRO"])
     _mvc(bk, h["MVC"], sk)
@@ -1741,5 +2033,5 @@ def buat_excel(r: rn.HasilRantai, sk, label: str = "", versi: str = "") -> bytes
     _ringkasan(bk, sk, P, h["LSRRO"].detail["n"])
     _bom(bk, h)
     _sumber(bk)
-    _petunjuk(bk, sk, label or "NF → SWRO-PX → LSRRO → MVC → Kristalisator", versi)
+    _petunjuk(bk, sk, label or " → ".join(rn.MODEL[x.model_id].singkat for x in pt + inti), versi)
     return bk.simpan()

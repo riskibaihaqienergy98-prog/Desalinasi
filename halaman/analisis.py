@@ -28,7 +28,9 @@ if not status_solver().tersedia:
 s = sr.keadaan()
 sk = s["skenario"]
 pilihan_hasil = sr.hasil_terpilih(s)
-model = pilihan_hasil[1] if pilihan_hasil else {k: v[0] for k, v in s["pilihan"].items()}
+model = tuple(pilihan_hasil[1]) if pilihan_hasil else sr.model_utama(s)
+if len(model) != len(s["tahap"]):          # susunan tahap diubah setelah run terakhir
+    model = sr.model_utama(s)
 konfig = sr.konfigurasi_run(s, model)
 st.info(f"Skenario dianalisis: **{sw.label_skenario(model)}** · target {format_angka(sk.target_nacl_t_thn, 0)} t NaCl/thn. "
         "Ubah skenario dan input di halaman Rantai Proses.", icon=":material/account_tree:")
@@ -41,19 +43,21 @@ def hasil_dasar_valid():
     return None
 
 
-def kandidat_input() -> list[tuple[str, str, str, str, float]]:
-    """(model_id, key, label, satuan, nilai sekarang) untuk input WaterTAP yang di-fix."""
+def kandidat_input() -> list[tuple[int, str, str, str, str, float]]:
+    """(posisi, model_id, key, label, satuan, nilai sekarang) untuk input WaterTAP yang di-fix."""
     hasil = []
-    for mid in model.values():
+    for i, (slot, mid) in enumerate(zip(s["tahap"], model)):
         m = rn.MODEL[mid]
-        if not m.katalog or mid not in s["input"]:
+        masukan = slot["input"].get(mid)
+        if not m.katalog or not masukan:
             continue
         kat = sr.katalog(m.katalog)
         for e in kat["exports"]:
-            v = s["input"][mid].get(e["key"])
+            v = masukan.get(e["key"])
             if v is None or not v["fixed"] or e["name"] in m.terkunci or v["value"] in (None, 0):
                 continue
-            hasil.append((mid, e["key"], f"{m.nama} · {t(e['name'])}", t(e["display_units"]), float(v["value"])))
+            hasil.append((i, mid, e["key"], f"{i + 1}. {m.nama} · {t(e['name'])}", t(e["display_units"]),
+                          float(v["value"])))
     return hasil
 
 
@@ -65,25 +69,25 @@ def pilih_sumbu(prefix: str, maks_titik: int) -> sw.Sumbu | None:
         if not cand:
             st.warning("Tidak ada input WaterTAP yang bisa di-sweep.")
             return None
-        idx = st.selectbox("Parameter", range(len(cand)), format_func=lambda i: f"{cand[i][2]} ({cand[i][3]})",
+        idx = st.selectbox("Parameter", range(len(cand)), format_func=lambda i: f"{cand[i][3]} ({cand[i][4]})",
                            key=f"{prefix}_param")
-        mid, key, label, satuan, sekarang = cand[idx]
+        posisi, mid, key, label, satuan, sekarang = cand[idx]
     elif jenis == "Parameter rantai":
         nama = st.selectbox("Parameter", list(sw.LABEL_PARAM), format_func=lambda n: sw.LABEL_PARAM[n][0],
                             key=f"{prefix}_param")
-        mid, key, (label, satuan) = None, nama, sw.LABEL_PARAM[nama]
+        posisi, mid, key, (label, satuan) = None, None, nama, sw.LABEL_PARAM[nama]
         sekarang = float(getattr(konfig.param, nama))
     else:
         nama = st.selectbox("Parameter", list(sw.LABEL_EKONOMI), format_func=lambda n: sw.LABEL_EKONOMI[n][0],
                             key=f"{prefix}_param")
-        mid, key, (label, satuan) = None, nama, sw.LABEL_EKONOMI[nama]
+        posisi, mid, key, (label, satuan) = None, None, nama, sw.LABEL_EKONOMI[nama]
         sekarang = float(getattr(sk.ekonomi, nama))
     c = st.columns(3)
     awal = c[0].number_input(f"Dari ({satuan})", value=sekarang * 0.8, format="%g", key=f"{prefix}_awal_{key}")
     akhir = c[1].number_input(f"Sampai ({satuan})", value=sekarang * 1.2, format="%g", key=f"{prefix}_akhir_{key}")
     n = c[2].number_input("Jumlah titik", 2, maks_titik, min(5, maks_titik), key=f"{prefix}_n")
     kode = {"Input WaterTAP": "input", "Parameter rantai": "param", "Ekonomi (instan)": "ekonomi"}[jenis]
-    return sw.Sumbu(kode, key, label, satuan, sw.rentang(awal, akhir, int(n)), mid)
+    return sw.Sumbu(kode, key, label, satuan, sw.rentang(awal, akhir, int(n)), mid, posisi)
 
 
 tab_sweep, tab_tornado = st.tabs(["Parameter sweep", "Tornado"])
@@ -153,7 +157,7 @@ with tab_tornado:
     cand = kandidat_input()
     proses = c[2].multiselect(
         "Parameter proses (opsional, butuh WaterTAP)", range(len(cand)),
-        format_func=lambda i: cand[i][2], key="tor_proses",
+        format_func=lambda i: cand[i][3], key="tor_proses",
         help="Setiap parameter proses butuh 2 run rantai (±0,5–2 menit per run setelah model disimpan).",
     )
     param_rantai = st.multiselect("Parameter rantai (opsional)", list(sw.LABEL_PARAM),
@@ -162,8 +166,8 @@ with tab_tornado:
     if st.button("Jalankan tornado", type="primary", icon=":material/bar_chart:", key="tor_jalan"):
         sumbu = sw.sumbu_ekonomi_tornado(sk.ekonomi, persen)
         for i in proses:
-            mid, key, label, satuan, v = cand[i]
-            sumbu.append(sw.Sumbu("input", key, label, satuan, (v * (1 - persen), v * (1 + persen)), mid))
+            posisi, mid, key, label, satuan, v = cand[i]
+            sumbu.append(sw.Sumbu("input", key, label, satuan, (v * (1 - persen), v * (1 + persen)), mid, posisi))
         for nama in param_rantai:
             v = float(getattr(konfig.param, nama))
             sumbu.append(sw.Sumbu("param", nama, *sw.LABEL_PARAM[nama], (v * (1 - persen), v * (1 + persen))))

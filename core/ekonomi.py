@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from core.rantai import HasilRantai, air_tawar_kg_jam, keluaran_akhir, kristal_kg_jam
+from core.rantai import HasilRantai, air_tawar_kg_jam, keluaran_akhir, kristal_kg_jam, label_tahap, lewati
 
 
 @dataclass(frozen=True)
@@ -54,6 +54,8 @@ class RingkasanPlant:
     co2_t_thn: float
     bittern_m3_thn: float
     konsentrat_nf_m3_thn: float
+    limbah_pretreatment_m3_thn: float = 0.0   # lumpur/backwash unit zero-order
+    brine_buang_m3_thn: float = 0.0           # brine yang keluar plant (rantai tanpa kristalisasi akhir)
     panas_mw: float = 0.0
     energi_panas_kwh_per_t: float = 0.0
     luas_tambak_ha: float | None = None
@@ -95,8 +97,10 @@ def hitung_plant(r: HasilRantai, target_t_thn: float, kapasitas_train_m3_jam: fl
     payback = capex_rp / laba_operasi if laba_operasi > 0 else None
 
     akhir = keluaran_akhir(r)
-    bittern = sum(a.debit for a in akhir if a.nama == "Bittern") * faktor * jam
+    bittern = sum(a.debit for a in akhir if a.jenis == "bittern") * faktor * jam
     kons_nf = sum(a.debit for a in akhir if a.nama.startswith("Konsentrat NF")) * faktor * jam
+    limbah_pre = sum(a.debit for a in akhir if a.jenis == "limbah" and not a.nama.startswith("Konsentrat NF")) * faktor * jam
+    brine_buang = sum(a.debit for a in akhir if a.jenis == "brine") * faktor * jam
     panas_kw = sum(h.panas_kw for h in r.tahap) * faktor
     energi_panas = panas_kw * jam
     tambak = [h.luas_tambak_ha * koreksi_jam(h) for h in r.tahap if h.luas_tambak_ha is not None]
@@ -105,13 +109,13 @@ def hitung_plant(r: HasilRantai, target_t_thn: float, kapasitas_train_m3_jam: fl
     rincian = []
     crf = faktor_pemulihan_modal(e.suku_bunga, e.umur_tahun)
     for h in r.tahap:
-        if h.model_id.startswith("LEWATI"):
+        if lewati(h.model_id):
             continue
         c_rp = h.capex_usd * koreksi_jam(h) * faktor * e.kurs_rp_per_usd
         listrik = h.daya_kw * faktor * jam * e.tarif_listrik_rp_kwh
         lain = opex_lain_usd(h) * faktor * e.kurs_rp_per_usd
         rincian.append({
-            "Tahap": h.nama_model,
+            "Tahap": label_tahap(h),
             "Daya (MW)": h.daya_kw * faktor / 1000,
             "Energi (kWh/t NaCl)": h.daya_kw * faktor * jam / garam,
             "Panas (kWh_th/t NaCl)": h.panas_kw * faktor * jam / garam,
@@ -134,6 +138,7 @@ def hitung_plant(r: HasilRantai, target_t_thn: float, kapasitas_train_m3_jam: fl
         energi_kwh_per_t=energi_kwh / garam,
         co2_t_thn=(energi_kwh * e.faktor_emisi_kg_kwh + energi_panas * e.faktor_emisi_panas_kg_kwh) / 1000,
         bittern_m3_thn=bittern, konsentrat_nf_m3_thn=kons_nf,
+        limbah_pretreatment_m3_thn=limbah_pre, brine_buang_m3_thn=brine_buang,
         panas_mw=panas_kw / 1000, energi_panas_kwh_per_t=energi_panas / garam,
         luas_tambak_ha=sum(tambak) * faktor if tambak else None,
         kemurnian_persen=murni[-1] if murni else None, rincian=rincian,

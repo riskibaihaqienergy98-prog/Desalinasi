@@ -159,14 +159,14 @@ def _gaya(ax):
 
 
 def grafik_diagram_alir(r: rn.HasilRantai, faktor: float):
-    tahap = [h for h in r.tahap if not h.model_id.startswith("LEWATI")]
+    tahap = [h for h in r.tahap if not rn.lewati(h.model_id)]
     n = len(tahap) + 2
-    fig, ax = plt.subplots(figsize=(10, 3.2))
+    fig, ax = plt.subplots(figsize=(max(10.0, 0.95 * n), 3.2))
     ax.set_xlim(0, n)
     ax.set_ylim(0, 3)
     ax.axis("off")
     kotak = [("Air laut", f"{format_angka(r.umpan.debit * faktor, 0)} m³/jam")] + [
-        (h.nama_model.split(" (")[0], "") for h in tahap] + [("NaCl", f"{format_angka(rn.kristal_kg_jam(r) * faktor / 1000, 1)} t/jam")]
+        (f"{h.posisi}. {h.nama_model.split(' (')[0]}", "") for h in tahap] + [("NaCl", f"{format_angka(rn.kristal_kg_jam(r) * faktor / 1000, 1)} t/jam")]
     for i, (nama, ket) in enumerate(kotak):
         x = i + 0.5
         warna = "#e2eff6" if 0 < i < n - 1 else "#fff3c4"
@@ -178,7 +178,8 @@ def grafik_diagram_alir(r: rn.HasilRantai, faktor: float):
             ax.annotate("", xy=(x + 0.57, 2.05), xytext=(x + 0.43, 2.05),
                         arrowprops={"arrowstyle": "->", "color": WARNA, "lw": 1.3})
     for i, h in enumerate(tahap, start=1):
-        keluar = h.konsentrat if h.tahap == "pretreatment" else h.produk
+        # aliran yang meninggalkan plant di tahap ini (bukan yang diteruskan)
+        keluar = h.konsentrat if rn.MODEL[h.model_id].teruskan == "produk" else h.produk
         if keluar is None:
             continue
         x = i + 0.5
@@ -338,7 +339,9 @@ def buat_pdf(d: DataLaporan) -> bytes:
         ["Kemurnian NaCl (perkiraan)", angka(p.kemurnian_persen, 1), "% berat kering"],
         ["Bittern", angka(p.bittern_m3_thn / 365, 0), "m³/hari"],
         ["Konsentrat NF dibuang", angka(p.konsentrat_nf_m3_thn / 365, 0), "m³/hari"],
-    ] + ([["Luas tambak surya", angka(p.luas_tambak_ha, 0), "ha"]] if p.luas_tambak_ha else []),
+    ] + ([["Limbah pretreatment (lumpur/backwash)", angka(p.limbah_pretreatment_m3_thn / 365, 1), "m³/hari"]]
+         if p.limbah_pretreatment_m3_thn else [])
+      + ([["Brine keluar plant", angka(p.brine_buang_m3_thn / 365, 0), "m³/hari"]] if p.brine_buang_m3_thn else []) + ([["Luas tambak surya", angka(p.luas_tambak_ha, 0), "ha"]] if p.luas_tambak_ha else []),
         lebar=(80, 50, 44), rata=("LEFT", "RIGHT", "LEFT"))
 
     # ---- 2. data umpan & parameter
@@ -346,7 +349,14 @@ def buat_pdf(d: DataLaporan) -> bytes:
     ion = k.ion_mg_L
     pdf.tabel(["Ion", "Konsentrasi (mg/L)"], [[ION_LABEL.get(i, i), angka(c, 0)] for i, c in ion.items()] +
               [["Total ion (TDS model)", angka(sum(ion.values()), 0)]] +
-              ([["TDS terukur", angka(sk.tds_terukur_mg_L, 0)]] if sk.tds_terukur_mg_L else []), lebar=(90, 84))
+              ([["TDS terukur", angka(sk.tds_terukur_mg_L, 0)]] if sk.tds_terukur_mg_L else []) +
+              ([["TSS (padatan tersuspensi)", angka(k.tss_mg_L, 1)]] if k.tss_mg_L else []), lebar=(90, 84))
+    pdf.subjudul("Susunan tahap")
+    pdf.tabel(["Tahap", "Model", "Kelompok", "Diteruskan"],
+              [[str(h.posisi), h.nama_model, rn.NAMA_KELOMPOK.get(h.kelompok, h.kelompok),
+                "–" if rn.lewati(h.model_id) else
+                ("air terolah/permeat" if rn.MODEL[h.model_id].teruskan == "produk" else "konsentrat/brine")]
+               for h in r.tahap], lebar=(14, 80, 44, 36), rata=("CENTER", "LEFT", "LEFT", "LEFT"), ukuran=8)
     e = sk.ekonomi
     pdf.subjudul("Parameter ekonomi dan lingkungan (ASUMSI bila tidak diganti)")
     pdf.tabel(["Parameter", "Nilai", "Satuan"], [
@@ -367,7 +377,7 @@ def buat_pdf(d: DataLaporan) -> bytes:
     baris = []
     for h in r.tahap:
         for a in (h.produk, h.konsentrat):
-            if a is None or h.model_id.startswith("LEWATI"):
+            if a is None or rn.lewati(h.model_id):
                 continue
             baris.append([a.nama, angka(a.debit * f, 1), angka(a.air_kg_jam * f / 1000, 1),
                           angka(a.tds_kg_jam * f / 1000, 2), angka(a.konsentrasi_g_L, 2), angka(100 * a.fraksi_massa, 2)])
@@ -390,12 +400,12 @@ def buat_pdf(d: DataLaporan) -> bytes:
 
     # ---- 5. hasil per tahap
     pdf.judul("5. Hasil model per tahap")
-    for (_, judul), h in zip(rn.TAHAP, r.tahap):
-        pdf.subjudul(f"{judul}: {h.nama_model}")
+    for h in r.tahap:
+        pdf.subjudul(f"Tahap {h.posisi} · {rn.NAMA_KELOMPOK.get(h.kelompok, h.kelompok)}: {h.nama_model}")
         m = rn.MODEL[h.model_id]
         if m.keterangan:
             pdf.paragraf(m.keterangan, 8.5, miring=True)
-        if h.model_id.startswith("LEWATI"):
+        if rn.lewati(h.model_id):
             continue
         ringkas = [
             ["Modul paralel per train (faktor skala)", angka(h.faktor_skala, 2), ""],
@@ -440,7 +450,11 @@ def buat_pdf(d: DataLaporan) -> bytes:
     pdf.judul(f"{7 if (d.sweep or d.tornado) else 6}. Asumsi dan batasan")
     umum = [
         "Setiap tahap dimodelkan dengan flowsheet WaterTAP pada debit acuannya lalu dikalikan jumlah modul paralel "
-        "(kecuali kristalisator yang disolve pada debit per train). Biaya = jumlah modul × biaya satu modul.",
+        "(kecuali unit pretreatment zero-order dan kristalisator yang disolve pada debit per train karena biayanya "
+        "memiliki skala ekonomi). Biaya = jumlah modul × biaya satu modul.",
+        "Urutan tahap disusun pengguna. Unit pretreatment dan NF meneruskan air terolah/permeat; tahap lain meneruskan "
+        "konsentrat/brine. Unit zero-order memakai parameter database WaterTAP (koefisien recovery/penyisihan dan kurva "
+        "biaya), bukan desain detail.",
         "Tahap dirangkai berurutan (sequential): keluaran satu tahap menjadi umpan tahap berikutnya; daur ulang antar "
         "tahap tidak dimodelkan dan rantai tidak dioptimasi secara bersamaan.",
         "Setelah NF, model hanya mengenal TDS/NaCl; komposisi ion relatif dianggap tetap untuk perhitungan NaCl dan kemurnian.",
@@ -448,7 +462,7 @@ def buat_pdf(d: DataLaporan) -> bytes:
         "Hasil ini untuk tahap screening/studi kelayakan awal, bukan desain detail.",
     ]
     pdf.butir(umum + list(sk.asumsi))
-    asumsi_tahap = [f"{h.nama_model}: {'; '.join(h.asumsi)}" for h in r.tahap if h.asumsi]
+    asumsi_tahap = [f"{rn.label_tahap(h)}: {'; '.join(h.asumsi)}" for h in r.tahap if h.asumsi]
     if asumsi_tahap:
         pdf.subjudul("Asumsi per tahap")
         pdf.butir(asumsi_tahap)
@@ -460,7 +474,7 @@ def buat_pdf(d: DataLaporan) -> bytes:
         masuk = [e for e in h.keluaran if e["is_input"] and not e["is_readonly"]]
         if not masuk:
             continue
-        pdf.subjudul(h.nama_model)
+        pdf.subjudul(rn.label_tahap(h))
         pdf.tabel(["Input", "Nilai", "Satuan", "Status"],
                   [[t(e["name"]), angka(e["value"], max(2, int(e["rounding"] or 0))), t(e["display_units"]),
                     "fixed" if e["fixed"] else "dihitung/dioptimasi"] for e in masuk],

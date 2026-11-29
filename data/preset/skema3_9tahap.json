@@ -1,0 +1,128 @@
+{
+ "aplikasi": "Desalination Plant Simulator",
+ "jenis": "rantai",
+ "format": 2,
+ "nama": "Skema 3 · 9 tahap dengan pretreatment (default)",
+ "deskripsi": "Air laut -> koagulasi-flokulasi -> clarifier -> UF -> antiscalant + cartridge -> NF -> SWRO (PX) -> LSRRO 3 tahap -> MVC -> kristalisasi. Tahap 1–4 unit zero-order WaterTAP. Data ion air laut lokasi pengguna; nilai ekonomi, TSS, dan beberapa parameter proses bertanda ASUMSI.",
+ "ion_mg_L": {
+  "Na_+": 7106,
+  "K_+": 272,
+  "Ca_2+": 316,
+  "Mg_2+": 1013,
+  "SO4_2-": 2395,
+  "HCO3_-": 154,
+  "Cl_-": 12861
+ },
+ "tds_terukur_mg_L": 30287,
+ "tss_mg_L": 20.0,
+ "target_nacl_t_thn": 500000,
+ "kapasitas_train_m3_jam": 500,
+ "tahap": [
+  {
+   "model": "KOAG_ZO",
+   "opsi": {},
+   "input": {}
+  },
+  {
+   "model": "CLARIFIER_ZO",
+   "opsi": {},
+   "input": {}
+  },
+  {
+   "model": "UF_ZO",
+   "opsi": {},
+   "input": {}
+  },
+  {
+   "model": "ANTISKALAN_ZO",
+   "opsi": {},
+   "input": {}
+  },
+  {
+   "model": "NF_LAUT",
+   "opsi": {},
+   "input": {
+    "fs.NF.nfUnit.radius_pore": {
+     "value": 0.4,
+     "fixed": true
+    },
+    "fs.NF.pump.control_volume.properties_out[0.0].pressure": {
+     "value": 30,
+     "fixed": true
+    },
+    "fs.NF.nfUnit.area": {
+     "fixed": false
+    },
+    "fs.NF.nfUnit.recovery_vol_phase[0.0,Liq]": {
+     "value": 0.5,
+     "fixed": true
+    }
+   }
+  },
+  {
+   "model": "RO_PX",
+   "opsi": {},
+   "input": {
+    "fs.RO.recovery_mass_phase_comp[0.0,Liq,H2O]": {
+     "value": 0.6,
+     "fixed": true
+    }
+   }
+  },
+  {
+   "model": "LSRRO",
+   "opsi": {
+    "NumberOfStages": 3
+   },
+   "input": {
+    "fs.water_recovery": {
+     "value": 0.6,
+     "fixed": true
+    }
+   }
+  },
+  {
+   "model": "MVC",
+   "opsi": {},
+   "input": {}
+  },
+  {
+   "model": "KRISTAL_WT",
+   "opsi": {},
+   "input": {}
+  }
+ ],
+ "param": {
+  "target_brine_mvc": 0.26,
+  "yield_nacl": 0.8,
+  "energi_kristal_kwh_t": 200,
+  "capex_kristal_usd_per_t_thn": 0,
+  "fraksi_bittern": 0.3,
+  "cairan_terbawa": 0.05,
+  "evaporasi_bersih_m_thn": 1.0,
+  "efisiensi_tambak": 0.7,
+  "capex_tambak_usd_m2": 10.0,
+  "energi_tambak_kwh_m3": 0.5
+ },
+ "ekonomi": {
+  "kurs_rp_per_usd": 16000,
+  "tarif_listrik_rp_kwh": 1115,
+  "harga_garam_rp_t": 1500000,
+  "harga_air_rp_m3": 12000,
+  "faktor_emisi_kg_kwh": 0.87,
+  "suku_bunga": 0.1,
+  "umur_tahun": 20,
+  "jam_operasi": 8000,
+  "faktor_emisi_panas_kg_kwh": 0.25
+ },
+ "asumsi": [
+  "TSS air laut 20 mg/L (ASUMSI, air laut terbuka umumnya 5–50 mg/L); ganti dengan data lokasi.",
+  "Pretreatment (koagulasi-flokulasi, clarifier, UF, antiscalant + cartridge) memakai unit zero-order WaterTAP dengan parameter bawaan database WaterTAP dan biaya studi kasus Seawater RO Desalination (USD 2018).",
+  "Dosis antiscalant 10 mg/L dan alum 10 mg/L adalah nilai bawaan WaterTAP; praktik SWRO umumnya antiscalant 1–5 mg/L dan koagulan ferric chloride.",
+  "Parameter membran NF (pori 0,40 nm, muatan -50 mol/m3) dikalibrasi agar rejeksi sesuai rentang literatur NF air laut.",
+  "Kurs, tarif listrik industri, harga garam, harga air, dan faktor emisi jaringan listrik adalah nilai contoh; ganti dengan data terbaru.",
+  "Kristalisasi memakai model Crystallization WaterTAP (pemanas uap, harga uap bawaan WaterTAP); yield NaCl 80 % dari NaCl yang tersedia.",
+  "Faktor emisi panas 0,25 kg CO2/kWh termal (boiler gas alam) dan kemurnian garam (gipsum ikut mengendap, cairan induk terbawa 5 %) adalah perkiraan kasar.",
+  "Tambak surya (bila dipilih) adalah model sederhana buatan sendiri, bukan WaterTAP: evaporasi bersih 1 m/tahun, efisiensi 70 %, 10 USD/m2."
+ ]
+}

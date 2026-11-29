@@ -40,8 +40,121 @@ def _mg_L(x):
 
 
 def detail_tahap(model_id: str, fs) -> dict[str, Any] | None:
+    if model_id in ZO:
+        return _zo(fs)
     fungsi = {"NF_LAUT": _nf, "RO_PX": _ro, "LSRRO": _lsrro, "MVC": _mvc, "KRISTAL_WT": _kristal}.get(model_id)
     return fungsi(fs) if fungsi else None
+
+
+# ------------------------------------------------------------ zero-order
+ZO = ("KOAG_ZO", "CLARIFIER_ZO", "UF_ZO", "ANTISKALAN_ZO")
+
+
+def _ke(x, satuan) -> float | None:
+    from pyomo.environ import units as pyunits
+    from pyomo.environ import value
+
+    try:
+        return float(value(pyunits.convert(x, to_units=satuan)))
+    except Exception:
+        return None
+
+
+def _faktor_mata_uang(param, c) -> float:
+    """Faktor konversi mata uang parameter (mis. USD_2014/gal) ke mata uang dasar costing: CEPCI dasar / CEPCI tahun data."""
+    import re
+
+    from pyomo.environ import units as pyunits
+    from pyomo.environ import value
+
+    m = re.search(r"USD_(\d{4})", str(pyunits.get_units(param)))
+    if not m:
+        return 1.0
+    return float(value(pyunits.convert(1 * getattr(pyunits, f"USD_{m.group(1)}"), to_units=c.base_currency)))
+
+
+def _tp(tech, nama: str, sub):
+    """Parameter teknologi ZO (Var berindeks subtipe proses)."""
+    v = getattr(tech, nama)
+    return v[sub] if v.is_indexed() else v
+
+
+def _zo(fs) -> dict:
+    from pyomo.environ import units as u
+
+    from core.model_zo import UNIT_ZO, unit_dalam
+
+    c = fs.costing
+    m3_jam = u.m**3 / u.hr
+    unit = []
+    for (nama, kelas, sub, label), b in zip(UNIT_ZO[fs.model_zo], unit_dalam(fs)):
+        sb = b.properties_in[0] if hasattr(b, "properties_in") else b.properties[0]
+        bc = b.costing
+        d = {"nama": nama, "kelas": kelas, "label": label, "Qin": _ke(sb.flow_vol, m3_jam), "rho": _val(sb.dens_mass),
+             "C": _val(bc.capital_cost), "W": _val(b.electricity[0]), "fakt": _val(bc.cost_factor),
+             "mw": _val(sb.flow_mass_comp["H2O"]) * 3600, "ms": _val(sb.flow_mass_comp["tds"]) * 3600,
+             "mss": _val(sb.flow_mass_comp["tss"]) * 3600}
+        tech = getattr(c, b._tech_type) if hasattr(c, b._tech_type) else None
+        sub = b.config.process_subtype
+        if kelas == "CoagulationFlocculationZO":
+            d.update({
+                "dA": _ke(b.alum_dose, u.mg / u.L), "dP": _ke(b.polymer_dose, u.mg / u.L),
+                "rA": _val(b.alum_ratio_in_solution), "rP": _val(b.polymer_ratio_in_solution),
+                "rhoA": _val(b.alum_solution_density), "rhoP": _val(b.polymer_solution_density),
+                "head": _ke(b.chem_pump_head, u.m), "eta": _val(b.eta_chem_pump),
+                "trm": _ke(b.rapid_mix_retention_time, u.s), "tfl": _ke(b.floc_retention_time, u.min),
+                "nrm": _val(b.num_rapid_mixers), "nfl": _val(b.num_floc_mixers),
+                "prm": _val(b.num_rapid_mix_processes), "pfl": _val(b.num_floc_processes),
+                "pco": _val(b.num_coag_processes), "pfi": _val(b.num_floc_injection_processes),
+                "Grm": _val(b.velocity_gradient_rapid_mix), "Gfl": _val(b.velocity_gradient_floc),
+                "mu": _val(b.properties[0].visc_d),
+                "Vrm": _val(b.rapid_mix_basin_vol), "Vfl": _val(b.floc_basin_vol),
+                "mA": _val(b.alum_flow_mass) * 3600, "mP": _val(b.polymer_flow_mass) * 3600,
+                "Wrm": _val(b.power_rapid_mix), "Wfl": _val(b.power_floc),
+                "WA": _val(b.power_alum_addition), "WP": _val(b.power_polymer_addition),
+                "hA": _ke(c.alum_cost, c.base_currency / u.kg), "hP": _ke(c.polymer_cost, c.base_currency / u.kg),
+            })
+            for kunci, par in zip("ABCDEFGH", ("capital_mix_a_parameter", "capital_mix_b_parameter",
+                                               "capital_floc_a_parameter", "capital_floc_b_parameter",
+                                               "capital_coag_inj_a_parameter", "capital_coag_inj_b_parameter",
+                                               "capital_floc_inj_a_parameter", "capital_floc_inj_b_parameter")):
+                d[f"k{kunci}"] = _val(_tp(tech, par, sub))
+            d["fx"] = _faktor_mata_uang(_tp(tech, "capital_mix_b_parameter", sub), c)       # USD_2007 -> USD_2018
+            d.update({"Crm": _ke(bc.cost_rapid_mix, c.base_currency), "Cfl": _ke(bc.cost_floc, c.base_currency),
+                      "Cco": _ke(bc.cost_coag_inj, c.base_currency), "Cfi": _ke(bc.cost_floc_inj, c.base_currency)})
+        elif kelas == "ChemicalAdditionZO":
+            d.update({
+                "dosis": _ke(b.chemical_dosage, u.mg / u.L), "ratio": _val(b.ratio_in_solution),
+                "rhoL": _val(b.solution_density), "mC": _val(b.chemical_flow_mass) * 3600,
+                "QL": _ke(b.chemical_flow_vol[0], u.L / u.hr), "lift": _ke(b.lift_height, u.ft),
+                "ep": _val(b.eta_pump), "em": _val(b.eta_motor),
+                "kA": _val(_tp(tech, "capital_a_parameter", sub)), "kB": _val(_tp(tech, "capital_b_parameter", sub)),
+                "fx": _faktor_mata_uang(_tp(tech, "capital_a_parameter", sub), c), "harga": _ke(c.component(f"{sub}_cost"), c.base_currency / u.kg),
+            })
+        else:
+            d.update({
+                "r": _val(b.recovery_frac_mass_H2O[0]), "Rtss": _val(b.removal_frac_mass_comp[0, "tss"]),
+                "Rtds": _val(b.removal_frac_mass_comp[0, "tds"]), "Ein": _val(b.energy_electric_flow_vol_inlet),
+                "kA": _val(_tp(tech, "capital_a_parameter", sub)), "kB": _val(_tp(tech, "capital_b_parameter", sub)),
+                "Qref": _ke(_tp(tech, "reference_state", sub), m3_jam),
+                "fx": _faktor_mata_uang(_tp(tech, "capital_a_parameter", sub), c),
+                "mwt": _val(b.properties_treated[0].flow_mass_comp["H2O"]) * 3600,
+                "mwb": _val(b.properties_byproduct[0].flow_mass_comp["H2O"]) * 3600,
+                "msst": _val(b.properties_treated[0].flow_mass_comp["tss"]) * 3600,
+            })
+        unit.append(d)
+    g = {n: _val(getattr(c, n)) for n in ("land_cost_percent_FCI", "working_capital_percent_FCI", "salaries_percent_FCI",
+                                          "benefit_percent_of_salary", "maintenance_costs_percent_FCI",
+                                          "laboratory_fees_percent_FCI", "insurance_and_taxes_percent_FCI",
+                                          "utilization_factor", "TPEC", "TIC")}
+    p, w = fs.produk.properties[0], fs.limbah.properties[0] if hasattr(fs, "limbah") else None
+    return {
+        "unit": unit, "glob": g, "rho": unit[0]["rho"],
+        "Cagg": _val(c.aggregate_capital_cost), "TCC": _val(c.total_capital_cost), "TOC": _val(c.total_operating_cost),
+        "flow": {f: _val(v) for f, v in c.aggregate_flow_costs.items()}, "W": _val(c.aggregate_flow_electricity),
+        "Qp": _ke(p.flow_vol, m3_jam), "Qw": _ke(w.flow_vol, m3_jam) if w is not None else 0.0,
+        "tss_p": _mg_L(p.conc_mass_comp["tss"]),
+    }
 
 
 # ------------------------------------------------------------------- NF

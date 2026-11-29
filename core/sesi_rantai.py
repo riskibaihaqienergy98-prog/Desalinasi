@@ -1,7 +1,15 @@
-"""State sesi Mode Rantai yang dipakai bersama halaman Rantai Proses dan Analisis."""
+"""State sesi Mode Rantai yang dipakai bersama halaman Rantai Proses dan Analisis.
+
+s["tahap"] = daftar slot berurutan (posisi 1..n). Setiap slot:
+    {"uid": int unik (kunci widget, ikut berpindah saat slot digeser),
+     "pilihan": [model utama, alternatif...]   (lebih dari satu -> skenario dibandingkan),
+     "input": {model_id: {key export: {value, fixed, lb, ub}}},
+     "opsi": {model_id: {opsi build: nilai}}}
+"""
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 from dataclasses import asdict, replace
 
@@ -14,6 +22,7 @@ from core.preset import Skenario, daftar_preset, muat_preset
 from core.sweep import PelariHangat
 
 BATAS_SKENARIO = 8
+BATAS_TAHAP = 15
 
 
 @st.cache_data(show_spinner=False)
@@ -21,24 +30,45 @@ def katalog(kid: str) -> dict | None:
     return fu.baca_katalog(kid)
 
 
+def _input_model(mid: str, dari: dict | None = None) -> dict | None:
+    """Status input lengkap model (bawaan katalog) ditimpa nilai `dari`; None bila tanpa katalog."""
+    m = rn.MODEL[mid]
+    k = katalog(m.katalog) if m.katalog else None
+    if not k or k.get("status") != "ok":
+        return None
+    dasar = input_awal(k["exports"])
+    for key, nilai in (dari or {}).items():
+        if key in dasar:
+            dasar[key].update(nilai)
+    return dasar
+
+
+def slot_baru(s: dict, mid: str, inp: dict | None = None, opsi: dict | None = None) -> dict:
+    s["uid"] = s.get("uid", 0) + 1
+    slot = {"uid": s["uid"], "pilihan": [mid], "input": {}, "opsi": {mid: dict(opsi or {})}}
+    masukan = _input_model(mid, inp)
+    if masukan is not None:
+        slot["input"][mid] = masukan
+    return slot
+
+
+def pastikan_input(slot: dict, mid: str) -> dict | None:
+    """Input model `mid` pada slot (dibuat dari katalog bila belum ada)."""
+    slot["opsi"].setdefault(mid, {})
+    if mid not in slot["input"]:
+        masukan = _input_model(mid)
+        if masukan is None:
+            return None
+        slot["input"][mid] = masukan
+    return slot["input"][mid]
+
+
 def dari_skenario(sk: Skenario) -> dict:
-    masukan = {}
-    for mid, m in rn.MODEL.items():
-        k = katalog(m.katalog) if m.katalog else None
-        if not k or k.get("status") != "ok":
-            continue
-        dasar = input_awal(k["exports"])
-        for key, nilai in sk.konfig.input_pengguna.get(mid, {}).items():
-            if key in dasar:
-                dasar[key].update(nilai)
-        masukan[mid] = dasar
     lama = st.session_state.get("rantai", {})
-    return {
-        "skenario": sk, "input": masukan, "versi": lama.get("versi", 0) + 1,
-        "pilihan": {kunci: [sk.konfig.model.get(kunci) or rn.model_untuk_tahap(kunci)[0].id] for kunci, _ in rn.TAHAP},
-        "hasil": None, "tanda_hasil": None, "terpilih": 0,
-        "pelari": lama.get("pelari") or PelariHangat(),
-    }
+    s = {"skenario": sk, "versi": lama.get("versi", 0) + 1, "uid": lama.get("uid", 0),
+         "hasil": None, "tanda_hasil": None, "terpilih": 0, "pelari": lama.get("pelari") or PelariHangat()}
+    s["tahap"] = [slot_baru(s, t.model, t.input, t.opsi) for t in sk.konfig.tahap]
+    return s
 
 
 def keadaan() -> dict:
@@ -47,25 +77,39 @@ def keadaan() -> dict:
     return st.session_state["rantai"]
 
 
-def konfigurasi_run(s: dict, model: dict[str, str] | None = None) -> rn.KonfigurasiRantai:
-    """KonfigurasiRantai untuk satu kombinasi model (default: model pertama tiap tahap)."""
-    sk: Skenario = s["skenario"]
-    model = model or {k: v[0] for k, v in s["pilihan"].items()}
-    masukan = {}
-    for mid in set(sum(s["pilihan"].values(), [])) | set(model.values()):
-        m = rn.MODEL[mid]
-        if mid not in s["input"]:
-            continue
+def model_utama(s: dict) -> tuple[str, ...]:
+    return tuple(slot["pilihan"][0] for slot in s["tahap"])
+
+
+def daftar_kombinasi(s: dict) -> list[tuple[str, ...]]:
+    """Semua kombinasi model (satu per posisi) dari pilihan tiap slot."""
+    return [tuple(k) for k in itertools.product(*[slot["pilihan"] for slot in s["tahap"]])]
+
+
+def _spesifikasi(slot: dict, mid: str) -> rn.SpesifikasiTahap:
+    m = rn.MODEL[mid]
+    masukan = pastikan_input(slot, mid) or {}
+    if masukan:
         nama = {e["key"]: e["name"] for e in katalog(m.katalog)["exports"]}
-        masukan[mid] = {key: v for key, v in s["input"][mid].items() if nama.get(key) not in m.terkunci}
-    return replace(sk.konfig, model=dict(model), input_pengguna=masukan)
+        masukan = {key: dict(v) for key, v in masukan.items() if nama.get(key) not in m.terkunci}
+    return rn.SpesifikasiTahap(mid, masukan, dict(slot["opsi"].get(mid, {})))
+
+
+def konfigurasi_run(s: dict, model: tuple[str, ...] | None = None) -> rn.KonfigurasiRantai:
+    """KonfigurasiRantai untuk satu kombinasi model (default: model utama tiap slot)."""
+    sk: Skenario = s["skenario"]
+    model = tuple(model or model_utama(s))
+    if len(model) != len(s["tahap"]):
+        model = model_utama(s)
+    return replace(sk.konfig, tahap=[_spesifikasi(slot, mid) for slot, mid in zip(s["tahap"], model)])
 
 
 def tanda(s: dict) -> str:
-    k = konfigurasi_run(s)
-    data = json.dumps({"ion": k.ion_mg_L, "basis": k.debit_basis_m3_jam, "pilihan": s["pilihan"],
-                       "inp": k.input_pengguna, "opsi": k.opsi_pengguna, "param": asdict(k.param)},
-                      sort_keys=True, default=str)
+    k = s["skenario"].konfig
+    tahap = [{"pilihan": slot["pilihan"],
+              "spes": [asdict(_spesifikasi(slot, mid)) for mid in slot["pilihan"]]} for slot in s["tahap"]]
+    data = json.dumps({"ion": k.ion_mg_L, "tss": k.tss_mg_L, "basis": k.debit_basis_m3_jam, "tahap": tahap,
+                       "param": asdict(k.param)}, sort_keys=True, default=str)
     return hashlib.sha256(data.encode()).hexdigest()
 
 

@@ -41,18 +41,21 @@ VARIAN = {"RO_PX": ("RO", {"ERD_type": "pressure_exchanger"}), "RO_NOERD": ("RO"
 RANTAI = ("NF_LAUT",)
 # Model tanpa `_ui.py` WaterTAP: FlowsheetInterface buatan sendiri.
 KUSTOM = {"KRISTAL_WT": "core.model_kristal", "MD_PEM": "core.model_md"}
+# Unit zero-order pretreatment (core.model_zo.buat_interface(id)).
+ZO = ("KOAG_ZO", "CLARIFIER_ZO", "UF_ZO", "ANTISKALAN_ZO")
 
 
 def katalog_rantai(mid: str) -> dict:
     """Katalog model rantai setelah digeser ke kondisi preset Skema 3 (air laut)."""
     sys.path.insert(0, str(AKAR))
-    from core.preset import muat_preset
+    from core.preset import PRESET_DEFAULT, muat_preset
     from core.rantai import MODEL, aliran_air_laut, jalankan_tahap
 
-    s = muat_preset("Skema 3 (default)")
+    s = muat_preset(PRESET_DEFAULT)
+    spes = next(t for t in s.konfig.tahap if t.model == mid)
     umpan = aliran_air_laut(s.konfig.debit_basis_m3_jam, s.konfig.ion_mg_L)
     t0 = time.perf_counter()
-    h = jalankan_tahap(mid, umpan, s.konfig.input_pengguna.get(mid, {}), s.konfig.opsi_pengguna.get(mid, {}), s.konfig.param)
+    h = jalankan_tahap(mid, umpan, spes.input, spes.opsi, s.konfig.param)
     if not h.sukses:
         raise RuntimeError(h.pesan)
     return {"id": mid, "modul": f"core.rantai:{mid}", "nama": MODEL[mid].nama, "deskripsi": MODEL[mid].keterangan,
@@ -80,6 +83,10 @@ def katalog_satu(fid: str) -> dict:
         sys.path.insert(0, str(AKAR))
         induk, nama_modul = fid, KUSTOM[fid]
         fsi = import_module(nama_modul).buat_interface()
+    elif fid in ZO:
+        sys.path.insert(0, str(AKAR))
+        induk, nama_modul = fid, f"core.model_zo:{fid}"
+        fsi = import_module("core.model_zo").buat_interface(fid)
     else:
         induk, opsi_varian = VARIAN.get(fid, (fid, {}))
         nama_modul = FLOWSHEET[induk]

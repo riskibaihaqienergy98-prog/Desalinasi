@@ -7,7 +7,6 @@ dikunjungi berurutan "ular" (serpentine) agar jarak antar titik kecil.
 from __future__ import annotations
 
 import copy
-import itertools
 import json
 import math
 import time
@@ -17,10 +16,6 @@ from typing import Callable
 from core import flowsheet_ui as fu
 from core import rantai as rn
 from core.ekonomi import ParameterEkonomi, RingkasanPlant, hitung_plant
-
-SINGKAT = {"NF_LAUT": "NF", "LEWATI_PRE": "–", "RO_PX": "RO-PX", "RO_PAT": "RO-PAT", "RO_NOERD": "RO",
-           "LSRRO": "LSRRO", "OARO": "OARO", "LEWATI_PEM": "–", "MVC": "MVC", "KRISTAL_SEDERHANA": "Kristal",
-           "KRISTAL_WT": "Kristalisator", "TAMBAK_SURYA": "Tambak", "ED_PEM": "ED", "MD_PEM": "MD"}
 
 METRIK = {
     "biaya_bersih_per_t_rp": ("Biaya bersih per ton NaCl", "Rp/t"),
@@ -68,14 +63,9 @@ def ringkasan_ke_metrik(p: RingkasanPlant) -> dict[str, float]:
 
 
 # ------------------------------------------------------------- skenario
-def daftar_kombinasi(pilihan: dict[str, list[str]]) -> list[dict[str, str]]:
-    kunci = [k for k, _ in rn.TAHAP]
-    daftar = [pilihan.get(k) or [rn.model_untuk_tahap(k)[0].id] for k in kunci]
-    return [dict(zip(kunci, kombinasi)) for kombinasi in itertools.product(*daftar)]
-
-
-def label_skenario(model: dict[str, str]) -> str:
-    return " → ".join(SINGKAT.get(model[k], model[k]) for k, _ in rn.TAHAP if not model[k].startswith("LEWATI"))
+def label_skenario(model) -> str:
+    """Nama skenario dari id model per posisi, mis. "Koag-flok → Clarifier → UF → NF → RO-PX → ..."."""
+    return " → ".join(rn.MODEL[m].singkat if m in rn.MODEL else m for m in model if not rn.lewati(m)) or "–"
 
 
 # ---------------------------------------------------------- pelari hangat
@@ -122,6 +112,7 @@ class Sumbu:
     satuan: str
     nilai: tuple[float, ...]
     model_id: str | None = None
+    posisi: int | None = None   # indeks tahap (0 = tahap 1) untuk jenis "input"
 
     @property
     def butuh_wattertap(self) -> bool:
@@ -147,8 +138,11 @@ def _terapkan_sumbu(konfig: rn.KonfigurasiRantai, ek: ParameterEkonomi, target: 
                     sumbu: Sumbu, v: float):
     if sumbu.jenis == "input":
         konfig = copy.deepcopy(konfig)
-        lama = konfig.input_pengguna.setdefault(sumbu.model_id, {}).get(sumbu.nama, {})
-        konfig.input_pengguna[sumbu.model_id][sumbu.nama] = {**lama, "value": v, "fixed": True}
+        posisi = sumbu.posisi
+        if posisi is None:      # kompatibel: tahap pertama yang memakai model ini
+            posisi = next(i for i, t in enumerate(konfig.tahap) if t.model == sumbu.model_id)
+        t = konfig.tahap[posisi]
+        t.input[sumbu.nama] = {**t.input.get(sumbu.nama, {}), "value": v, "fixed": True}
     elif sumbu.jenis == "param":
         konfig = replace(konfig, param=replace(konfig.param, **{sumbu.nama: v}))
     elif sumbu.jenis == "ekonomi":
@@ -160,7 +154,8 @@ def _terapkan_sumbu(konfig: rn.KonfigurasiRantai, ek: ParameterEkonomi, target: 
 
 
 def _kunci_proses(k: rn.KonfigurasiRantai) -> str:
-    return json.dumps({"inp": k.input_pengguna, "param": asdict(k.param), "model": k.model}, sort_keys=True, default=float)
+    return json.dumps({"tahap": [asdict(t) for t in k.tahap], "param": asdict(k.param), "tss": k.tss_mg_L,
+                       "ion": k.ion_mg_L, "basis": k.debit_basis_m3_jam}, sort_keys=True, default=float)
 
 
 def sweep_rantai(konfig: rn.KonfigurasiRantai, ek: ParameterEkonomi, target: float, sumbu1: Sumbu,
@@ -195,7 +190,7 @@ def sweep_rantai(konfig: rn.KonfigurasiRantai, ek: ParameterEkonomi, target: flo
         if r.sukses:
             try:
                 b.update(ringkasan_ke_metrik(hitung_plant(r, tg, k.debit_basis_m3_jam, e)))
-                b.update({f"SEC {h.nama_model}": h.sec_kwh_m3 for h in r.tahap if h.sec_kwh_m3 is not None})
+                b.update({f"SEC {rn.label_tahap(h)}": h.sec_kwh_m3 for h in r.tahap if h.sec_kwh_m3 is not None})
             except ValueError as exc:
                 b.update(sukses=False, pesan=str(exc))
         baris.append(b)

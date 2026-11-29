@@ -1,7 +1,8 @@
-"""Mode Rantai Proses — air laut -> NF -> SWRO -> LSRRO -> MVC -> kristalisasi -> NaCl.
+"""Mode Rantai Proses — air laut -> tahap 1 -> ... -> tahap n -> NaCl (urutan tahap bebas).
 
-Tahap 3: rantai dasar. Tahap 4: satu atau lebih model per tahap -> beberapa skenario
-dibandingkan, lalu satu skenario dipilih untuk detail (dan laporan PDF).
+Susunan tahap diatur pengguna (tambah, hapus, geser, ganti model). Satu posisi boleh berisi lebih
+dari satu model untuk dibandingkan -> beberapa skenario, lalu satu skenario dipilih untuk detail,
+laporan PDF, dan Excel.
 """
 from __future__ import annotations
 
@@ -18,13 +19,16 @@ from core import sesi_rantai as sr
 from core.ekonomi import ParameterEkonomi, hitung_plant
 from core.form_input import form_input, form_opsi
 from core.preset import Skenario, dari_json, daftar_preset, ke_json, muat_preset
-from core.sweep import daftar_kombinasi, label_skenario
+from core.sweep import label_skenario
 from core.tampilan import format_angka, kunci_solver, status_solver
 from core.terjemahan import t
 
 ION_LABEL = {"Na_+": "Na⁺", "K_+": "K⁺", "Ca_2+": "Ca²⁺", "Mg_2+": "Mg²⁺",
              "SO4_2-": "SO₄²⁻", "HCO3_-": "HCO₃⁻", "Cl_-": "Cl⁻"}
 OPSI_OTOMATIS = {"FeedNaClConcentration", "FeedFlowRate"}
+ID_PILIH = [m.id for k, _ in rn.KELOMPOK for m in rn.model_untuk_kelompok(k)]
+ID_TAMBAH = [x for x in ID_PILIH if not rn.lewati(x)]
+TERUSKAN = {"produk": "air terolah / permeat", "konsentrat": "konsentrat / brine"}
 
 
 def rp(x: float) -> str:
@@ -36,12 +40,17 @@ def rp(x: float) -> str:
     return f"Rp {format_angka(x, 0)}"
 
 
+def label_model(mid: str) -> str:
+    m = rn.MODEL[mid]
+    return f"{rn.NAMA_KELOMPOK[m.kelompok]} · {m.nama}"
+
+
 # ------------------------------------------------------------------ header
 st.title("Rantai Proses")
 st.caption(
-    "Rantai produksi garam dari air laut. Setiap tahap memakai model WaterTAP dengan input gaya "
-    "WaterTAP; umpan tiap tahap diisi otomatis dari tahap sebelumnya. Pilih lebih dari satu model "
-    "per tahap untuk membandingkan skenario."
+    "Rantai produksi garam dari air laut dengan **urutan tahap bebas**: setiap posisi boleh diisi model apa pun "
+    "(pretreatment zero-order, NF, SWRO, LSRRO, MVC, kristalisator, ...). Umpan tiap tahap diisi otomatis dari "
+    "tahap sebelumnya. Isi satu posisi dengan lebih dari satu model untuk membandingkan skenario."
 )
 if not status_solver().tersedia:
     st.error("Solver IPOPT belum tersedia. Buka halaman Beranda untuk melihat log.")
@@ -68,8 +77,44 @@ with k3.popover("Muat file", icon=":material/upload_file:"):
 if sk.deskripsi:
     st.caption(sk.deskripsi)
 
+
+# ------------------------------------------------- callback susunan tahap
+def _ubah_utama(slot: dict, kunci: str) -> None:
+    baru = st.session_state[kunci]
+    slot["pilihan"] = [baru] + [x for x in slot["pilihan"][1:] if x != baru]
+    sr.pastikan_input(slot, baru)
+
+
+def _ubah_alternatif(slot: dict, kunci: str) -> None:
+    alt = [x for x in st.session_state[kunci] if x != slot["pilihan"][0]]
+    slot["pilihan"] = [slot["pilihan"][0]] + alt
+    for x in alt:
+        sr.pastikan_input(slot, x)
+
+
+def _geser(i: int, arah: int) -> None:
+    t_ = s["tahap"]
+    t_[i], t_[i + arah] = t_[i + arah], t_[i]
+
+
+def _hapus(i: int) -> None:
+    s["tahap"].pop(i)
+
+
+def _tambah(kunci_model: str, kunci_posisi: str) -> None:
+    posisi = int(st.session_state[kunci_posisi])
+    s["tahap"].insert(posisi - 1, sr.slot_baru(s, st.session_state[kunci_model]))
+
+
+def judul_slot(i: int, slot: dict) -> str:
+    m = rn.MODEL[slot["pilihan"][0]]
+    tambahan = f" (+{len(slot['pilihan']) - 1})" if len(slot["pilihan"]) > 1 else ""
+    return f"{i + 1} · {m.singkat if not rn.lewati(m.id) else 'Lewati'}{tambahan}"
+
+
 # ------------------------------------------------------------------ tab input
-tab = st.tabs(["Umpan & target"] + [j for _, j in rn.TAHAP] + ["Ekonomi & lingkungan"])
+tab = st.tabs(["Umpan & target", "Susunan tahap"] + [judul_slot(i, sl) for i, sl in enumerate(s["tahap"])]
+              + ["Ekonomi & lingkungan"])
 
 with tab[0]:
     st.subheader("Komposisi air laut (mg/L)")
@@ -77,6 +122,10 @@ with tab[0]:
     for i, ion in enumerate(rn.ION_NF):
         k.ion_mg_L[ion] = kol[i % 4].number_input(ION_LABEL[ion], min_value=0.0, value=float(k.ion_mg_L.get(ion, 0.0)),
                                                   step=1.0, key=f"ion_{ion}_{v}")
+    k.tss_mg_L = kol[len(rn.ION_NF) % 4].number_input(
+        "TSS (mg/L)", min_value=0.0, max_value=5000.0, value=float(k.tss_mg_L), step=1.0, key=f"tss_{v}",
+        help="Padatan tersuspensi. Disisihkan oleh unit pretreatment (clarifier, UF, cartridge); tahap membran memberi "
+             "peringatan bila TSS umpannya > 1 mg/L.")
     total = sum(k.ion_mg_L.values())
     cl_seimbang = rn.cl_neraca_muatan(k.ion_mg_L)
 
@@ -102,16 +151,72 @@ with tab[0]:
     st.caption("Jumlah train dihitung otomatis agar produksi NaCl sama dengan target. "
                "Setiap tahap dimodelkan sebagai modul identik yang dipasang paralel.")
 
+with tab[1]:
+    st.caption("Atur urutan tahap dari air laut (atas) sampai produk (bawah). Aliran yang diteruskan ke tahap "
+               "berikutnya mengikuti jenis model: **pretreatment & NF** meneruskan air terolah/permeat (limbahnya "
+               "dibuang), **RO, LSRRO, OARO, ED, MD, MVC, kristalisator** meneruskan konsentrat/brine (air tawarnya "
+               "menjadi produk). Kolom *Bandingkan dengan* membuat skenario tambahan untuk posisi itu.")
+    n_tahap = len(s["tahap"])
+    for i, slot in enumerate(s["tahap"]):
+        uid = slot["uid"]
+        tampil = "visible" if i == 0 else "collapsed"
+        c = st.columns([0.35, 3.6, 3.0, 0.5, 0.5, 0.5], vertical_alignment="bottom")
+        c[0].markdown(f"**{i + 1}**")
+        ku = f"slot_{uid}_{v}"
+        c[1].selectbox("Model", ID_PILIH, index=ID_PILIH.index(slot["pilihan"][0]), key=ku, format_func=label_model,
+                       on_change=_ubah_utama, args=(slot, ku), label_visibility=tampil)
+        ka = f"alt_{uid}_{v}"
+        c[2].multiselect("Bandingkan dengan (opsional)", ID_PILIH, default=slot["pilihan"][1:], key=ka,
+                         format_func=label_model, on_change=_ubah_alternatif, args=(slot, ka), placeholder="—",
+                         label_visibility=tampil)
+        c[3].button("↑", key=f"naik_{uid}_{v}", on_click=_geser, args=(i, -1), disabled=i == 0, help="Geser ke atas")
+        c[4].button("↓", key=f"turun_{uid}_{v}", on_click=_geser, args=(i, 1), disabled=i == n_tahap - 1,
+                    help="Geser ke bawah")
+        c[5].button("✕", key=f"hapus_{uid}_{v}", on_click=_hapus, args=(i,), disabled=n_tahap == 1, help="Hapus tahap")
 
-def _form_model(mid: str) -> None:
+    c = st.columns([3.6, 1.2, 1.4], vertical_alignment="bottom")
+    km, kp = f"tambah_model_{v}", f"tambah_posisi_{v}_{n_tahap}"
+    c[0].selectbox("Tambah tahap", ID_TAMBAH, key=km, format_func=label_model)
+    c[1].number_input("di posisi", 1, n_tahap + 1, n_tahap + 1, key=kp)
+    c[2].button("Tambah tahap", icon=":material/add:", on_click=_tambah, args=(km, kp),
+                disabled=n_tahap >= sr.BATAS_TAHAP, width="stretch")
+
+    utama = sr.model_utama(s)
+    st.markdown("**Diagram alir (model utama):** Air laut → " + " → ".join(
+        f"{i + 1}. {rn.MODEL[mid].singkat}" for i, mid in enumerate(utama) if not rn.lewati(mid)) + " → NaCl")
+    st.dataframe(pd.DataFrame([
+        {"Tahap": i + 1, "Model": rn.MODEL[mid].nama, "Kelompok": rn.NAMA_KELOMPOK[rn.MODEL[mid].kelompok],
+         "Diteruskan ke tahap berikut": "–" if rn.lewati(mid) else TERUSKAN[rn.MODEL[mid].teruskan],
+         "Alternatif": ", ".join(rn.MODEL[x].singkat for x in slot["pilihan"][1:]) or "–"}
+        for i, (mid, slot) in enumerate(zip(utama, s["tahap"]))
+    ]), hide_index=True, width="stretch")
+    for tingkat, pesan in rn.periksa_urutan(utama):
+        {"error": st.error, "warning": st.warning, "info": st.info}[tingkat](pesan)
+
+sudah_tampil: set[str] = set()   # parameter rantai global hanya dirender sekali per run
+
+
+def _param_global(nama: str, i: int) -> bool:
+    """True bila blok parameter global `nama` belum dirender pada run ini."""
+    if nama in sudah_tampil:
+        st.caption(f"Parameter {nama} berlaku untuk semua tahap sejenis dan diatur pada tab tahap sebelumnya.")
+        return False
+    sudah_tampil.add(nama)
+    return True
+
+
+def _form_model(slot: dict, mid: str, i: int) -> None:
     m = rn.MODEL[mid]
+    uid = slot["uid"]
     st.caption(m.keterangan)
-    if mid == "MVC":
+    if rn.lewati(mid):
+        return
+    if mid == "MVC" and _param_global("MVC", i):
         k.param = replace(k.param, target_brine_mvc=st.number_input(
             "Target salinitas brine keluar MVC (fraksi massa TDS)", 0.05, 0.30,
             float(k.param.target_brine_mvc), 0.01, key=f"brine_{v}",
             help="Recovery MVC dihitung otomatis dari salinitas umpan dan target ini. NaCl jenuh ≈ 0,264."))
-    if m.tahap == "kristal":
+    if m.kelompok == "kristal" and _param_global("kristalisasi", i):
         st.markdown("**Parameter kristalisasi** (berlaku untuk semua model kristalisasi)")
         c = st.columns(2)
         k.param = replace(
@@ -121,7 +226,7 @@ def _form_model(mid: str) -> None:
             cairan_terbawa=c[1].number_input("Cairan induk terbawa (fraksi massa kristal) — untuk kemurnian", 0.0, 0.5,
                                              float(k.param.cairan_terbawa), 0.01, key=f"terbawa_{v}"),
         )
-    if mid == "KRISTAL_SEDERHANA":
+    if mid == "KRISTAL_SEDERHANA" and _param_global("kristalisasi sederhana", i):
         st.warning("Model sederhana berbasis ASUMSI (pembanding cepat).", icon=":material/info:")
         c = st.columns(3)
         k.param = replace(
@@ -132,7 +237,7 @@ def _form_model(mid: str) -> None:
                                                           float(k.param.capex_kristal_usd_per_t_thn), 10.0, key=f"ckr_{v}"),
             fraksi_bittern=c[2].number_input("TDS bittern (fraksi)", 0.27, 0.45, float(k.param.fraksi_bittern), 0.01, key=f"bit_{v}"),
         )
-    if mid == "TAMBAK_SURYA":
+    if mid == "TAMBAK_SURYA" and _param_global("tambak surya", i):
         st.warning("Model sederhana buatan sendiri, **bukan WaterTAP**. Semua parameter ASUMSI — ganti dengan data "
                    "iklim dan biaya lokasi.", icon=":material/info:")
         c = st.columns(5)
@@ -154,32 +259,29 @@ def _form_model(mid: str) -> None:
     if not kat or kat.get("status") != "ok":
         st.error(f"Katalog {m.katalog} belum tersedia.")
         return
+    masukan = sr.pastikan_input(slot, mid)
     opsi = {n: o for n, o in kat.get("build_options", {}).items() if n not in OPSI_OTOMATIS and n != "ERD_type"}
     if opsi:
         st.markdown("**Opsi konfigurasi**")
-        pilih = k.opsi_pengguna.setdefault(mid, {})
-        pilih.update(form_opsi(m.fid, opsi, pilih, kunci=lambda nama: f"op_{mid}_{nama}_{v}"))
+        pilih = slot["opsi"].setdefault(mid, {})
+        pilih.update(form_opsi(m.fid, opsi, pilih, kunci=lambda nama: f"op_{mid}_{nama}_{uid}_{v}"))
         if mid == "LSRRO":
             st.caption("🔒 Konsentrasi dan debit umpan LSRRO diisi otomatis dari brine tahap sebelumnya.")
-    mode = st.segmented_control("Tampilan input", ["Ringkas", "Lengkap"], default="Ringkas", key=f"mode_{mid}_{v}")
-    form_input(f"rt_{mid}", m.katalog, kat["exports"], s["input"][mid], v, set(m.terkunci), mode or "Ringkas")
+    mode = st.segmented_control("Tampilan input", ["Ringkas", "Lengkap"], default="Ringkas", key=f"mode_{mid}_{uid}_{v}")
+    form_input(f"rt_{mid}_{uid}", m.katalog, kat["exports"], masukan, v, set(m.terkunci), mode or "Ringkas")
 
 
-for (kunci_tahap, judul), tb in zip(rn.TAHAP, tab[1:-1]):
+for i, (slot, tb) in enumerate(zip(s["tahap"], tab[2:-1])):
     with tb:
-        ids = [m.id for m in rn.model_untuk_tahap(kunci_tahap)]
-        dipilih = st.multiselect(
-            "Model (pilih satu atau lebih untuk dibandingkan)", ids,
-            default=[x for x in s["pilihan"].get(kunci_tahap, ids[:1]) if x in ids] or ids[:1],
-            format_func=lambda x: rn.MODEL[x].nama, key=f"model_{kunci_tahap}_{v}",
-        )
-        s["pilihan"][kunci_tahap] = dipilih or ids[:1]
-        if len(s["pilihan"][kunci_tahap]) == 1:
-            _form_model(s["pilihan"][kunci_tahap][0])
+        st.markdown(f"**Tahap {i + 1}** — diteruskan ke tahap berikut: "
+                    f"{TERUSKAN[rn.MODEL[slot['pilihan'][0]].teruskan] if not rn.lewati(slot['pilihan'][0]) else '–'}. "
+                    "Ganti model atau urutan di tab **Susunan tahap**.")
+        if len(slot["pilihan"]) == 1:
+            _form_model(slot, slot["pilihan"][0], i)
         else:
-            for sub, mid in zip(st.tabs([rn.MODEL[x].nama for x in s["pilihan"][kunci_tahap]]), s["pilihan"][kunci_tahap]):
+            for sub, mid in zip(st.tabs([rn.MODEL[x].nama for x in slot["pilihan"]]), slot["pilihan"]):
                 with sub:
-                    _form_model(mid)
+                    _form_model(slot, mid, i)
 
 with tab[-1]:
     e = sk.ekonomi
@@ -201,20 +303,20 @@ with tab[-1]:
     )
 
 # ---------------------------------------------------------- jalankan & simpan
-kombinasi = daftar_kombinasi(s["pilihan"])
+kombinasi = sr.daftar_kombinasi(s)
 konfig = sr.konfigurasi_run(s)
-k.model = dict(konfig.model)
 terlalu_banyak = len(kombinasi) > sr.BATAS_SKENARIO
+kosong = not s["tahap"]
 c1, c2, c3 = st.columns([1, 1, 2], vertical_alignment="center")
 jalan = c1.button("Jalankan rantai" if len(kombinasi) == 1 else f"Jalankan {len(kombinasi)} skenario",
-                  type="primary", icon=":material/play_arrow:", disabled=terlalu_banyak)
+                  type="primary", icon=":material/play_arrow:", disabled=terlalu_banyak or kosong)
 c2.download_button("Unduh konfigurasi (JSON)", ke_json(replace(sk, konfig=konfig)),
                    file_name="konfigurasi_rantai.json", mime="application/json", icon=":material/save:")
 if terlalu_banyak:
     c3.error(f"{len(kombinasi)} kombinasi melebihi batas {sr.BATAS_SKENARIO}. Kurangi pilihan model.")
 else:
-    c3.caption(f"{len(kombinasi)} skenario. Tahap yang sama antarskenario dihitung sekali; run pertama ±3–4 menit, "
-               "run berikutnya lebih cepat karena model disimpan (warm start).")
+    c3.caption(f"{len(s['tahap'])} tahap, {len(kombinasi)} skenario. Tahap yang sama antarskenario dihitung sekali; "
+               "run pertama ±3–5 menit, run berikutnya lebih cepat karena model disimpan (warm start).")
 
 if jalan:
     hasil_semua = []
@@ -283,9 +385,9 @@ if len(daftar) > 1:
 label, model_terpilih, r = sr.hasil_terpilih(s)
 st.subheader(f"Skenario: {label}")
 st.dataframe(pd.DataFrame([
-    {"Tahap": judul, "Model": h.nama_model, "Status": "✅" if h.sukses else "❌",
+    {"Tahap": h.posisi or i + 1, "Model": h.nama_model, "Status": "✅" if h.sukses else "❌",
      "Waktu (detik)": format_angka(h.waktu_detik, 1), "Pesan": h.pesan}
-    for (_, judul), h in zip(rn.TAHAP, r.tahap)
+    for i, h in enumerate(r.tahap)
 ]), hide_index=True, width="stretch")
 if not r.sukses:
     st.error(r.pesan)
@@ -311,7 +413,11 @@ m = st.columns(4)
 m[0].metric("Daya listrik", f"{format_angka(p.daya_mw, 1)} MW")
 m[1].metric("Emisi CO₂", f"{format_angka(p.co2_t_thn, 0)} t/thn", help="Listrik + panas (uap), memakai faktor emisi di tab Ekonomi.")
 m[2].metric("Bittern", f"{format_angka(p.bittern_m3_thn / 365, 0)} m³/hari")
-m[3].metric("Konsentrat NF dibuang", f"{format_angka(p.konsentrat_nf_m3_thn / 365, 0)} m³/hari")
+buangan = p.konsentrat_nf_m3_thn + p.limbah_pretreatment_m3_thn + p.brine_buang_m3_thn
+m[3].metric("Buangan cair", f"{format_angka(buangan / 365, 0)} m³/hari",
+            help=f"Konsentrat NF {format_angka(p.konsentrat_nf_m3_thn / 365, 0)} m³/hari · limbah pretreatment "
+                 f"(lumpur/backwash) {format_angka(p.limbah_pretreatment_m3_thn / 365, 0)} m³/hari · brine keluar plant "
+                 f"{format_angka(p.brine_buang_m3_thn / 365, 0)} m³/hari.")
 m = st.columns(4)
 m[0].metric("Kemurnian NaCl (perkiraan)", "–" if p.kemurnian_persen is None else f"{format_angka(p.kemurnian_persen, 1)} %",
             help="Perkiraan kasar: gipsum ikut mengendap + cairan induk yang menempel pada kristal (ASUMSI).")
@@ -323,6 +429,9 @@ m[3].metric("Luas tambak surya", "–" if p.luas_tambak_ha is None else f"{forma
 # ---- Sankey aliran massa (t/jam, skala plant)
 f = p.faktor
 node, link = ["Air laut"], {"source": [], "target": [], "value": [], "label": []}
+TUJUAN = {"air_tawar": "Air tawar", "limbah": "Limbah / konsentrat dibuang", "brine": "Brine keluar plant",
+          "bittern": "Bittern", "penguapan": "Penguapan ke atmosfer", "diluat": "Diluat (payau)",
+          "proses": "Aliran keluar lain"}
 
 
 def _id(n):
@@ -339,46 +448,37 @@ def _hub(a, b, kg_jam):
         link["label"].append(f"{format_angka(kg_jam * f / 1000, 1)} t/jam")
 
 
-def _tujuan_produk(a) -> str:
-    if a.nama.startswith("Penguapan"):
-        return "Penguapan ke atmosfer"
-    if a.nama.startswith("Diluat"):
-        return "Diluat ED (payau)"
-    return "Air tawar"
-
-
 asal = "Air laut"
 for h in r.tahap:
-    if h.model_id.startswith("LEWATI"):
+    if rn.lewati(h.model_id):
         continue
-    nama = h.nama_model.split(" (")[0]
+    nama = f"{h.posisi}. {h.nama_model.split(' (')[0]}"
     _hub(asal, nama, h.umpan.massa_kg_jam)
-    if h.tahap == "pretreatment":
-        _hub(nama, "Konsentrat NF (dibuang)", h.konsentrat.massa_kg_jam)
-        asal = nama
-    elif h.tahap == "kristal":
+    if h.kristal_kg_jam:
         _hub(nama, "NaCl (kristal)", h.kristal_kg_jam)
-        _hub(nama, "Bittern", h.konsentrat.massa_kg_jam)
-        _hub(nama, _tujuan_produk(h.produk), h.produk.massa_kg_jam)
-    else:
-        _hub(nama, _tujuan_produk(h.produk), h.produk.massa_kg_jam)
+    lanjut = rn.aliran_ke_tahap_berikut(h) if h is not r.tahap[-1] else None
+    for a in (h.produk, h.konsentrat):
+        if a is not None and a is not lanjut:
+            _hub(nama, TUJUAN.get(a.jenis, a.nama), a.massa_kg_jam)
+    if lanjut is not None:
         asal = nama
 fig = go.Figure(go.Sankey(
     node={"label": node, "pad": 18, "thickness": 16},
     link={**link, "hovertemplate": "%{source.label} → %{target.label}<br>%{value:.1f} t/jam<extra></extra>"},
 ))
-fig.update_layout(title="Aliran massa plant (t/jam)", height=420, margin={"l": 10, "r": 10, "t": 40, "b": 10})
+fig.update_layout(title="Aliran massa plant (t/jam)", height=460, margin={"l": 10, "r": 10, "t": 40, "b": 10})
 st.plotly_chart(fig, width="stretch")
 
 # ---- tabel aliran
 baris = []
 for h in r.tahap:
     for a in (h.produk, h.konsentrat):
-        if a is None or h.model_id.startswith("LEWATI"):
+        if a is None or rn.lewati(h.model_id):
             continue
-        baris.append({"Tahap": h.nama_model, "Aliran": a.nama, "Debit (m³/jam)": a.debit * f,
+        baris.append({"Tahap": rn.label_tahap(h), "Aliran": a.nama, "Debit (m³/jam)": a.debit * f,
                       "Air (t/jam)": a.air_kg_jam * f / 1000, "TDS (t/jam)": a.tds_kg_jam * f / 1000,
-                      "Konsentrasi (g/L)": a.konsentrasi_g_L, "Fraksi massa TDS (%)": 100 * a.fraksi_massa})
+                      "Konsentrasi (g/L)": a.konsentrasi_g_L, "Fraksi massa TDS (%)": 100 * a.fraksi_massa,
+                      "TSS (mg/L)": a.tss_mg_L})
 st.subheader("Aliran")
 st.dataframe(pd.DataFrame(baris).style.format(precision=2, thousands=".", decimal=","), hide_index=True, width="stretch")
 
@@ -410,9 +510,9 @@ st.dataframe(rinci.style.format(precision=2, thousands=".", decimal=","), hide_i
 # ---- detail tiap tahap
 st.subheader("Detail model per tahap")
 for h in r.tahap:
-    if h.model_id.startswith("LEWATI"):
+    if rn.lewati(h.model_id):
         continue
-    with st.expander(h.nama_model):
+    with st.expander(rn.label_tahap(h)):
         c = st.columns(4)
         c[0].metric("SEC (WaterTAP)", "–" if h.sec_kwh_m3 is None else f"{format_angka(h.sec_kwh_m3, 2)} kWh/m³")
         c[1].metric("LCOW (WaterTAP)", "–" if h.lcow_usd_m3 is None else f"{format_angka(h.lcow_usd_m3, 3)} USD/m³",
@@ -482,9 +582,10 @@ if s.get("laporan"):
 # ---------------------------------------------------------- Excel perhitungan
 st.divider()
 st.header("Excel perhitungan equipment")
-st.caption("Workbook .xlsx berisi input, rumus, dan output tiap tahap (NF, SWRO, LSRRO, MVC, kristalisator), jumlah stage & elemen "
-           "equipment, ekonomi, dan ringkasan overall. Rumusnya hidup (bisa diubah di Excel) dan tiap baris dibandingkan dengan "
-           f"hasil WaterTAP. Dibuat dari hasil run skenario terpilih: **{label}**.")
+st.caption("Workbook .xlsx berisi input, rumus, dan output tiap tahap (pretreatment zero-order, NF, SWRO, LSRRO, MVC, "
+           "kristalisator), jumlah stage & elemen equipment, ekonomi, ringkasan overall, BOM, dan sumber harga. Rumusnya "
+           "hidup (bisa diubah di Excel) dan tiap baris dibandingkan dengan hasil WaterTAP. Dibuat dari hasil run "
+           f"skenario terpilih: **{label}**.")
 from core.excel_perhitungan import alasan_tidak_didukung  # noqa: E402
 
 alasan_excel = alasan_tidak_didukung(r)

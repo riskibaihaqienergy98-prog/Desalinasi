@@ -134,6 +134,40 @@ def test_rantai_opsi_memakai_form_bersama():
     assert any("Keterbatasan WaterTAP" in c.value for c in at.caption)
 
 
+def test_rantai_susunan_tahap_bisa_diubah():
+    """Tab Susunan tahap: geser, ganti model, tambah, dan hapus tahap; tab tahap ikut berubah."""
+    at = _masuk(_aplikasi())
+    at.switch_page("halaman/rantai.py").run()
+    assert not at.exception, at.exception
+
+    def urutan():
+        return [slot["pilihan"][0] for slot in at.session_state["rantai"]["tahap"]]
+
+    awal = urutan()
+    assert awal == ["KOAG_ZO", "CLARIFIER_ZO", "UF_ZO", "ANTISKALAN_ZO", "NF_LAUT", "RO_PX", "LSRRO", "MVC", "KRISTAL_WT"]
+    assert len(at.tabs) >= len(awal) + 3                           # umpan, susunan, 9 tahap, ekonomi
+    # geser tahap 1 ke bawah
+    next(b for b in at.button if b.label == "↓").click().run()
+    assert not at.exception, at.exception
+    assert urutan()[:2] == ["CLARIFIER_ZO", "KOAG_ZO"]
+    # ganti model tahap 1 menjadi SWRO
+    next(s for s in at.selectbox if (s.key or "").startswith("slot_")).set_value("RO_PX").run()
+    assert not at.exception, at.exception
+    assert urutan()[0] == "RO_PX"
+    # tambah tahap UF di posisi 2
+    next(s for s in at.selectbox if (s.key or "").startswith("tambah_model_")).set_value("UF_ZO").run()
+    next(n for n in at.number_input if (n.key or "").startswith("tambah_posisi_")).set_value(2).run()
+    next(b for b in at.button if b.label == "Tambah tahap").click().run()
+    assert not at.exception, at.exception
+    assert urutan()[:2] == ["RO_PX", "UF_ZO"] and len(urutan()) == 10
+    assert any(w.value.startswith("Tahap 2 (Ultrafiltrasi") or "pretreatment biasanya" in w.value for w in at.info)
+    # hapus tahap 2 (UF yang baru)
+    [b for b in at.button if b.label == "✕"][1].click().run()
+    assert not at.exception, at.exception
+    assert len(urutan()) == 9 and urutan()[1] == "KOAG_ZO"
+    assert any("Diagram alir" in m.value for m in at.markdown)
+
+
 def test_model_tunggal_sweep_1d_lalu_2d():
     at = _masuk(_aplikasi())
     at.switch_page("halaman/model_tunggal.py").run()

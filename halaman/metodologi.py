@@ -17,21 +17,27 @@ WaterTAP dipakai sebagai pustaka tanpa diubah. Ada dua mode:
 
 * **Model Tunggal** — menjalankan satu flowsheet WaterTAP dengan definisi input/output yang sama seperti
   aplikasi resmi WaterTAP (Flowsheet Processor): opsi konfigurasi, nilai, status *fixed*/bebas, dan batas.
-* **Rantai Proses** — merangkai beberapa flowsheet menjadi rantai produksi garam:
-  air laut → pretreatment (NF) → desalinasi utama (SWRO) → pemekatan brine → evaporasi termal (MVC) →
-  kristalisasi → NaCl. Setiap tahap boleh memiliki lebih dari satu model untuk dibandingkan.
+* **Rantai Proses** — merangkai beberapa flowsheet menjadi rantai produksi garam dengan **urutan tahap bebas**.
+  Susunan bawaan (9 tahap): air laut → koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge filter
+  (keempatnya unit *zero-order* WaterTAP) → NF → SWRO + pressure exchanger → LSRRO → MVC → kristalisasi → NaCl.
+  Setiap posisi boleh diisi model apa pun, tahap bisa ditambah, dihapus, atau digeser, dan satu posisi boleh
+  memiliki lebih dari satu model untuk dibandingkan.
 """
 )
 
 st.header("2. Model yang dipakai")
 baris = []
-for kunci, judul in rn.TAHAP:
-    for m in rn.model_untuk_tahap(kunci):
-        sumber = ("Bukan model — tahap dilewati" if m.id.startswith("LEWATI") else
+for kunci, judul in rn.KELOMPOK:
+    for m in rn.model_untuk_kelompok(kunci):
+        sumber = ("Bukan model — aliran diteruskan tanpa perubahan" if rn.lewati(m.id) else
                   "Model sederhana buatan aplikasi (bukan WaterTAP)" if m.id in ("TAMBAK_SURYA", "KRISTAL_SEDERHANA") else
+                  "Unit zero-order WaterTAP (`watertap.unit_models.zero_order`), definisi input dibuat aplikasi"
+                  if m.kelompok == "pretreatment" else
                   "WaterTAP, definisi input dibuat aplikasi" if m.id in ("KRISTAL_WT", "MD_PEM") else
                   "WaterTAP (definisi input resmi `_ui.py`)")
-        baris.append({"Tahap": judul, "Model": m.nama, "Sumber": sumber, "Keterangan": m.keterangan})
+        baris.append({"Kelompok": judul, "Model": m.nama, "Sumber": sumber,
+                      "Diteruskan": "air terolah/permeat" if m.teruskan == "produk" else "konsentrat/brine",
+                      "Keterangan": m.keterangan})
 st.dataframe(pd.DataFrame(baris), hide_index=True, width="stretch")
 st.markdown(
     """
@@ -54,10 +60,20 @@ dijalankan oleh tahap NF.
 st.header("3. Merangkai tahap (rantai berurutan)")
 st.markdown(
     """
-Tahap dihitung **berurutan**: aliran keluar satu tahap menjadi umpan tahap berikutnya. Pada tahap
-pretreatment yang diteruskan adalah **permeat**; pada tahap lain yang diteruskan adalah **konsentrat/brine**
-karena garam yang dipekatkan. Antar tahap dibawa laju massa **air** dan **TDS** (kg/jam) serta
-**komposisi ion relatif** dari tahap NF.
+Tahap dihitung **berurutan** sesuai susunan pengguna: aliran keluar satu tahap menjadi umpan tahap berikutnya.
+Aliran yang diteruskan ditentukan jenis model: unit **pretreatment** dan **NF** meneruskan air terolah/permeat
+(limbah/konsentratnya dibuang), sedangkan **RO, LSRRO, OARO, ED, MD, MVC, dan kristalisator** meneruskan
+konsentrat/brine karena garamnya yang dipekatkan (air tawarnya menjadi produk). Antar tahap dibawa laju massa
+**air**, **TDS**, dan **TSS** (kg/jam) serta **komposisi ion relatif** air laut (diperbarui oleh NF).
+
+* Unit pretreatment memakai model **zero-order** WaterTAP (paket properti H₂O + TDS + TSS, biaya
+  `ZeroOrderCosting` dengan definisi studi kasus *Seawater RO Desalination*, USD 2018): koagulasi-flokulasi
+  (dosis alum & polimer, volume bak dari waktu tinggal, daya dari gradien kecepatan G), clarifier, UF, serta
+  antiscalant + cartridge filter. Parameter recovery, penyisihan, energi, dan kurva biaya diambil dari database
+  WaterTAP (`watertap/data/techno_economic/*.yaml`). Garam terlarut lolos: fraksi TDS ke limbah = 1 − recovery air,
+  sehingga konsentrasi TDS air terolah sama dengan umpan.
+* Model membran WaterTAP tidak menghitung fouling; bila TSS umpan membran > 1 mg/L aplikasi memberi peringatan
+  agar pretreatment ditambahkan.
 
 * NF memakai model multi-ion (Na⁺, K⁺, Ca²⁺, Mg²⁺, SO₄²⁻, HCO₃⁻, Cl⁻); Cl⁻ dapat dihitung dari neraca muatan.
 * Setelah NF, model hanya mengenal TDS (dianggap NaCl untuk paket properti NaCl, atau TDS untuk paket air laut).
@@ -78,8 +94,8 @@ setara dengan memasang modul identik secara paralel. Untuk RO 0D telah diverifik
 luas/debit, dan daya/debit identik hingga 6 angka desimal untuk debit 0,36; 3,6; dan 36 m³/jam yang disolve
 langsung.
 
-Pengecualian: **kristalisator** disolve langsung pada debit per train karena korelasi biaya kapitalnya
-memiliki skala ekonomi (eksponen < 1).
+Pengecualian: **kristalisator** dan **unit pretreatment zero-order** disolve langsung pada debit per train
+karena korelasi biaya kapitalnya memiliki skala ekonomi (eksponen < 1).
 
 Karena seluruh rantai linear terhadap debit, kapasitas plant dihitung dari target produksi:
 """
@@ -159,7 +175,7 @@ st.markdown(
 * **Invariansi skala RO** terverifikasi hingga 6 desimal (bagian 4).
 * **Neraca massa** diperiksa otomatis setiap run; pada skenario default galat < 0,001 %.
 * **Excel perhitungan equipment** (halaman Rantai Proses → *Buat Excel perhitungan*) menuliskan ulang persamaan tiap
-  tahap sebagai rumus Excel: neraca ion NF, fluks solution-diffusion RO di ujung masuk/keluar, neraca daur ulang LSRRO
+  tahap sebagai rumus Excel: unit pretreatment zero-order (recovery/penyisihan, daya rapid mix & flokulator, dosis bahan kimia, kurva biaya), neraca ion NF, fluks solution-diffusion RO di ujung masuk/keluar, neraca daur ulang LSRRO
   n tahap, kompresor & evaporator MVC (LMTD Chen), neraca entalpi dan ukuran kristalisator, serta costing WaterTAP.
   Parameter hasil solver/optimasi (rejeksi ion NF, tekanan & luas optimum, polarisasi konsentrasi) diambil dari model.
   Hasil utama Excel berselisih < 1 % dari aplikasi; ini juga diuji otomatis untuk kasus default dan kasus yang diubah.

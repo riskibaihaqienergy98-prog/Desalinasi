@@ -1,6 +1,9 @@
 {
- "nama": "Skema 3 (default)",
- "deskripsi": "Air laut -> NF -> SWRO (PX) -> LSRRO 3 tahap -> MVC -> kristalisasi. Data ion air laut lokasi pengguna; nilai ekonomi dan beberapa parameter proses bertanda ASUMSI.",
+ "aplikasi": "Desalination Plant Simulator",
+ "jenis": "rantai",
+ "format": 2,
+ "nama": "Skema 3 · 5 tahap tanpa pretreatment",
+ "deskripsi": "Air laut -> NF -> SWRO (PX) -> LSRRO 3 tahap -> MVC -> kristalisasi (susunan v1.0–v1.2, tanpa unit pretreatment zero-order). Data ion air laut lokasi pengguna; nilai ekonomi dan beberapa parameter proses bertanda ASUMSI.",
  "ion_mg_L": {
   "Na_+": 7106,
   "K_+": 272,
@@ -11,51 +14,64 @@
   "Cl_-": 12861
  },
  "tds_terukur_mg_L": 30287,
+ "tss_mg_L": 20.0,
  "target_nacl_t_thn": 500000,
  "kapasitas_train_m3_jam": 500,
- "model": {
-  "pretreatment": "NF_LAUT",
-  "desal": "RO_PX",
-  "pemekatan": "LSRRO",
-  "termal": "MVC",
-  "kristal": "KRISTAL_WT"
- },
- "opsi_pengguna": {
-  "LSRRO": {
-   "NumberOfStages": 3
-  }
- },
- "input_pengguna": {
-  "NF_LAUT": {
-   "fs.NF.nfUnit.radius_pore": {
-    "value": 0.4,
-    "fixed": true
-   },
-   "fs.NF.pump.control_volume.properties_out[0.0].pressure": {
-    "value": 30,
-    "fixed": true
-   },
-   "fs.NF.nfUnit.area": {
-    "fixed": false
-   },
-   "fs.NF.nfUnit.recovery_vol_phase[0.0,Liq]": {
-    "value": 0.5,
-    "fixed": true
+ "tahap": [
+  {
+   "model": "NF_LAUT",
+   "opsi": {},
+   "input": {
+    "fs.NF.nfUnit.radius_pore": {
+     "value": 0.4,
+     "fixed": true
+    },
+    "fs.NF.pump.control_volume.properties_out[0.0].pressure": {
+     "value": 30,
+     "fixed": true
+    },
+    "fs.NF.nfUnit.area": {
+     "fixed": false
+    },
+    "fs.NF.nfUnit.recovery_vol_phase[0.0,Liq]": {
+     "value": 0.5,
+     "fixed": true
+    }
    }
   },
-  "RO_PX": {
-   "fs.RO.recovery_mass_phase_comp[0.0,Liq,H2O]": {
-    "value": 0.6,
-    "fixed": true
+  {
+   "model": "RO_PX",
+   "opsi": {},
+   "input": {
+    "fs.RO.recovery_mass_phase_comp[0.0,Liq,H2O]": {
+     "value": 0.6,
+     "fixed": true
+    }
    }
   },
-  "LSRRO": {
-   "fs.water_recovery": {
-    "value": 0.6,
-    "fixed": true
+  {
+   "model": "LSRRO",
+   "opsi": {
+    "NumberOfStages": 3
+   },
+   "input": {
+    "fs.water_recovery": {
+     "value": 0.6,
+     "fixed": true
+    }
    }
+  },
+  {
+   "model": "MVC",
+   "opsi": {},
+   "input": {}
+  },
+  {
+   "model": "KRISTAL_WT",
+   "opsi": {},
+   "input": {}
   }
- },
+ ],
  "param": {
   "target_brine_mvc": 0.26,
   "yield_nacl": 0.8,
@@ -80,6 +96,7 @@
   "faktor_emisi_panas_kg_kwh": 0.25
  },
  "asumsi": [
+  "TSS air laut 20 mg/L (ASUMSI, air laut terbuka umumnya 5–50 mg/L); ganti dengan data lokasi.",
   "Parameter membran NF (pori 0,40 nm, muatan -50 mol/m3) dikalibrasi agar rejeksi sesuai rentang literatur NF air laut.",
   "Kurs, tarif listrik industri, harga garam, harga air, dan faktor emisi jaringan listrik adalah nilai contoh; ganti dengan data terbaru.",
   "Kristalisasi memakai model Crystallization WaterTAP (pemanas uap, harga uap bawaan WaterTAP); yield NaCl 80 % dari NaCl yang tersedia.",

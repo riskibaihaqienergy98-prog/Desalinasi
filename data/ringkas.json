@@ -187,5 +187,38 @@
   "Chiller outlet temperature",
   "Heat exchanger area",
   "Electricity cost"
+ ],
+ "KOAG_ZO": [
+  "Feed water mass flowrate",
+  "Feed TDS mass flowrate",
+  "Feed TSS mass flowrate",
+  "Alum dose",
+  "Polymer dose",
+  "Rapid mix retention time",
+  "Flocculation retention time",
+  "Alum cost"
+ ],
+ "CLARIFIER_ZO": [
+  "Feed water mass flowrate",
+  "Feed TDS mass flowrate",
+  "Feed TSS mass flowrate",
+  "Clarifier water recovery",
+  "Clarifier TSS removal"
+ ],
+ "UF_ZO": [
+  "Feed water mass flowrate",
+  "Feed TDS mass flowrate",
+  "Feed TSS mass flowrate",
+  "Ultrafiltration water recovery",
+  "Ultrafiltration TSS removal",
+  "Ultrafiltration electricity intensity"
+ ],
+ "ANTISKALAN_ZO": [
+  "Feed water mass flowrate",
+  "Feed TDS mass flowrate",
+  "Feed TSS mass flowrate",
+  "Antiscalant dose",
+  "Antiscalant cost",
+  "Cartridge filter TSS removal"
  ]
 }

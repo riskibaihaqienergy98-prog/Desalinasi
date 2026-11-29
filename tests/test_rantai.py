@@ -6,10 +6,20 @@ import pytest
 
 from core import rantai as rn
 from core.ekonomi import ParameterEkonomi, faktor_pemulihan_modal, hitung_plant
-from core.preset import dari_json, ke_json, muat_preset
+from core.preset import PRESET_DEFAULT, dari_dict, dari_json, ke_json, muat_preset
 from core.solver import pastikan_solver
 
 LAUT = {"Na_+": 7106, "K_+": 272, "Ca_2+": 316, "Mg_2+": 1013, "SO4_2-": 2395, "HCO3_-": 154, "Cl_-": 12861}
+URUTAN_DEFAULT = ("KOAG_ZO", "CLARIFIER_ZO", "UF_ZO", "ANTISKALAN_ZO", "NF_LAUT", "RO_PX", "LSRRO", "MVC", "KRISTAL_WT")
+
+
+def _ganti_model(konfig, lama: str, baru: str):
+    """Konfigurasi dengan tahap ber-model `lama` diganti `baru` (input & opsi model baru = bawaan)."""
+    return replace(konfig, tahap=[rn.SpesifikasiTahap(baru) if t.model == lama else t for t in konfig.tahap])
+
+
+def _per_model(r) -> dict:
+    return {h.model_id: h for h in r.tahap}
 
 
 # ------------------------------------------------------------- unit (cepat)
@@ -45,10 +55,11 @@ def test_faktor_pemulihan_modal():
 
 
 def test_preset_json_bolak_balik():
-    s = muat_preset("Skema 3 (default)")
+    s = muat_preset(PRESET_DEFAULT)
+    assert s.konfig.model == URUTAN_DEFAULT and s.konfig.tss_mg_L > 0
     s2 = dari_json(ke_json(s))
     assert s2.konfig.ion_mg_L == s.konfig.ion_mg_L
-    assert s2.konfig.model == s.konfig.model
+    assert s2.konfig == s.konfig                          # urutan, input & opsi per posisi
     assert s2.ekonomi == s.ekonomi and s2.konfig.param == s.konfig.param
     with pytest.raises(ValueError):
         dari_json('{"jenis": "model_tunggal"}')
@@ -57,12 +68,53 @@ def test_preset_json_bolak_balik():
 def test_preset_dari_versi_lain_tetap_bisa_dimuat():
     import json
 
-    d = json.loads(ke_json(muat_preset("Skema 3 (default)")))
+    d = json.loads(ke_json(muat_preset(PRESET_DEFAULT)))
     d["param"]["parameter_versi_baru"] = 1.0           # kunci tak dikenal diabaikan
     d["ekonomi"]["pajak_karbon"] = 50.0
     del d["ekonomi"]["kurs_rp_per_usd"]                  # kunci hilang memakai nilai bawaan
     s = dari_json(json.dumps(d))
     assert s.ekonomi.kurs_rp_per_usd == ParameterEkonomi().kurs_rp_per_usd
+
+
+def test_konfigurasi_format_lama_v1_tetap_bisa_dimuat():
+    """File JSON v1.0–v1.2 (model per kelompok tetap) menjadi urutan 5 tahap dengan input per posisi."""
+    lama = {"nama": "lama", "ion_mg_L": LAUT, "model": {"pretreatment": "LEWATI_PRE", "desal": "RO_PAT", "pemekatan": "LSRRO",
+                                                        "termal": "MVC", "kristal": "TAMBAK_SURYA"},
+            "opsi_pengguna": {"LSRRO": {"NumberOfStages": 2}},
+            "input_pengguna": {"RO_PAT": {"fs.RO.recovery_mass_phase_comp[0.0,Liq,H2O]": {"value": 0.5, "fixed": True}}}}
+    s = dari_dict(lama)
+    assert s.konfig.model == ("RO_PAT", "LSRRO", "MVC", "TAMBAK_SURYA")     # tahap 'lewati' dihapus
+    assert s.konfig.tahap[0].input["fs.RO.recovery_mass_phase_comp[0.0,Liq,H2O]"]["value"] == 0.5
+    assert s.konfig.tahap[1].opsi == {"NumberOfStages": 2} and s.konfig.tss_mg_L == 0
+
+
+def test_periksa_urutan():
+    assert rn.periksa_urutan(())[0][0] == "error"
+    assert rn.periksa_urutan(URUTAN_DEFAULT) == []
+    tingkat = [t for t, _ in rn.periksa_urutan(("RO_PX", "NF_LAUT", "MVC"))]
+    assert "warning" in tingkat                                    # NF setelah brine dipekatkan & tanpa kristalisasi
+    assert any("pretreatment" in m for _, m in rn.periksa_urutan(("RO_PX", "UF_ZO", "KRISTAL_WT")))
+
+
+@pytest.mark.parametrize("mid", ["KOAG_ZO", "CLARIFIER_ZO", "UF_ZO", "ANTISKALAN_ZO"])
+def test_unit_zero_order_neraca_tds_lolos_tss_turun(mid):
+    if not pastikan_solver(boleh_unduh=False).tersedia:
+        pytest.skip("IPOPT tidak tersedia")
+    umpan = rn.aliran_air_laut(500, LAUT, tss_mg_L=20)
+    h = rn.jalankan_tahap(mid, umpan)
+    assert h.sukses, h.pesan
+    assert h.faktor_skala == pytest.approx(1.0)               # disolve langsung pada debit train
+    keluar = [a for a in (h.produk, h.konsentrat) if a is not None]
+    assert sum(a.air_kg_jam for a in keluar) == pytest.approx(umpan.air_kg_jam, rel=1e-9)
+    assert sum(a.tds_kg_jam for a in keluar) == pytest.approx(umpan.tds_kg_jam, rel=1e-9)
+    assert sum(a.tss_kg_jam for a in keluar) == pytest.approx(umpan.tss_kg_jam, rel=1e-6)
+    assert h.produk.fraksi_massa == pytest.approx(umpan.fraksi_massa, rel=1e-9)   # garam terlarut lolos
+    assert h.capex_usd > 0 and h.opex_lain_usd_thn > 0 and h.detail is not None
+    assert rn.aliran_ke_tahap_berikut(h) is h.produk                              # air terolah diteruskan
+    if mid == "KOAG_ZO":
+        assert h.konsentrat is None and h.opex_aliran_usd_jam > 0                 # alum & polimer
+    else:
+        assert h.konsentrat.jenis == "limbah" and h.produk.tss_mg_L < 0.5 * umpan.tss_mg_L
 
 
 # --------------------------------------------------- integrasi (rantai penuh)
@@ -72,7 +124,7 @@ def pelari_default():
         pytest.skip("IPOPT tidak tersedia")
     from core.sweep import PelariHangat
 
-    s = muat_preset("Skema 3 (default)")
+    s = muat_preset(PRESET_DEFAULT)
     pel = PelariHangat()
     return s, rn.jalankan_rantai(s.konfig, jalankan=pel), pel
 
@@ -93,15 +145,24 @@ def test_rantai_default_berhasil_dan_neraca_tertutup(hasil_default):
 
 def test_rantai_default_nilai_masuk_akal(hasil_default):
     s, r = hasil_default
-    sec = {h.model_id: h.sec_kwh_m3 for h in r.tahap}
+    assert tuple(h.model_id for h in r.tahap) == URUTAN_DEFAULT
+    assert [h.posisi for h in r.tahap] == list(range(1, 10))
+    h = _per_model(r)
+    sec = {mid: x.sec_kwh_m3 for mid, x in h.items()}
     assert 2.0 < sec["RO_PX"] < 4.0
     assert 3.0 < sec["LSRRO"] < 12.0
     assert 15.0 < sec["MVC"] < 35.0
-    rej_na = next(e["value"] for e in r.tahap[0].keluaran if e["name"] == "Na_+ obs. rejection")
-    rej_so4 = next(e["value"] for e in r.tahap[0].keluaran if e["name"] == "SO4_2- obs. rejection")
+    rej_na = next(e["value"] for e in h["NF_LAUT"].keluaran if e["name"] == "Na_+ obs. rejection")
+    rej_so4 = next(e["value"] for e in h["NF_LAUT"].keluaran if e["name"] == "SO4_2- obs. rejection")
     assert rej_so4 > 0.9 and rej_na < 0.3                 # NF: divalen tertahan, NaCl lolos
-    brine_mvc = r.tahap[3].konsentrat.fraksi_massa
+    brine_mvc = h["MVC"].konsentrat.fraksi_massa
     assert brine_mvc == pytest.approx(s.konfig.param.target_brine_mvc, abs=0.005)
+    # pretreatment: TSS turun bertahap sampai < 1 mg/L sebelum NF, tanpa peringatan TSS di membran
+    tss = [x.produk.tss_mg_L for x in r.tahap[:4]]
+    assert tss[0] > 10 and tss[1] < 1 and tss[-1] < 0.01 and h["NF_LAUT"].umpan is r.tahap[3].produk
+    assert not any("TSS" in w for x in r.tahap for w in x.peringatan)
+    p = hitung_plant(r, 500_000, 500, s.ekonomi)
+    assert p.limbah_pretreatment_m3_thn > 0 and p.brine_buang_m3_thn == 0
 
 
 def test_ekonomi_plant_tepat_target_dan_linear(hasil_default):
@@ -129,7 +190,7 @@ def test_halaman_rantai_menampilkan_hasil(hasil_default):
     at.switch_page("halaman/rantai.py").run()
     assert not at.exception, at.exception
     keadaan = at.session_state["rantai"]
-    keadaan["hasil"] = [("NF → RO-PX → LSRRO → MVC → Kristal", s.konfig.model, r)]
+    keadaan["hasil"] = [("9 tahap", s.konfig.model, r)]
     at.session_state["rantai"] = keadaan
     at.run()
     assert not at.exception, at.exception
@@ -140,13 +201,17 @@ def test_halaman_rantai_menampilkan_hasil(hasil_default):
 
 # ------------------------------------------------------ tahap 4: skenario & sweep
 def test_kombinasi_dan_label_skenario():
-    from core.sweep import daftar_kombinasi, label_skenario, rentang, titik_ular
+    from core.sesi_rantai import daftar_kombinasi
+    from core.sweep import label_skenario, rentang, titik_ular
 
-    komb = daftar_kombinasi({"pretreatment": ["NF_LAUT", "LEWATI_PRE"], "desal": ["RO_PX", "RO_PAT", "RO_NOERD"]})
+    s = {"tahap": [{"pilihan": ["NF_LAUT", "LEWATI"]}, {"pilihan": ["RO_PX", "RO_PAT", "RO_NOERD"]}, {"pilihan": ["LSRRO"]},
+                   {"pilihan": ["MVC"]}, {"pilihan": ["KRISTAL_WT"]}]}
+    komb = daftar_kombinasi(s)
     assert len(komb) == 6
-    assert all(k["pemekatan"] == "LSRRO" and k["termal"] == "MVC" for k in komb)
+    assert all(k[2:] == ("LSRRO", "MVC", "KRISTAL_WT") for k in komb)
     assert label_skenario(komb[0]) == "NF → RO-PX → LSRRO → MVC → Kristalisator"
     assert "NF" not in label_skenario(komb[-1])          # tahap dilewati tidak ditulis
+    assert label_skenario(URUTAN_DEFAULT).startswith("Koag-flok → Clarifier → UF → Antiscalant+CF → NF")
     assert rentang(0.5, 0.7, 3) == pytest.approx((0.5, 0.6, 0.7))
     assert titik_ular(2, 3) == [(0, 0), (0, 1), (0, 2), (1, 2), (1, 1), (1, 0)]
 
@@ -180,10 +245,11 @@ def test_sweep_proses_memakai_warm_start(pelari_default):
 
 def test_skenario_ro_pat_lebih_boros_dari_px(pelari_default):
     s, r_px, pel = pelari_default
-    k = replace(s.konfig, model={**s.konfig.model, "desal": "RO_PAT"})
+    k = _ganti_model(s.konfig, "RO_PX", "RO_PAT")
+    k.tahap[5].input = dict(s.konfig.tahap[5].input)                 # recovery SWRO sama
     r_pat = rn.jalankan_rantai(k, jalankan=pel)
     assert r_pat.sukses, r_pat.pesan
-    sec = lambda r: next(h.sec_kwh_m3 for h in r.tahap if h.tahap == "desal")
+    sec = lambda r: next(h.sec_kwh_m3 for h in r.tahap if h.kelompok == "desal")
     assert sec(r_px) < sec(r_pat)                          # pressure exchanger lebih hemat energi
 
 
@@ -280,7 +346,7 @@ def test_opex_non_listrik_konsisten_dengan_costing_watertap(hasil_default):
 @pytest.mark.parametrize("mid", ["OARO", "ED_PEM", "MD_PEM"])
 def test_model_pemekatan_alternatif(pelari_default, mid):
     s, _, pel = pelari_default
-    k = replace(s.konfig, model={**s.konfig.model, "pemekatan": mid})
+    k = _ganti_model(s.konfig, "LSRRO", mid)
     r = rn.jalankan_rantai(k, jalankan=pel)
     assert r.sukses, r.pesan
     for b in rn.neraca_massa(r):
@@ -298,7 +364,7 @@ def test_laporan_pdf_dengan_analisis(hasil_default):
     baris = sw.sweep_rantai(s.konfig, s.ekonomi, s.target_nacl_t_thn, sb, hasil_dasar=r)
     dasar, tor = sw.tornado(s.konfig, s.ekonomi, s.target_nacl_t_thn, sw.sumbu_ekonomi_tornado(s.ekonomi, 0.2), hasil_dasar=r)
     pdf = buat_pdf(DataLaporan(
-        skenario=s, label="NF → RO-PX → LSRRO → MVC → Kristalisator", hasil=r, plant=p, versi_aplikasi="uji",
+        skenario=s, label="9 tahap", hasil=r, plant=p, versi_aplikasi="uji",
         versi_watertap="1.8.0", disusun_oleh="Penguji", judul_proyek="Uji",
         sweep={"baris": baris, "s1": sb, "s2": None, "metrik": "biaya_bersih_per_t_rp"},
         tornado={"dasar": dasar, "baris": tor, "metrik": "biaya_bersih_per_t_rp", "persen": 0.2}))
@@ -317,7 +383,7 @@ def test_tombol_laporan_di_halaman_rantai(hasil_default):
     at.button[0].click().run()
     at.switch_page("halaman/rantai.py").run()
     keadaan = at.session_state["rantai"]
-    keadaan["hasil"] = [("NF → RO-PX → LSRRO → MVC → Kristalisator", s.konfig.model, r)]
+    keadaan["hasil"] = [("9 tahap", s.konfig.model, r)]
     at.session_state["rantai"] = keadaan
     at.run()
     next(b for b in at.button if b.label == "Buat laporan PDF").click().run()
@@ -337,7 +403,8 @@ def _cek_excel(data: bytes, r, s, toleransi: float) -> None:
     for nama, acuan in [("ek_garam", p.garam_t_thn), ("ek_air", p.air_tawar_m3_thn), ("ek_cpt", p.biaya_per_t_rp),
                         ("ek_cnet", p.biaya_bersih_per_t_rp), ("ek_capex", p.capex_rp), ("ek_daya", p.daya_mw),
                         ("ek_panas", p.panas_mw), ("ek_co2", p.co2_t_thn), ("b_N", p.jumlah_train), ("b_Qplant", p.debit_air_laut_m3_jam),
-                        ("kr_pur", p.kemurnian_persen / 100)]:
+                        ("kr_pur", p.kemurnian_persen / 100)] + (
+                       [("ek_lpt", p.limbah_pretreatment_m3_thn)] if p.limbah_pretreatment_m3_thn else []):
         x = nilai_nama(data, nilai, nama)
         assert abs(x / acuan - 1) < toleransi, (nama, x, acuan)
     assert abs(nilai_nama(data, nilai, "bom_selisih")) < 1e-9          # BOM memuat semua komponen CAPEX
@@ -346,10 +413,15 @@ def _cek_excel(data: bytes, r, s, toleransi: float) -> None:
 def test_excel_tidak_dibuat_untuk_kombinasi_lain():
     from core.excel_perhitungan import alasan_tidak_didukung
 
-    model = {"pretreatment": "LEWATI_PRE", "desal": "RO_PX", "pemekatan": "LSRRO", "termal": "MVC", "kristal": "TAMBAK_SURYA"}
-    tahap = [rn.HasilTahap(t, mid, rn.MODEL[mid].nama, True, "") for t, mid in model.items()]
-    alasan = alasan_tidak_didukung(rn.HasilRantai(tahap, True, "", rn.aliran_air_laut(500, LAUT)))
-    assert alasan and "Tanpa pretreatment" in alasan and "Tambak" in alasan
+    def hasil(*model):
+        tahap = [rn.HasilTahap(rn.MODEL[m].kelompok, m, rn.MODEL[m].nama, True, "", posisi=i) for i, m in enumerate(model, 1)]
+        return rn.HasilRantai(tahap, True, "", rn.aliran_air_laut(500, LAUT))
+
+    alasan = alasan_tidak_didukung(hasil("RO_PX", "LSRRO", "MVC", "TAMBAK_SURYA"))
+    assert alasan and "1. RO-PX" in alasan and "Tambak" in alasan
+    # pretreatment setelah NF tidak didukung; pretreatment di depan (urutan bebas) didukung -> hanya kurang detail
+    assert "Susunan" in alasan_tidak_didukung(hasil("NF_LAUT", "UF_ZO", "RO_PX", "LSRRO", "MVC", "KRISTAL_WT"))
+    assert "Detail" in alasan_tidak_didukung(hasil("UF_ZO", "KOAG_ZO", "NF_LAUT", "RO_PX", "LSRRO", "MVC", "KRISTAL_WT"))
 
 
 def test_excel_perhitungan_kasus_default(hasil_default):
@@ -363,8 +435,8 @@ def test_excel_perhitungan_kasus_default(hasil_default):
     assert alasan_tidak_didukung(r) is None
     data = buat_excel(r, s, "uji", "uji")
     assert openpyxl.load_workbook(io.BytesIO(data)).sheetnames == [
-        "Petunjuk", "0 Basis", "1 NF", "2 SWRO", "3 LSRRO", "4 MVC", "5 Kristalisasi", "6 Ekonomi", "7 Ringkasan", "8 BOM",
-        "9 Sumber harga"]
+        "Petunjuk", "0 Basis", "1-4 Pretreatment", "5 NF", "6 SWRO", "7 LSRRO", "8 MVC", "9 Kristalisasi", "10 Ekonomi",
+        "11 Ringkasan", "12 BOM", "13 Sumber harga"]
     _cek_excel(data, r, s, 0.01)
 
 
@@ -379,7 +451,7 @@ def test_tombol_excel_di_halaman_rantai(hasil_default):
     at.button[0].click().run()
     at.switch_page("halaman/rantai.py").run()
     keadaan = at.session_state["rantai"]
-    keadaan["hasil"] = [("NF → RO-PX → LSRRO → MVC → Kristalisator", s.konfig.model, r)]
+    keadaan["hasil"] = [("9 tahap", s.konfig.model, r)]
     at.session_state["rantai"] = keadaan
     at.run()
     next(b for b in at.button if b.label == "Buat Excel perhitungan").click().run()
@@ -389,20 +461,62 @@ def test_tombol_excel_di_halaman_rantai(hasil_default):
 
 
 def test_excel_perhitungan_kasus_berubah(pelari_default):
-    """Recovery, jumlah tahap LSRRO, yield, target, dan jam operasi berubah → Excel tetap sama dengan aplikasi."""
+    """Urutan & jumlah tahap pretreatment, TSS, recovery UF/NF/SWRO, jumlah tahap LSRRO, yield, target, dan jam operasi
+    berubah → Excel tetap sama dengan aplikasi."""
+    import io
     import json
+
+    import openpyxl
 
     from core.excel_perhitungan import buat_excel
 
     s, _, pel = pelari_default
     d = json.loads(ke_json(s))
+    t = {x["model"]: x for x in d["tahap"]}
+    d["tahap"] = [t[m] for m in ("CLARIFIER_ZO", "KOAG_ZO", "UF_ZO", "NF_LAUT", "RO_PX", "LSRRO", "MVC", "KRISTAL_WT")]
+    d["tss_mg_L"] = 35.0
     d["target_nacl_t_thn"] = 300_000
-    d["opsi_pengguna"]["LSRRO"]["NumberOfStages"] = 2
-    d["input_pengguna"]["NF_LAUT"]["fs.NF.nfUnit.recovery_vol_phase[0.0,Liq]"]["value"] = 0.6
-    d["input_pengguna"]["RO_PX"]["fs.RO.recovery_mass_phase_comp[0.0,Liq,H2O]"]["value"] = 0.55
+    t["UF_ZO"]["input"]["fs.uf.recovery_frac_mass_H2O[0.0]"] = {"value": 0.9, "fixed": True}
+    t["LSRRO"]["opsi"]["NumberOfStages"] = 2
+    t["NF_LAUT"]["input"]["fs.NF.nfUnit.recovery_vol_phase[0.0,Liq]"]["value"] = 0.6
+    t["RO_PX"]["input"]["fs.RO.recovery_mass_phase_comp[0.0,Liq,H2O]"]["value"] = 0.55
     d["param"]["yield_nacl"] = 0.85
     d["ekonomi"]["jam_operasi"] = 8200
     s2 = dari_json(json.dumps(d))
     r2 = rn.jalankan_rantai(s2.konfig, jalankan=pel)
     assert r2.sukses, r2.pesan
-    _cek_excel(buat_excel(r2, s2), r2, s2, 0.015)
+    uf = _per_model(r2)["UF_ZO"]
+    assert uf.konsentrat.air_kg_jam == pytest.approx(0.1 * uf.umpan.air_kg_jam, rel=1e-6)
+    data = buat_excel(r2, s2)
+    _cek_excel(data, r2, s2, 0.015)
+    assert openpyxl.load_workbook(io.BytesIO(data)).sheetnames[2:4] == ["1-3 Pretreatment", "4 NF"]
+
+
+def test_urutan_bebas_swro_di_posisi_pertama(pelari_default):
+    """Tahap 1 boleh diisi SWRO langsung dari air laut; tahap membran tanpa pretreatment diberi peringatan TSS."""
+    s, _, pel = pelari_default
+    k = replace(s.konfig, tahap=[t for t in s.konfig.tahap if t.model in ("RO_PX", "LSRRO", "MVC", "KRISTAL_WT")])
+    r = rn.jalankan_rantai(k, jalankan=pel)
+    assert r.sukses, r.pesan
+    assert r.tahap[0].model_id == "RO_PX" and r.tahap[0].umpan.nama == "Air laut"
+    assert any("TSS" in w for w in r.tahap[0].peringatan)
+    for b in rn.neraca_massa(r):
+        assert abs(b["Galat TDS (%)"]) < 1.0 and abs(b["Galat air (%)"]) < 1.0, b
+    p = hitung_plant(r, 500_000, 500, s.ekonomi)
+    assert p.konsentrat_nf_m3_thn == 0 and p.garam_t_thn == pytest.approx(500_000)
+
+
+def test_tahap_sama_dua_kali_dengan_input_berbeda(pelari_default):
+    """Model yang sama boleh dipakai di dua posisi dengan input masing-masing (mis. RO dua kali)."""
+    s, _, pel = pelari_default
+    ro = next(t for t in s.konfig.tahap if t.model == "RO_PX")
+    kunci = "fs.RO.recovery_mass_phase_comp[0.0,Liq,H2O]"
+    ro1 = rn.SpesifikasiTahap("RO_PX", {**ro.input, kunci: {"value": 0.4, "fixed": True}})
+    ro2 = rn.SpesifikasiTahap("RO_PX", {**ro.input, kunci: {"value": 0.3, "fixed": True}})
+    k = replace(s.konfig, tahap=[ro1, ro2, rn.SpesifikasiTahap("KRISTAL_SEDERHANA")])
+    r = rn.jalankan_rantai(k, jalankan=pel)
+    assert r.sukses, r.pesan
+    h1, h2 = r.tahap[0], r.tahap[1]
+    assert h2.umpan is h1.konsentrat
+    assert h1.produk.air_kg_jam / h1.umpan.air_kg_jam == pytest.approx(0.4, abs=1e-3)
+    assert h2.produk.air_kg_jam / h2.umpan.air_kg_jam == pytest.approx(0.3, abs=1e-3)

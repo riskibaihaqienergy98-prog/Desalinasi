@@ -4,28 +4,34 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **1.2.0**
+> Versi **1.3.0**
 
 ## Fitur
 
 | Halaman | Isi |
 |---|---|
 | **Beranda** | Ringkasan aplikasi, cara memakai, status solver, versi komponen. |
-| **Rantai Proses** | Rantai air laut → NF → SWRO → pemekatan brine → MVC → kristalisasi → NaCl. Pilih satu atau lebih model per tahap, jalankan semua kombinasi (maks. 8), bandingkan, lalu pilih satu skenario untuk detail dan laporan PDF. |
+| **Rantai Proses** | Rantai air laut → … → NaCl dengan **urutan tahap bebas**: setiap posisi boleh diisi model apa pun, tahap bisa ditambah, dihapus, dan digeser (maks. 15). Bawaan 9 tahap: koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge → NF → SWRO → LSRRO → MVC → kristalisasi. Satu posisi boleh berisi lebih dari satu model untuk dibandingkan (maks. 8 skenario); pilih satu skenario untuk detail, laporan PDF, dan Excel. |
 | **Analisis Sensitivitas** | Parameter sweep 1D/2D dan grafik tornado untuk skenario terpilih. |
 | **Model Tunggal** | Menjalankan satu flowsheet WaterTAP (12 flowsheet resmi + Crystallizer + MD) dengan input yang sama seperti aplikasi resmi WaterTAP; termasuk parameter sweep. |
 | **Metodologi** | Model, asumsi, rumus, validasi, batasan, dan referensi — siap dikutip untuk laporan. |
 | **Uji Model RO (skala)** | Halaman uji: RO dengan penskalaan modul paralel. |
 
-**Model per tahap rantai**
+**Model yang dapat ditempatkan di posisi mana pun**
 
-| Tahap | Pilihan model |
-|---|---|
-| 1 · Pretreatment | Nanofiltrasi NF-DSPM-DE (mode air laut, dikalibrasi) · tanpa pretreatment |
-| 2 · Desalinasi utama | SWRO + pressure exchanger · SWRO + pompa-turbin · SWRO tanpa ERD |
-| 3 · Pemekatan brine | LSRRO · OARO · elektrodialisis · membrane distillation · tanpa pemekatan |
-| 4 · Evaporasi termal | Mechanical vapor compression (MVC) |
-| 5 · Kristalisasi | Crystallizer NaCl WaterTAP · tambak evaporasi tenaga surya (model sederhana) · neraca massa sederhana |
+| Kelompok | Model | Aliran yang diteruskan |
+|---|---|---|
+| Pretreatment (zero-order WaterTAP) | Koagulasi-flokulasi · clarifier · ultrafiltrasi (UF) · antiscalant + cartridge filter | air terolah (lumpur/backwash dibuang) |
+| Softening | Nanofiltrasi NF-DSPM-DE (mode air laut, dikalibrasi) | permeat (konsentrat dibuang) |
+| Desalinasi RO | SWRO + pressure exchanger · SWRO + pompa-turbin · SWRO tanpa ERD | brine (permeat = air tawar) |
+| Pemekatan brine | LSRRO · OARO · elektrodialisis · membrane distillation | brine/konsentrat |
+| Evaporasi termal | Mechanical vapor compression (MVC) | brine (distilat = air tawar) |
+| Kristalisasi | Crystallizer NaCl WaterTAP · tambak evaporasi surya (model sederhana) · neraca massa sederhana | bittern |
+| Lainnya | Lewati tahap (pembanding dengan/tanpa suatu tahap) | aliran utuh |
+
+Unit pretreatment memakai model *zero-order* WaterTAP 1.8.0 (`watertap.unit_models.zero_order`) dengan parameter dan
+kurva biaya database WaterTAP (`ZeroOrderCosting`, studi kasus *Seawater RO Desalination*). Tahap membran memberi
+peringatan bila TSS umpannya > 1 mg/L.
 
 **Keluaran**: produksi NaCl dan air tawar, kebutuhan air laut dan jumlah train, energi listrik & termal per ton,
 biaya per ton NaCl dalam Rupiah (dan biaya bersih setelah pendapatan air), CAPEX, payback, emisi CO₂, bittern,
@@ -37,10 +43,12 @@ jumlah, harga model WaterTAP vs harga pasar) dan sumber harga bertautan.
 ## Cara memakai (singkat)
 
 1. Masuk dengan password.
-2. Buka **Rantai Proses** → preset **Skema 3 (default)** sudah termuat (data ion air laut lokasi).
-3. Periksa tab **Umpan & target**, input tiap tahap (tampilan *Ringkas* atau *Lengkap*), dan tab **Ekonomi**
+2. Buka **Rantai Proses** → preset **Skema 3 · 9 tahap dengan pretreatment (default)** sudah termuat (data ion air
+   laut lokasi; TSS 20 mg/L ASUMSI). Preset *5 tahap tanpa pretreatment* (susunan v1.0–v1.2) juga tersedia.
+3. Atur urutan di tab **Susunan tahap** (ganti model, ↑/↓ geser, ✕ hapus, *Tambah tahap* di posisi tertentu), lalu
+   periksa tab **Umpan & target**, input tiap tahap (tampilan *Ringkas* atau *Lengkap*), dan tab **Ekonomi**
    (nilai default bertanda ASUMSI — ganti dengan data terbaru).
-4. Untuk membandingkan, pilih lebih dari satu model pada satu atau beberapa tahap.
+4. Untuk membandingkan, isi kolom *Bandingkan dengan* pada satu atau beberapa posisi.
 5. Klik **Jalankan**. Run pertama ±2–4 menit; run berikutnya lebih cepat (model disimpan).
 6. Pilih skenario, tinjau hasil, lalu (opsional) jalankan sweep/tornado di **Analisis Sensitivitas**.
 7. Kembali ke **Rantai Proses** → **Buat laporan PDF** → unduh PDF dan file konfigurasi.
@@ -83,7 +91,7 @@ dibuka — buka beberapa menit sebelum presentasi.
 app.py                 file utama Streamlit (login + navigasi)
 halaman/               halaman aplikasi (beranda, rantai, analisis, model_tunggal, metodologi, uji_ro)
 core/
-  rantai.py            mesin rantai: aliran, adapter tiap model, kontinuasi, neraca massa
+  rantai.py            mesin rantai: urutan tahap bebas, aliran, adapter tiap model, kontinuasi, neraca massa
   ekonomi.py           ekonomi & lingkungan plant (Rupiah), train paralel
   sweep.py             skenario, warm start, parameter sweep, tornado
   laporan.py           laporan PDF "Desalination Plant Result"
@@ -92,12 +100,13 @@ core/
   flowsheet_ui.py      mesin Mode Model Tunggal (FlowsheetInterface WaterTAP)
   model_kristal.py     Crystallizer WaterTAP sebagai FlowsheetInterface (tanpa _ui.py resmi)
   model_md.py          Membrane distillation sebagai FlowsheetInterface (tanpa _ui.py resmi)
+  model_zo.py          pretreatment zero-order WaterTAP (koagulasi-flokulasi, clarifier, UF, antiscalant + cartridge)
   form_input.py        form input gaya WaterTAP (Ringkas/Lengkap)
   terjemahan.py        penerjemah istilah (kamus + aturan pola)
   preset.py, sesi_rantai.py, solver.py, auth.py, tampilan.py, versi.py
 models/ro_erd.py       adapter RO halaman uji (penskalaan modul paralel)
 data/katalog/          definisi input/output tiap model (hasil tools/buat_katalog.py)
-data/preset/           preset skenario (Skema 3 default)
+data/preset/           preset skenario (9 tahap default; 5 tahap tanpa pretreatment)
 data/terjemahan.csv    kamus Inggris → Indonesia (boleh direvisi langsung)
 data/ringkas.json      daftar input utama per model untuk tampilan Ringkas
 tools/                 buat_excel.py, buat_katalog.py, ekstrak_teks.py
@@ -138,13 +147,19 @@ packages.txt           pustaka sistem Linux untuk solver (dibaca Streamlit Cloud
   Cloud menimpa `.streamlit/secrets.toml` milik repo dengan isi kotak Secrets, sehingga file itu tidak dipakai
   untuk menyimpan password di server. Untuk menyembunyikan password, jadikan repo *private*.
 
-- **Excel perhitungan equipment (v1.1.0) & BOM (v1.2.0).** Didukung untuk rantai NF → SWRO + PX → LSRRO (n tahap) → MVC →
-  Crystallizer WaterTAP. Sel kuning (ekonomi, ukuran elemen, fluks desain) boleh diubah langsung di Excel. Bila
+- **Urutan tahap bebas (v1.3.0).** Konfigurasi .json menyimpan daftar `tahap` berurutan (model, input, opsi per posisi);
+  file dari v1.0–v1.2 tetap bisa dimuat dan diubah otomatis ke urutan 5 tahap. Model yang sama boleh dipakai di lebih dari
+  satu posisi dengan input berbeda. Unit zero-order & kristalisator disolve pada debit per train (biaya berskala pangkat
+  < 1), jadi biaya pretreatment bergantung pada *kapasitas satu train*: pretreatment terpusat untuk seluruh plant akan lebih
+  murah per m³.
+- **Excel perhitungan equipment (v1.1.0), BOM (v1.2.0), pretreatment (v1.3.0).** Didukung untuk susunan
+  [pretreatment zero-order, opsional, urutan bebas] → NF → SWRO + PX → LSRRO (n tahap) → MVC → Crystallizer WaterTAP;
+  nomor sheet mengikuti nomor tahap (mis. *1-4 Pretreatment*, *5 NF*, …). Sel kuning (ekonomi, ukuran elemen, fluks desain) boleh diubah langsung di Excel. Bila
   parameter proses berubah, jalankan kasus baru lalu buat Excel lagi — dari aplikasi, atau lokal:
   `python tools/buat_excel.py --konfigurasi file.json --keluaran kasus.xlsx` (file .json dari tombol *Unduh
-  konfigurasi*). Hasil utama Excel berselisih < 1 % dari aplikasi (diuji otomatis). Sheet *8 BOM* menjumlahkan
+  konfigurasi*). Hasil utama Excel berselisih < 1 % dari aplikasi (diuji otomatis). Sheet *BOM* menjumlahkan
   semua komponen CAPEX WaterTAP (Σ BOM = CAPEX) dan membandingkan harga peralatan model dengan harga daftar pasar
-  (sheet *9 Sumber harga*, dengan tautan dokumentasi costing WaterTAP dan katalog pemasok; diakses 29-11-2026).
+  (sheet *Sumber harga*, dengan tautan dokumentasi costing WaterTAP dan katalog pemasok; diakses 29-11-2026).
 
 Penjelasan lengkap model, rumus, validasi, dan batasan ada di halaman **Metodologi** aplikasi.
 

@@ -12,7 +12,8 @@ from core.versi import PETA_JALAN, VERSI_APLIKASI
 st.title("Desalination Plant Simulator")
 st.write(
     "Simulasi rantai produksi garam dan air tawar dari air laut "
-    "(**NF → SWRO → LSRRO → MVC/Kristalisasi → NaCl**) berbasis model "
+    "(bawaan 9 tahap: **koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge → NF → SWRO → LSRRO → MVC → "
+    "kristalisasi → NaCl**, urutan tahap bisa diubah) berbasis model "
     "[WaterTAP](https://github.com/watertap-org/watertap)."
 )
 
@@ -20,10 +21,11 @@ with st.container(border=True):
     st.markdown(
         """
 **Cara memakai**
-1. Buka **Rantai Proses** — preset *Skema 3 (default)* sudah termuat. Periksa umpan, input tiap tahap,
-   dan parameter ekonomi (nilai bertanda ASUMSI perlu diganti data terbaru).
-2. Pilih lebih dari satu model pada suatu tahap bila ingin membandingkan skenario, lalu klik **Jalankan**
-   (run pertama ±2–4 menit).
+1. Buka **Rantai Proses** — preset 9 tahap (default) sudah termuat. Atur urutan di tab **Susunan tahap**
+   (ganti model, geser, hapus, tambah tahap), lalu periksa umpan, input tiap tahap, dan parameter ekonomi
+   (nilai bertanda ASUMSI perlu diganti data terbaru).
+2. Isi kolom *Bandingkan dengan* pada suatu posisi bila ingin membandingkan skenario, lalu klik **Jalankan**
+   (run pertama ±3–5 menit).
 3. Pilih skenario terbaik, tinjau hasil, dan (opsional) lakukan sweep/tornado di **Analisis Sensitivitas**.
 4. Kembali ke **Rantai Proses** → **Buat laporan PDF** untuk mengunduh *Desalination Plant Result*.
 
