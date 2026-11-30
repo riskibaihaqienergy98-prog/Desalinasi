@@ -49,6 +49,29 @@ def test_kristalisasi_sederhana_neraca_tertutup():
     assert h.konsentrat.fraksi_massa == pytest.approx(0.30)
 
 
+def test_flowchart_model_tanpa_flowsheet_dan_sebelum_run():
+    """Tambak & kristalisasi sederhana: flowchart dari logika neraca; ikhtisar bisa dibuat sebelum run."""
+    from core import flowchart as fc
+
+    umpan = rn.Aliran("Brine MVC", air_kg_jam=7400.0, tds_kg_jam=2600.0, komposisi=(("Na_+", 0.39), ("Cl_-", 0.61)))
+    for mid in ("TAMBAK_SURYA", "KRISTAL_SEDERHANA"):
+        h = replace(rn.jalankan_tahap(mid, umpan), posisi=1)
+        topo = fc.topologi_tahap(h)
+        assert topo["logika"] and {u["peran"] for u in topo["unit"] if u["jenis"] == "keluar"} == {
+            "produk", "konsentrat", "kristal"}
+        kristal = next(p for p in topo["panah"] if p["aliran"]["fase"] == "padat")
+        assert kristal["aliran"]["t_jam"] == pytest.approx(h.kristal_kg_jam / 1000)
+        dot = fc.dot_tahap(rn.HasilRantai([h], True, "", umpan), 0, fc.Konteks(F=2.5, N=3, ada_plant=True))
+        assert dot.startswith("digraph") and "NaCl kristal" in dot and "Train 3" in dot and "Air laut (intake)" in dot
+    baris = fc.dot_ikhtisar([fc.TahapIkhtisar(i + 1, m) for i, m in enumerate(URUTAN_DEFAULT)])
+    awal = "\n".join(baris)
+    assert len(baris) == 3 and all(b.startswith("digraph") for b in baris)       # 9 tahap -> 3 baris × 3 tahap
+    assert "× N train" in awal and "Train N" in awal and "lumpur / backwash" in awal and '"nacl"' in baris[-1]
+    assert "ke Tahap 4" in baris[0] and "dari Tahap 3" in baris[1]
+    assert fc.baris_ikhtisar(9) == [3, 3, 3] and fc.baris_ikhtisar(5) == [3, 2] and fc.baris_ikhtisar(4) == [4]
+    assert fc._train_tampil(3) == [1, 2, 3] and fc._train_tampil(20) == [1, 2, 3, None, 20]
+
+
 def test_faktor_pemulihan_modal():
     assert faktor_pemulihan_modal(0.10, 20) == pytest.approx(0.11746, rel=1e-4)
     assert faktor_pemulihan_modal(0.0, 10) == pytest.approx(0.1)
@@ -197,6 +220,49 @@ def test_halaman_rantai_menampilkan_hasil(hasil_default):
     label = {m.label for m in at.metric}
     assert {"Produksi NaCl", "Biaya per ton NaCl", "Energi spesifik", "Emisi CO₂"} <= label
     assert any("Neraca massa tertutup" in x.value for x in at.success)
+    # tab Flowchart: alur plant (per baris) + 1 flowchart rinci per tahap
+    from core.flowchart import baris_ikhtisar
+
+    assert len(at.get("graphviz_chart")) == len(baris_ikhtisar(len(r.tahap))) + len(r.tahap)
+
+
+def test_flowchart_dari_topologi_model_watertap(hasil_default):
+    from core import flowchart as fc
+
+    s, r = hasil_default
+    p = hitung_plant(r, s.target_nacl_t_thn, s.konfig.debit_basis_m3_jam, s.ekonomi)
+    ktx = fc.konteks_plant(p)
+    for i, h in enumerate(r.tahap):
+        topo = h.topologi
+        assert topo and topo["panah"], h.model_id
+        jenis = {u["jenis"] for u in topo["unit"]}
+        assert "lewat" not in jenis and {"umpan", "keluar"} <= jenis, (h.model_id, jenis)
+        # panah umpan membawa aliran yang sama dengan umpan tahap (= keluaran tahap sebelumnya)
+        umpan = {u["id"] for u in topo["unit"] if u["jenis"] == "umpan"}
+        masuk = next(x["aliran"] for x in topo["panah"] if x["dari"] in umpan)
+        assert masuk["t_jam"] == pytest.approx(h.umpan.massa_kg_jam / 1000, rel=1e-3), h.model_id
+        dot = fc.dot_tahap(r, i, ktx)
+        assert dot.startswith("digraph") and f"Train {p.jumlah_train}" in dot and "header umpan" in dot
+        if i + 1 < len(r.tahap):                               # panah keluar menuju equipment input tahap berikut
+            assert f"Ke Tahap {i + 2}" in dot and fc.unit_pertama(r.tahap[i + 1].topologi) in dot
+    h = _per_model(r)
+    ro = {u["label"]: u for u in h["RO_PX"].topologi["unit"]}
+    assert {"Pompa tekanan tinggi", "Pressure exchanger", "Membran RO", "Pompa booster PX", "Splitter umpan"} <= set(ro)
+    d = h["RO_PX"].detail
+    assert ro["Membran RO"]["luas_m2"] == pytest.approx(d["area"] * h["RO_PX"].faktor_skala, rel=1e-6)
+    pv, n_el = fc.jumlah_pv(ro["Membran RO"]["luas_m2"], "ro", ktx)       # rumus sama dengan Excel (ro_PVtr)
+    import math
+    assert n_el == 7 and pv == math.ceil(math.ceil(math.ceil(d["area"] * h["RO_PX"].faktor_skala * p.faktor / 37) / 7)
+                                         / p.jumlah_train)
+    assert len([u for u in h["LSRRO"].topologi["unit"] if u["jenis"] == "ro"]) == h["LSRRO"].detail["n"]
+    kr = h["KRISTAL_WT"].topologi                              # satu unit: simpul batas dari port
+    assert {u["peran"] for u in kr["unit"] if u["jenis"] == "keluar"} == {"produk", "konsentrat", "kristal"}
+    assert {u["label"] for u in h["MVC"].topologi["unit"]} >= {"Evaporator", "Kompresor uap", "HX distilat", "HX brine"}
+    assert any(u.get("dosis") for u in h["KOAG_ZO"].topologi["unit"])
+    jml = dict(fc.jumlah_equipment(h["RO_PX"].topologi, ktx))
+    assert jml["pompa"] == 2 and jml["unit PX"] >= 1 and jml["PV RO"] == pv
+    ikh = "\n".join(fc.dot_ikhtisar([fc.TahapIkhtisar(x.posisi, x.model_id, x) for x in r.tahap], r.umpan, ktx))
+    assert f"× {p.jumlah_train} train" in ikh and "→ Pompa primer 1" in ikh and '"nacl"' in ikh
 
 
 # ------------------------------------------------------ tahap 4: skenario & sweep

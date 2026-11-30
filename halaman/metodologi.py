@@ -102,6 +102,17 @@ Karena seluruh rantai linear terhadap debit, kapasitas plant dihitung dari targe
 )
 st.latex(r"Q_{\text{air laut}} = Q_{\text{basis}}\cdot\frac{\dot m_{\text{NaCl, target}}}{\dot m_{\text{NaCl, basis}}},\qquad"
          r"N_{\text{train}} = \left\lceil \frac{Q_{\text{air laut}}}{Q_{\text{per train}}} \right\rceil")
+st.markdown(
+    """
+**Flowchart.** Tab *Flowchart* menggambar alur plant (setiap tahap = tumpukan N train) dan flowchart rinci tiap
+tahap. Flowchart rinci dibangkitkan dari model yang benar-benar dipakai menghitung: simpul = blok unit model,
+panah = `Arc` (`pyomo.network`) flowsheet WaterTAP, angka panah = aliran pada blok state port asalnya. Model tanpa
+diagram resmi WaterTAP (zero-order, MVC, kristalisator, ED, MD) tetap tergambar karena sambungannya dibaca dari model;
+tambak surya & kristalisasi sederhana digambar dari logika neraca massanya. Angka di dalam train = nilai basis × F/N
+(beban tiap train, F = kebutuhan plant dalam satuan train-basis); jumlah pressure vessel dan unit PX memakai rumus
+Excel perhitungan (elemen 8″ 37 m²; 7 elemen/PV RO, 6 elemen/PV NF; PX 68 m³/jam per unit).
+"""
+)
 
 st.header("5. Kontinuasi (menggeser model ke kondisi target)")
 st.markdown(

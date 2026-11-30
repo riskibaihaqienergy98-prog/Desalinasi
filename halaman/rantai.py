@@ -113,8 +113,9 @@ def judul_slot(i: int, slot: dict) -> str:
 
 
 # ------------------------------------------------------------------ tab input
-tab = st.tabs(["Umpan & target", "Susunan tahap"] + [judul_slot(i, sl) for i, sl in enumerate(s["tahap"])]
+tab = st.tabs(["Umpan & target", "Susunan tahap", "Flowchart"] + [judul_slot(i, sl) for i, sl in enumerate(s["tahap"])]
               + ["Ekonomi & lingkungan"])
+TAB_FLOWCHART, TAB_SLOT = tab[2], tab[3:-1]     # tab Flowchart diisi setelah tombol Jalankan (hasil terbaru)
 
 with tab[0]:
     st.subheader("Komposisi air laut (mg/L)")
@@ -271,7 +272,7 @@ def _form_model(slot: dict, mid: str, i: int) -> None:
     form_input(f"rt_{mid}_{uid}", m.katalog, kat["exports"], masukan, v, set(m.terkunci), mode or "Ringkas")
 
 
-for i, (slot, tb) in enumerate(zip(s["tahap"], tab[2:-1])):
+for i, (slot, tb) in enumerate(zip(s["tahap"], TAB_SLOT)):
     with tb:
         st.markdown(f"**Tahap {i + 1}** — diteruskan ke tahap berikut: "
                     f"{TERUSKAN[rn.MODEL[slot['pilihan'][0]].teruskan] if not rn.lewati(slot['pilihan'][0]) else '–'}. "
@@ -339,6 +340,25 @@ if jalan:
                for i, (_, _, r) in enumerate(hasil_semua) if r.sukses and rn.kristal_kg_jam(r) > 0]
     s["terpilih"] = s["terpilih_awal"] = min(ringkas, key=lambda x: x[1])[0] if ringkas else 0
     s["run_ke"] = s.get("run_ke", 0) + 1
+
+# ---------------------------------------------------------- tab flowchart
+with TAB_FLOWCHART:
+    from core import flowchart as fc
+
+    if s.get("hasil"):
+        # Pilihan skenario dibaca dari widget-nya langsung (widget dirender di bagian Hasil, di bawah).
+        idx = st.session_state.get(f"terpilih_{v}_{s.get('run_ke', 0)}", s.get("terpilih", 0))
+        label_fc, model_fc, r_fc = s["hasil"][min(idx, len(s["hasil"]) - 1)]
+        try:
+            p_fc = hitung_plant(r_fc, sk.target_nacl_t_thn, k.debit_basis_m3_jam, sk.ekonomi) if r_fc.sukses else None
+        except ValueError:
+            p_fc = None
+        if s.get("tanda_hasil") != sr.tanda(s):
+            st.warning("Susunan atau input berubah sejak run terakhir — flowchart di bawah memakai hasil run terakhir. "
+                       "Klik **Jalankan** untuk memperbaruinya.", icon=":material/sync_problem:")
+        fc.tampilkan(r_fc, p_fc, model_fc, label_fc if len(s["hasil"]) > 1 else None)
+    else:
+        fc.tampilkan(None, None, sr.model_utama(s))
 
 if not s.get("hasil"):
     st.info("Atur input lalu klik **Jalankan rantai**.")

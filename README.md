@@ -4,7 +4,7 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **1.3.0**
+> Versi **1.4.0**
 
 ## Fitur
 
@@ -35,7 +35,8 @@ peringatan bila TSS umpannya > 1 mg/L.
 
 **Keluaran**: produksi NaCl dan air tawar, kebutuhan air laut dan jumlah train, energi listrik & termal per ton,
 biaya per ton NaCl dalam Rupiah (dan biaya bersih setelah pendapatan air), CAPEX, payback, emisi CO₂, bittern,
-perkiraan kemurnian garam, luas tambak, diagram aliran massa (Sankey), pemeriksaan neraca massa otomatis,
+perkiraan kemurnian garam, luas tambak, diagram aliran massa (Sankey), **flowchart** (alur plant dengan train
+bertumpuk + flowchart rinci tiap tahap berisi equipment, debit, ukuran, dan jumlah), pemeriksaan neraca massa otomatis,
 **laporan PDF "Desalination Plant Result"** beserta file konfigurasi (.json), dan **Excel perhitungan equipment**
 (.xlsx) berisi input, rumus, output, jumlah stage & elemen tiap tahap, ringkasan overall, **bill of material** (spesifikasi,
 jumlah, harga model WaterTAP vs harga pasar) dan sumber harga bertautan.
@@ -50,7 +51,7 @@ jumlah, harga model WaterTAP vs harga pasar) dan sumber harga bertautan.
    (nilai default bertanda ASUMSI — ganti dengan data terbaru).
 4. Untuk membandingkan, isi kolom *Bandingkan dengan* pada satu atau beberapa posisi.
 5. Klik **Jalankan**. Run pertama ±2–4 menit; run berikutnya lebih cepat (model disimpan).
-6. Pilih skenario, tinjau hasil, lalu (opsional) jalankan sweep/tornado di **Analisis Sensitivitas**.
+6. Pilih skenario, tinjau hasil dan tab **Flowchart**, lalu (opsional) jalankan sweep/tornado di **Analisis Sensitivitas**.
 7. Kembali ke **Rantai Proses** → **Buat laporan PDF** → unduh PDF dan file konfigurasi.
 8. (Opsional) **Buat Excel perhitungan** → unduh workbook rumus tiap equipment untuk skenario terpilih.
 
@@ -97,6 +98,7 @@ core/
   laporan.py           laporan PDF "Desalination Plant Result"
   excel_perhitungan.py Excel perhitungan equipment (rumus hidup + pembanding WaterTAP)
   detail_model.py      nilai model WaterTAP per tahap untuk Excel
+  flowchart.py         topologi unit & Arc model -> flowchart DOT (alur plant + rinci per tahap)
   flowsheet_ui.py      mesin Mode Model Tunggal (FlowsheetInterface WaterTAP)
   model_kristal.py     Crystallizer WaterTAP sebagai FlowsheetInterface (tanpa _ui.py resmi)
   model_md.py          Membrane distillation sebagai FlowsheetInterface (tanpa _ui.py resmi)
@@ -152,6 +154,12 @@ packages.txt           pustaka sistem Linux untuk solver (dibaca Streamlit Cloud
   satu posisi dengan input berbeda. Unit zero-order & kristalisator disolve pada debit per train (biaya berskala pangkat
   < 1), jadi biaya pretreatment bergantung pada *kapasitas satu train*: pretreatment terpusat untuk seluruh plant akan lebih
   murah per m³.
+- **Flowchart (v1.4.0).** Dibangkitkan dari model yang dipakai menghitung tiap tahap: simpul = unit model, panah = `Arc`
+  (`pyomo.network`) flowsheet WaterTAP, dengan nilai aliran dari blok state port asalnya. Kristalisator WaterTAP (satu
+  unit) dilengkapi simpul batas dari port-nya; tambak surya & kristalisasi sederhana dari logika neraca massanya. Satu train
+  digambar rinci, train lain ditumpuk vertikal di antara header pembagi/pengumpul; panah keluar menuju equipment input
+  tahap berikutnya. Jumlah PV & PX memakai rumus dan asumsi yang sama dengan Excel. Diagram resmi WaterTAP (bila ada)
+  ditampilkan sebagai pembanding.
 - **Excel perhitungan equipment (v1.1.0), BOM (v1.2.0), pretreatment (v1.3.0).** Didukung untuk susunan
   [pretreatment zero-order, opsional, urutan bebas] → NF → SWRO + PX → LSRRO (n tahap) → MVC → Crystallizer WaterTAP;
   nomor sheet mengikuti nomor tahap (mis. *1-4 Pretreatment*, *5 NF*, …). Sel kuning (ekonomi, ukuran elemen, fluks desain) boleh diubah langsung di Excel. Bila

@@ -150,6 +150,7 @@ class HasilTahap:
     asumsi: list[str] = field(default_factory=list)
     detail: dict | None = None               # nilai model WaterTAP untuk Excel perhitungan (core/detail_model.py)
     posisi: int = 0                          # nomor tahap dalam rantai (1 = setelah air laut)
+    topologi: dict | None = None             # unit & sambungan model untuk flowchart (core/flowchart.py)
 
 
 # ----------------------------------------------------------- kontinuasi
@@ -590,6 +591,12 @@ def _baca_hasil(model: ModelTahap, fsi, umpan: Aliran, hasil: HasilTahap) -> Non
         hasil.detail = detail_tahap(model.id, fs)
     except Exception:
         hasil.detail = None
+    try:                                      # flowchart juga tidak boleh menggagalkan rantai
+        from core.flowchart import topologi
+
+        hasil.topologi = topologi(fs, k)
+    except Exception:
+        hasil.topologi = None
 
 
 def _pesan_galat(exc: Exception) -> str:
@@ -712,8 +719,8 @@ def _tambak_surya(umpan: Aliran, p: ParameterRantai, hasil: HasilTahap, t0: floa
     luas_m2 = uap_m3_thn / (p.evaporasi_bersih_m_thn * p.efisiensi_tambak)
     hasil.basis_8760_jam = True
     hasil.kristal_kg_jam = kristal
-    hasil.produk = Aliran("Penguapan ke atmosfer", uap, 0.0, umpan.komposisi)
-    hasil.konsentrat = Aliran("Bittern", air_bittern, tds_bittern, umpan.komposisi)
+    hasil.produk = Aliran("Penguapan ke atmosfer", uap, 0.0, umpan.komposisi, jenis="penguapan")
+    hasil.konsentrat = Aliran("Bittern", air_bittern, tds_bittern, umpan.komposisi, jenis="bittern")
     hasil.luas_tambak_ha = luas_m2 / 1e4
     hasil.daya_kw = p.energi_tambak_kwh_m3 * umpan.debit
     hasil.capex_usd = luas_m2 * p.capex_tambak_usd_m2
@@ -736,8 +743,8 @@ def _kristalisasi_sederhana(umpan: Aliran, p: ParameterRantai, hasil: HasilTahap
         hasil.peringatan.append("Air umpan tidak cukup untuk bittern pada fraksi target; bittern lebih pekat.")
     uap = umpan.air_kg_jam - air_bittern
     hasil.kristal_kg_jam = kristal
-    hasil.produk = Aliran("Kondensat kristalisator", uap, 0.0, umpan.komposisi)
-    hasil.konsentrat = Aliran("Bittern", air_bittern, tds_bittern, umpan.komposisi)
+    hasil.produk = Aliran("Kondensat kristalisator", uap, 0.0, umpan.komposisi, jenis="air_tawar")
+    hasil.konsentrat = Aliran("Bittern", air_bittern, tds_bittern, umpan.komposisi, jenis="bittern")
     hasil.daya_kw = p.energi_kristal_kwh_t * kristal / 1000
     hasil.capex_usd = p.capex_kristal_usd_per_t_thn * kristal / 1000 * 8760
     hasil.kemurnian_persen = perkiraan_kemurnian(umpan, kristal, hasil.konsentrat, p.cairan_terbawa)

@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "1.3.0"
+VERSI_APLIKASI = "1.4.0"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -14,4 +14,6 @@ PETA_JALAN = [
     (8, "Excel perhitungan equipment, BOM & sumber harga (rumus hidup + pembanding WaterTAP) — v1.2.0", "selesai"),
     (9, "Urutan tahap bebas + pretreatment zero-order WaterTAP (koagulasi-flokulasi, clarifier, UF, antiscalant + "
         "cartridge); skema 9 tahap default — v1.3.0", "selesai"),
+    (10, "Tab Flowchart: alur plant bertumpuk per train + flowchart rinci tiap tahap dari topologi model WaterTAP "
+         "(debit, ukuran & jumlah equipment) — v1.4.0", "selesai"),
 ]
