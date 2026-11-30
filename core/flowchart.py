@@ -1019,12 +1019,26 @@ def sumber_flowchart(h) -> str:
     return teks
 
 
+TAMPILAN = ("Gambar proses (PFD)", "Diagram blok (v1.4)")
+
+
 def tampilkan(hasil, plant, model_ids, label: str | None = None) -> None:
-    """Isi tab Flowchart. `hasil` = HasilRantai skenario terpilih, atau None bila belum dijalankan."""
+    """Isi tab Flowchart. `hasil` = HasilRantai skenario terpilih, atau None bila belum dijalankan.
+
+    Dua tampilan: gambar proses bergaya drawing (core/gambar_proses.py, bawaan) dan diagram blok Graphviz (v1.4).
+    """
     import streamlit as st
 
     from core.rantai import MODEL, lewati
 
+    versi = st.radio("Tampilan flowchart", TAMPILAN, horizontal=True, key="fc_tampilan",
+                     help="Gambar proses: simbol equipment, rangkaian sistem plant & PFD per tahap (baru). "
+                          "Diagram blok: flowchart kotak-panah versi 1.4.")
+    if versi == TAMPILAN[0]:
+        from core import gambar_proses
+
+        gambar_proses.tampilkan(hasil, plant, model_ids, label)
+        return
     st.caption("Flowchart dibangkitkan otomatis dari model yang dipakai menghitung tiap tahap: sambungan unit (Arc) "
                "flowsheet WaterTAP, termasuk model yang tidak punya diagram resmi (zero-order, MVC, kristalisator, ED, MD); "
                "model buatan sendiri dari logika neraca massanya. Panah keluar tiap tahap menuju equipment input tahap "

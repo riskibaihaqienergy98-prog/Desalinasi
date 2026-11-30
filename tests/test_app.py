@@ -168,6 +168,7 @@ def test_rantai_susunan_tahap_bisa_diubah():
     assert any("Diagram alir" in m.value for m in at.markdown)
     # tab Flowchart sebelum run: alur plant dari susunan sekarang
     assert any(tb.label == "Flowchart" for tb in at.tabs)
+    assert at.radio(key="fc_tampilan").value == "Gambar proses (PFD)"     # tampilan baru = bawaan
     alur = at.get("graphviz_chart")
     assert len(alur) == 3 and "1 · RO-PX" in alur[0].proto.spec           # 9 tahap -> 3 baris
 

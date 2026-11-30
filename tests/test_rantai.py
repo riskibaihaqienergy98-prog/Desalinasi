@@ -22,6 +22,52 @@ def _per_model(r) -> dict:
     return {h.model_id: h for h in r.tahap}
 
 
+def _masalah_tata(t) -> list[str]:
+    """Pelanggaran geometri gambar proses: garis miring, ujung lepas dari port, garis menembus simbol, kotak bertumpuk."""
+    out, S = [], t.simpul
+    for g in t.garis:
+        p = g.titik
+        out += [f"miring {g.dari}->{g.ke}" for (a, b), (c, d) in zip(p, p[1:]) if abs(a - c) > 0.06 and abs(b - d) > 0.06]
+        if max(abs(u - v) for u, v in zip(p[0], S[g.dari].port(g.k, True))) > 0.1 or \
+                max(abs(u - v) for u, v in zip(p[-1], S[g.ke].port(g.k, False))) > 0.1:
+            out.append(f"ujung {g.dari}->{g.ke}")
+        for i, s in S.items():
+            if s.ikon is None or i in (g.dari, g.ke):
+                continue
+            x0, y0 = s.x - s.ikon.w / 2 + 1, s.y - s.ikon.ay + 1
+            x1, y1 = x0 + s.ikon.w - 2, y0 + s.ikon.h - 2
+            if any(max(a, c) > x0 and min(a, c) < x1 and max(b, d) > y0 and min(b, d) < y1
+                   for (a, b), (c, d) in zip(p, p[1:])):
+                out.append(f"tembus {g.dari}->{g.ke} @ {i}")
+    nyata = [s for s in S.values() if s.ikon is not None]
+    for n, a in enumerate(nyata):
+        for b in nyata[n + 1:]:
+            ka, kb = a.kotak(), b.kotak()
+            if ka[0] < kb[2] and kb[0] < ka[2] and ka[1] < kb[3] and kb[1] < ka[3]:
+                out.append(f"tumpang {a.id} / {b.id}")
+    return out
+
+
+def _svg_sah(lb) -> str:
+    import re
+    import xml.etree.ElementTree as ET
+
+    assert ET.fromstring(lb.svg).tag.endswith("svg") and lb.lebar > 300 and lb.tinggi > 200
+    assert not re.search(r'="[^"]*\b(nan|inf)\b', lb.svg), "koordinat tidak valid"
+    return lb.svg
+
+
+def _h_palsu(model_id: str, topo: dict, posisi: int = 6):
+    """HasilTahap tiruan (tanpa solver) untuk menguji gambar proses."""
+    from types import SimpleNamespace
+
+    umpan = rn.Aliran("Umpan", air_kg_jam=20000.0, tds_kg_jam=800.0)
+    return SimpleNamespace(posisi=posisi, model_id=model_id, nama_model=rn.MODEL[model_id].nama, sukses=True, pesan="",
+                           umpan=umpan, topologi=topo, kristal_kg_jam=0.0,
+                           produk=rn.Aliran("Air tawar", air_kg_jam=9000.0, tds_kg_jam=2.0, jenis="air_tawar"),
+                           konsentrat=rn.Aliran("Brine", air_kg_jam=11000.0, tds_kg_jam=798.0, jenis="brine"))
+
+
 # ------------------------------------------------------------- unit (cepat)
 def test_cl_neraca_muatan_sesuai_skrip_lama():
     assert rn.cl_neraca_muatan(LAUT) == pytest.approx(12861, rel=2e-3)
@@ -63,6 +109,13 @@ def test_flowchart_model_tanpa_flowsheet_dan_sebelum_run():
         assert kristal["aliran"]["t_jam"] == pytest.approx(h.kristal_kg_jam / 1000)
         dot = fc.dot_tahap(rn.HasilRantai([h], True, "", umpan), 0, fc.Konteks(F=2.5, N=3, ada_plant=True))
         assert dot.startswith("digraph") and "NaCl kristal" in dot and "Train 3" in dot and "Air laut (intake)" in dot
+        from core import gambar_proses as gp
+
+        ktx = fc.Konteks(F=2.5, N=3, ada_plant=True)
+        assert _masalah_tata(gp._bangun(topo, h, ktx, gp.PFD, None).tata) == []
+        svg = _svg_sah(gp.lembar_tahap(rn.HasilRantai([h], True, "", umpan), 0, ktx))
+        assert "NaCl KRISTAL" in svg and "BITTERN" in svg and "logika neraca massa" in svg
+        assert "NaCl KRISTAL → GUDANG" in _svg_sah(gp.lembar_plant(rn.HasilRantai([h], True, "", umpan), ktx))
     baris = fc.dot_ikhtisar([fc.TahapIkhtisar(i + 1, m) for i, m in enumerate(URUTAN_DEFAULT)])
     awal = "\n".join(baris)
     assert len(baris) == 3 and all(b.startswith("digraph") for b in baris)       # 9 tahap -> 3 baris × 3 tahap
@@ -70,6 +123,60 @@ def test_flowchart_model_tanpa_flowsheet_dan_sebelum_run():
     assert "ke Tahap 4" in baris[0] and "dari Tahap 3" in baris[1]
     assert fc.baris_ikhtisar(9) == [3, 3, 3] and fc.baris_ikhtisar(5) == [3, 2] and fc.baris_ikhtisar(4) == [4]
     assert fc._train_tampil(3) == [1, 2, 3] and fc._train_tampil(20) == [1, 2, 3, None, 20]
+
+
+def test_gambar_proses_tanpa_solver():
+    """Gambar proses (PFD): simbol, garis ortogonal tanpa tabrakan, aliran balik, garis energi ERD → pompa."""
+    from core import gambar_proses as gp
+    from core.flowchart import Konteks
+
+    ktx = Konteks(F=2.5, N=3, ada_plant=True)
+
+    def U(i, j, peran=None, **k):
+        return {"id": i, "label": i, "jenis": j, "peran": peran, **k}
+
+    def P(d, k, port="outlet", t=10.0, gl=40.0):
+        return {"dari": d, "ke": k, "port_dari": port, "port_ke": "inlet",
+                "aliran": {"t_jam": t, "fase": "cair", "m3_jam": t, "g_L": gl, "bar": 60.0}}
+
+    ro_pat = {"unit": [U("feed", "umpan", "umpan"), U("P1", "pompa", kw=50.0), U("RO", "ro", luas_m2=500.0),
+                       U("ERD", "erd", kw=-20.0), U("product", "keluar", "produk"), U("disposal", "keluar", "konsentrat")],
+              "panah": [P("feed", "P1", t=20), P("P1", "RO", t=20), P("RO", "product", "permeate", 9, 0.2),
+                        P("RO", "ERD", "retentate", 11, 70), P("ERD", "disposal", t=11, gl=70)], "k": 1.0}
+    ed = {"unit": [U("feed", "umpan", "umpan"), U("sepa0", "splitter"), U("mix0", "mixer"), U("pump0", "pompa"),
+                   U("pump1", "pompa"), U("EDstack", "ed"), U("sepa1", "splitter"), U("prod", "keluar", "produk"),
+                   U("disp", "keluar", "konsentrat")],
+          "panah": [P("feed", "sepa0", t=20), P("sepa0", "pump1", "to_dil_in", 12), P("pump1", "EDstack", t=12),
+                    P("sepa0", "mix0", "to_conc_in0", 8), P("mix0", "pump0", t=30), P("pump0", "EDstack", t=30),
+                    P("EDstack", "prod", "outlet_diluate", 11, 20), P("EDstack", "sepa1", "outlet_concentrate", 31, 60),
+                    P("sepa1", "disp", "to_disp", 9, 60), P("sepa1", "mix0", "to_conc_in1", 22, 60)], "k": 1.0}
+
+    h = _h_palsu("RO_PAT", ro_pat)
+    for gaya in (gp.PFD, gp.GAMBAR):
+        b = gp._bangun(ro_pat, h, ktx, gaya, None)
+        assert _masalah_tata(b.tata) == []
+    t, jenis = b.tata, {(g.dari, g.ke): g.jenis for g in b.tata.garis}
+    assert b.tag == {"P1": "P-601", "RO": "RO-601", "ERD": "HT-601"}
+    assert jenis[("RO", "product")] == "tawar" and jenis[("ERD", "disposal")] == jenis[("RO", "ERD")] == "buang"
+    perm, ret = (next(g for g in t.garis if g.port_dari == p) for p in ("permeate", "retentate"))
+    assert t.simpul["RO"].port(perm.k, True)[1] < t.simpul["RO"].port(ret.k, True)[1]      # permeat di atas
+    assert t.simpul["RO"].tumpuk == _pv_ro(500.0, ktx)                                         # PV bertumpuk (×n)
+    assert len(t.energi) == 1 and t.energi[0]["titik"] and t.energi[0]["jenis"] == "energi"  # turbin → pompa HP
+    svg = _svg_sah(gp.lembar_tahap(rn.HasilRantai([h], True, "", h.umpan), 0, ktx))
+    assert "P-601 A/B/C" in svg and "TRAIN C (3)" in svg and "INTAKE AIR LAUT" in svg and "energi dipulihkan" in svg
+
+    h = _h_palsu("ED_PEM", ed, 7)
+    b = gp._bangun(ed, h, ktx, gp.PFD, None)
+    assert _masalah_tata(b.tata) == []
+    assert [(g.dari, g.ke) for g in b.tata.garis if g.balik] == [("sepa1", "mix0")]         # resirkulasi konsentrat
+    assert gp.huruf_train(1) == "" and gp.huruf_train(2) == "A/B" and gp.huruf_train(20) == "A~T"
+    assert gp.huruf_train(27) == "A~AA" and gp.huruf_ke(26) == "Z"
+
+
+def _pv_ro(luas: float, ktx) -> int:
+    from core.flowchart import jumlah_pv
+
+    return jumlah_pv(luas, "ro", ktx)[0]
 
 
 def test_faktor_pemulihan_modal():
@@ -220,10 +327,19 @@ def test_halaman_rantai_menampilkan_hasil(hasil_default):
     label = {m.label for m in at.metric}
     assert {"Produksi NaCl", "Biaya per ton NaCl", "Energi spesifik", "Emisi CO₂"} <= label
     assert any("Neraca massa tertutup" in x.value for x in at.success)
-    # tab Flowchart: alur plant (per baris) + 1 flowchart rinci per tahap
-    from core.flowchart import baris_ikhtisar
+    # tab Flowchart (bawaan: gambar proses): rangkaian sistem plant + 1 PFD per tahap, masing-masing bisa diunduh
+    from core.flowchart import TAMPILAN, baris_ikhtisar
 
+    gambar = at.get("iframe")
+    assert len(gambar) == 1 + len(r.tahap) and all("<svg" in g.proto.srcdoc for g in gambar)
+    assert "RANGKAIAN SISTEM PLANT" in gambar[0].proto.srcdoc and "PROCESS FLOW DIAGRAM" in gambar[1].proto.srcdoc
+    assert len([b for b in at.get("download_button") if b.proto.label == "Unduh gambar (SVG)"]) == 1 + len(r.tahap)
+    assert not at.get("graphviz_chart")
+    # tampilan lama (diagram blok v1.4) tetap tersedia: alur plant (per baris) + 1 flowchart rinci per tahap
+    at.radio(key="fc_tampilan").set_value(TAMPILAN[1]).run()
+    assert not at.exception, at.exception
     assert len(at.get("graphviz_chart")) == len(baris_ikhtisar(len(r.tahap))) + len(r.tahap)
+    assert not at.get("iframe")
 
 
 def test_flowchart_dari_topologi_model_watertap(hasil_default):
@@ -245,6 +361,19 @@ def test_flowchart_dari_topologi_model_watertap(hasil_default):
         assert dot.startswith("digraph") and f"Train {p.jumlah_train}" in dot and "header umpan" in dot
         if i + 1 < len(r.tahap):                               # panah keluar menuju equipment input tahap berikut
             assert f"Ke Tahap {i + 2}" in dot and fc.unit_pertama(r.tahap[i + 1].topologi) in dot
+        # gambar proses (PFD): geometri bersih, tag berakhiran A~T, konektor ke equipment input tahap berikut
+        from core import gambar_proses as gp
+
+        for gaya in (gp.PFD, gp.GAMBAR):
+            b = gp._bangun(topo, h, ktx, gaya, r.tahap[i + 1] if i + 1 < len(r.tahap) else None)
+            assert _masalah_tata(b.tata) == [], (h.model_id, gaya.rinci)
+        svg = _svg_sah(gp.lembar_tahap(r, i, ktx))
+        assert f"TAHAP {h.posisi} · " in svg and f"A~{gp.huruf_ke(p.jumlah_train)}" in svg
+        assert f"TRAIN {gp.huruf_ke(p.jumlah_train)} ({p.jumlah_train})" in svg and "Tabel aliran (per train)" in svg
+        if i + 1 < len(r.tahap):
+            nx = r.tahap[i + 1]
+            tag = gp.tag_unit(nx.topologi["unit"], nx.posisi)[gp._id_pertama(nx.topologi)]
+            assert f"KE TAHAP {i + 2} · " in svg and f"({tag} A~" in svg, h.model_id
     h = _per_model(r)
     ro = {u["label"]: u for u in h["RO_PX"].topologi["unit"]}
     assert {"Pompa tekanan tinggi", "Pressure exchanger", "Membran RO", "Pompa booster PX", "Splitter umpan"} <= set(ro)
@@ -263,6 +392,19 @@ def test_flowchart_dari_topologi_model_watertap(hasil_default):
     assert jml["pompa"] == 2 and jml["unit PX"] >= 1 and jml["PV RO"] == pv
     ikh = "\n".join(fc.dot_ikhtisar([fc.TahapIkhtisar(x.posisi, x.model_id, x) for x in r.tahap], r.umpan, ktx))
     assert f"× {p.jumlah_train} train" in ikh and "→ Pompa primer 1" in ikh and '"nacl"' in ikh
+    # gambar proses: lembar plant & ciri khas tiap model
+    from core import gambar_proses as gp
+
+    plant = _svg_sah(gp.lembar_plant(r, ktx))
+    assert all(f"TAHAP {x.posisi} · " in plant for x in r.tahap) and "INTAKE AIR LAUT" in plant
+    assert f"×{p.jumlah_train} TRAIN" in plant and "NaCl KRISTAL → GUDANG" in plant and "DOSING ALUM" in plant
+    ro_px = gp._bangun(h["RO_PX"].topologi, h["RO_PX"], ktx, gp.PFD, h["LSRRO"]).tata
+    assert [(g.dari, g.ke) for g in ro_px.garis if g.balik] == [("RO", "PXR")]      # brine RO kembali ke PX
+    assert ro_px.simpul["RO"].tumpuk == pv and ro_px.simpul["PXR"].tumpuk == jml["unit PX"]
+    lsrro = gp._bangun(h["LSRRO"].topologi, h["LSRRO"], ktx, gp.PFD, h["MVC"]).tata
+    assert len(lsrro.energi) == 2 and {e["jenis"] for e in lsrro.energi} == {"energi"}    # ERD i → pompa primer i
+    mvc = gp._bangun(h["MVC"].topologi, h["MVC"], ktx, gp.PFD, h["KRISTAL_WT"]).tata
+    assert {g.jenis for g in mvc.garis} >= {"uap", "tawar", "proses"} and mvc.energi[0]["jenis"] == "uap"
 
 
 # ------------------------------------------------------ tahap 4: skenario & sweep
@@ -417,6 +559,15 @@ def test_model_pemekatan_alternatif(pelari_default, mid):
     assert r.sukses, r.pesan
     for b in rn.neraca_massa(r):
         assert abs(b["Galat TDS (%)"]) < 1.0 and abs(b["Galat air (%)"]) < 1.0, b
+    # gambar proses model bersiklus (resirkulasi): geometri tetap bersih
+    from core import flowchart as fc
+    from core import gambar_proses as gp
+
+    ktx = fc.konteks_plant(hitung_plant(r, s.target_nacl_t_thn, k.debit_basis_m3_jam, s.ekonomi))
+    i = next(n for n, h in enumerate(r.tahap) if h.model_id == mid)
+    t = gp._bangun(r.tahap[i].topologi, r.tahap[i], ktx, gp.PFD, r.tahap[i + 1]).tata
+    assert _masalah_tata(t) == [] and any(g.balik for g in t.garis)
+    assert f"TAHAP {i + 1} · " in _svg_sah(gp.lembar_tahap(r, i, ktx)) and _svg_sah(gp.lembar_plant(r, ktx))
 
 
 # ------------------------------------------------------------ tahap 6: laporan PDF

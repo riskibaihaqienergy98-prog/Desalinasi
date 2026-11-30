@@ -4,7 +4,7 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **1.4.0**
+> Versi **1.5.0**
 
 ## Fitur
 
@@ -35,8 +35,10 @@ peringatan bila TSS umpannya > 1 mg/L.
 
 **Keluaran**: produksi NaCl dan air tawar, kebutuhan air laut dan jumlah train, energi listrik & termal per ton,
 biaya per ton NaCl dalam Rupiah (dan biaya bersih setelah pendapatan air), CAPEX, payback, emisi CO₂, bittern,
-perkiraan kemurnian garam, luas tambak, diagram aliran massa (Sankey), **flowchart** (alur plant dengan train
-bertumpuk + flowchart rinci tiap tahap berisi equipment, debit, ukuran, dan jumlah), pemeriksaan neraca massa otomatis,
+perkiraan kemurnian garam, luas tambak, diagram aliran massa (Sankey), **flowchart** berupa gambar proses bergaya
+drawing (rangkaian sistem plant satu lembar + PFD tiap tahap dengan simbol equipment, tag A~T sesuai jumlah train,
+nomor & tabel aliran, unduh SVG) atau diagram blok (alur plant dengan train bertumpuk + flowchart rinci tiap tahap),
+pemeriksaan neraca massa otomatis,
 **laporan PDF "Desalination Plant Result"** beserta file konfigurasi (.json), dan **Excel perhitungan equipment**
 (.xlsx) berisi input, rumus, output, jumlah stage & elemen tiap tahap, ringkasan overall, **bill of material** (spesifikasi,
 jumlah, harga model WaterTAP vs harga pasar) dan sumber harga bertautan.
@@ -99,6 +101,7 @@ core/
   excel_perhitungan.py Excel perhitungan equipment (rumus hidup + pembanding WaterTAP)
   detail_model.py      nilai model WaterTAP per tahap untuk Excel
   flowchart.py         topologi unit & Arc model -> flowchart DOT (alur plant + rinci per tahap)
+  gambar_proses.py     gambar proses SVG: simbol equipment, tata letak otomatis, PFD per tahap & rangkaian plant
   flowsheet_ui.py      mesin Mode Model Tunggal (FlowsheetInterface WaterTAP)
   model_kristal.py     Crystallizer WaterTAP sebagai FlowsheetInterface (tanpa _ui.py resmi)
   model_md.py          Membrane distillation sebagai FlowsheetInterface (tanpa _ui.py resmi)
@@ -160,6 +163,15 @@ packages.txt           pustaka sistem Linux untuk solver (dibaca Streamlit Cloud
   digambar rinci, train lain ditumpuk vertikal di antara header pembagi/pengumpul; panah keluar menuju equipment input
   tahap berikutnya. Jumlah PV & PX memakai rumus dan asumsi yang sama dengan Excel. Diagram resmi WaterTAP (bila ada)
   ditampilkan sebagai pembanding.
+- **Gambar proses / PFD (v1.5.0).** Tampilan bawaan tab Flowchart (diagram blok v1.4 tetap bisa dipilih). Topologi sama,
+  digambar sebagai SVG bergaya drawing teknik: simbol pompa, membran (kotak bergaris diagonal), turbin/ERD dengan garis
+  energi putus-putus ke pompa tekanan tinggi, pressure exchanger, evaporator, kompresor, kristalisator, bak koagulasi,
+  clarifier, UF, tangki dosing. Tata letak otomatis: graf berlapis (aliran balik dipilih dari jarak BFS ke umpan, lapis =
+  jalur terpanjang, urutan barycenter, posisi tegak median berbobot + regresi isotonik), garis ortogonal di kanal
+  antarkolom, resirkulasi lewat jalur bawah. Tag equipment `P-601 A~T` = pompa tahap 6, unit di 20 train (A–T); PV/PX
+  per train digambar bertumpuk (×n). Lembar PFD per tahap memuat header train, nomor & tabel aliran per train, daftar
+  equipment (per train & plant), kotak judul; lembar rangkaian sistem plant memuat semua tahap bersambung seperti
+  drawing. Penampil mendukung zoom (tombol / Ctrl + scroll) dan unduhan SVG.
 - **Excel perhitungan equipment (v1.1.0), BOM (v1.2.0), pretreatment (v1.3.0).** Didukung untuk susunan
   [pretreatment zero-order, opsional, urutan bebas] → NF → SWRO + PX → LSRRO (n tahap) → MVC → Crystallizer WaterTAP;
   nomor sheet mengikuti nomor tahap (mis. *1-4 Pretreatment*, *5 NF*, …). Sel kuning (ekonomi, ukuran elemen, fluks desain) boleh diubah langsung di Excel. Bila

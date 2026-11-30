@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "1.4.0"
+VERSI_APLIKASI = "1.5.0"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -16,4 +16,6 @@ PETA_JALAN = [
         "cartridge); skema 9 tahap default — v1.3.0", "selesai"),
     (10, "Tab Flowchart: alur plant bertumpuk per train + flowchart rinci tiap tahap dari topologi model WaterTAP "
          "(debit, ukuran & jumlah equipment) — v1.4.0", "selesai"),
+    (11, "Gambar proses (PFD) bergaya drawing: simbol equipment, garis energi ERD → pompa, rangkaian sistem plant "
+         "satu lembar, tag A~T, nomor & tabel aliran, unduh SVG; diagram blok v1.4 tetap tersedia — v1.5.0", "selesai"),
 ]

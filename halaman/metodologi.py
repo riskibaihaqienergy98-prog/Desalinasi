@@ -111,6 +111,13 @@ diagram resmi WaterTAP (zero-order, MVC, kristalisator, ED, MD) tetap tergambar 
 tambak surya & kristalisasi sederhana digambar dari logika neraca massanya. Angka di dalam train = nilai basis × F/N
 (beban tiap train, F = kebutuhan plant dalam satuan train-basis); jumlah pressure vessel dan unit PX memakai rumus
 Excel perhitungan (elemen 8″ 37 m²; 7 elemen/PV RO, 6 elemen/PV NF; PX 68 m³/jam per unit).
+
+**Gambar proses (PFD).** Tampilan bawaan tab *Flowchart* menggambar topologi yang sama sebagai drawing: simbol
+equipment standar (pompa, membran, turbin/ERD, pressure exchanger, evaporator, kristalisator, bak, tangki dosing),
+garis berwarna menurut fluida, dan garis energi putus-putus dari ERD ke pompa tekanan tinggi. Posisi disusun otomatis
+sebagai graf berlapis: aliran balik (brine ke PX, resirkulasi) = panah menuju simbol yang lebih dekat ke umpan; kolom =
+jalur terpanjang dari umpan; urutan dalam kolom meminimalkan persilangan; tinggi tiap simbol = median berbobot posisi
+tetangganya dengan jarak minimum (regresi isotonik). Tag berakhiran A~T menandai jumlah train identik.
 """
 )
 
