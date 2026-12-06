@@ -139,8 +139,8 @@ def _tambah(kunci_model: str, kunci_posisi: str) -> None:
 
 
 TAB = st.tabs(["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil", "Flowchart",
-               "Laporan & ekspor"])
-TAB_UMPAN, TAB_SUSUN, TAB_EKONOMI, TAB_HASIL, TAB_FLOWCHART, TAB_LAPORAN = TAB
+               "BOM (Estimasi CAPEX dan OPEX Resmi)", "Laporan & ekspor"])
+TAB_UMPAN, TAB_SUSUN, TAB_EKONOMI, TAB_HASIL, TAB_FLOWCHART, TAB_BOM, TAB_LAPORAN = TAB
 
 # ------------------------------------------------------------------ tab umpan & target
 with TAB_UMPAN:
@@ -681,6 +681,19 @@ with TAB_FLOWCHART:
         fc.tampilkan(r_fc, p_fc, model_fc, label_fc if len(s["hasil"]) > 1 else None)
     else:
         fc.tampilkan(None, None, sr.model_utama(s))
+
+# ---------------------------------------------------------- tab BOM
+with TAB_BOM:
+    if not terpilih:
+        kosong_hasil("BOM (estimasi CAPEX & OPEX bersumber) tersedia setelah simulasi berhasil dijalankan.", "bom")
+    else:
+        from core import bom_ui
+
+        label_bom, _, r_bom, _ = terpilih
+        if berubah:
+            st.warning("Input berubah sejak run terakhir — BOM memakai hasil run terakhir.", icon=":material/sync_problem:")
+        bom_ui.tampilkan(r_bom, label_bom, sk.ekonomi.jam_operasi, sk.ekonomi.suku_bunga, sk.ekonomi.umur_tahun,
+                         sk.target_nacl_t_thn)
 
 # ---------------------------------------------------------- tab laporan & ekspor
 with TAB_LAPORAN:

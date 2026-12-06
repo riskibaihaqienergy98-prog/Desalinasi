@@ -4,7 +4,7 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **1.6.0**
+> Versi **1.7.0**
 
 ## Fitur
 
@@ -17,6 +17,7 @@ OPEX · Pendanaan · Hasil FS · Sensitivitas · Laporan) dengan titik status ti
 |---|---|
 | **Panduan & status sistem** | Cara memakai, status solver, versi komponen, peta jalan. |
 | **Simulasi rantai proses** (langkah 2) | Rantai air laut → … → NaCl dengan **urutan tahap bebas**: setiap posisi boleh diisi model apa pun, tahap bisa ditambah, dihapus, dan digeser (maks. 15). Bawaan 9 tahap: koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge → NF → SWRO → LSRRO → MVC → kristalisasi. Satu posisi boleh berisi lebih dari satu model untuk dibandingkan (maks. 8 skenario); pilih satu skenario untuk detail, laporan PDF, dan Excel. |
+| **BOM — Estimasi CAPEX dan OPEX Resmi** (tab di Simulasi) | Dari hasil simulasi: bahan kimia yang dibutuhkan (dosis model WaterTAP atau ASUMSI manual DuPont), pemakaian bahan baku, utilitas & consumable per teknologi, daftar equipment & membran (elemen, vessel, modul UF, cartridge), fasilitas plant (intake, outfall, tangki, gudang, pengantongan), dan tabel OPEX format referensi (commissioning tahun pertama, biaya variabel, biaya tetap, Rp/t & Rp/kg). Kapasitas 100–500 ribu t/tahun dihitung bersamaan (train dibulatkan ke atas, skala ekonomi fasilitas). Setiap harga punya sumber & tautan; harga dapat diganti penawaran vendor dan diunduh sebagai Excel. |
 | **Sensitivitas proses** (langkah 2) | Parameter sweep 1D/2D dan grafik tornado untuk skenario terpilih. |
 | **Model tunggal** (langkah 2) | Menjalankan satu flowsheet WaterTAP (12 flowsheet resmi + Crystallizer + MD) dengan input yang sama seperti aplikasi resmi WaterTAP; termasuk parameter sweep. |
 | **Metodologi** | Model, asumsi, rumus, validasi, batasan, dan referensi — siap dikutip untuk laporan. |
@@ -62,7 +63,9 @@ jumlah, harga model WaterTAP vs harga pasar) dan sumber harga bertautan.
    Strip *Hasil simulasi* di atas tab dan titik status langkah 2 di sidebar ikut diperbarui.
 6. Tinjau tab **Hasil** (banner status, KPI berpembanding, ringkasan eksekutif) dan **Flowchart**, lalu (opsional)
    jalankan sweep/tornado di **Sensitivitas proses**.
-7. Tab **Laporan & ekspor** → **Buat laporan PDF** / **Buat Excel perhitungan** → unduh.
+7. Tab **BOM (Estimasi CAPEX dan OPEX Resmi)** → pilih kapasitas 100–500 ribu t/tahun; ganti harga dengan penawaran
+   vendor di kartu *Daftar harga & sumber* bila ada; **Unduh BOM (.xlsx)**.
+8. Tab **Laporan & ekspor** → **Buat laporan PDF** / **Buat Excel perhitungan** → unduh.
 
 ## Menjalankan di laptop (Windows)
 
@@ -109,6 +112,8 @@ core/
   sweep.py             skenario, warm start, parameter sweep, tornado
   laporan.py           laporan PDF "Desalination Plant Result"
   excel_perhitungan.py Excel perhitungan equipment (rumus hidup + pembanding WaterTAP)
+  bom.py               BOM: daftar harga bersumber, kebutuhan kimia/utilitas, CAPEX & OPEX per kapasitas
+  bom_ui.py            tab "BOM (Estimasi CAPEX dan OPEX Resmi)"
   detail_model.py      nilai model WaterTAP per tahap untuk Excel
   flowchart.py         topologi unit & Arc model -> flowchart DOT (alur plant + rinci per tahap)
   gambar_proses.py     gambar proses SVG: simbol equipment, tata letak otomatis, PFD per tahap & rangkaian plant

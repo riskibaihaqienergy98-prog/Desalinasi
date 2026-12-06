@@ -1,0 +1,693 @@
+"""BOM — estimasi CAPEX & OPEX bersumber untuk langkah 2 · Teknologi & Kapasitas.
+
+Kuantitas diambil dari hasil simulasi rantai (basis 1 train): luas membran, daya, panas, debit tiap
+tahap, dosis kimia model WaterTAP, dan biaya kapital tiap equipment. Kuantitas lalu diskalakan ke
+kapasitas 100–500 ribu t NaCl/tahun:
+
+* faktor plant  F_K = (K / jam operasi) / produksi NaCl 1 train;  jumlah train  N_K = ceil(F_K)
+* kebutuhan variabel (kimia, listrik, panas, kantong, angkutan) ∝ K
+* elemen membran = ceil(luas × F_K / luas elemen) → isi awal di commissioning tahun pertama (seperti tabel OPEX
+  referensi), pressure vessel = ceil(elemen / elemen per vessel) → CAPEX
+* equipment per train (pompa, ERD, evaporator, kompresor, kristalisator, unit pretreatment) × N_K
+  (train berukuran penuh dipasang paralel → harga per kapasitas berbeda karena pembulatan train)
+* fasilitas bersama plant (intake, outfall, tangki, gudang) memakai korelasi berpangkat < 1
+  (skala ekonomi).
+
+Setiap harga satuan membawa jenis sumber (vendor, tarif resmi, indeks pasar, korelasi literatur
+WaterTAP, atau ASUMSI) dan tautannya. Semua harga dapat ditimpa (penawaran vendor) lewat `timpa`.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from core import rantai as rn
+
+KAPASITAS = (100_000, 200_000, 300_000, 400_000, 500_000)
+TGL_TELUSUR = "07-12-2026"
+
+# jenis sumber -> (label, status badge)
+JENIS = {
+    "vendor": ("Daftar harga vendor", "ok"),
+    "resmi": ("Tarif / data resmi", "ok"),
+    "indeks": ("Indeks harga pasar", "sim"),
+    "korelasi": ("Korelasi biaya (literatur, WaterTAP)", "netral"),
+    "asumsi": ("Estimasi / ASUMSI", "warn"),
+}
+
+DOK = "https://watertap.readthedocs.io/en/latest/technical_reference/costing/"
+DOK_ZO = "https://watertap.readthedocs.io/en/latest/technical_reference/unit_models/zero_order_unit_models/"
+GH = "https://github.com/watertap-org/watertap/blob/main/watertap/"
+YAML_SW = GH + "flowsheets/seawater_RO_desalination/seawater_RO_desalination_global_costing.yaml"
+MANUAL_RO = ("https://www.dupont.com/content/dam/dupont/amer/us/en/water-solutions/public/documents/en/"
+             "RO-NF-FilmTec-Manual-45-D01504-en.pdf")
+
+
+@dataclass(frozen=True)
+class Harga:
+    kode: str
+    item: str
+    kategori: str
+    nilai: float | None          # None = rumus/korelasi (lihat catatan)
+    mata_uang: str               # IDR | USD | CNY | "-" (indeks)
+    satuan: str                  # per apa (kg, t, elemen, kWh, ...)
+    jenis: str                   # kunci JENIS
+    sumber: str
+    url: str = ""
+    tanggal: str = ""
+    catatan: str = ""
+    impor: bool = False          # dikalikan faktor impor (kirim, asuransi, bea, distributor)
+
+    @property
+    def label_satuan(self) -> str:
+        mu = {"IDR": "Rp", "USD": "USD", "CNY": "CNY"}.get(self.mata_uang, "")
+        return f"{mu}/{self.satuan}" if mu else self.satuan
+
+
+_URL_SW = "https://www.xylem.com/en-us/catalog/parts--consumables/ecommerce/membranes/seawater-membranes/8-seawater-membranes/"
+_URL_NF = "https://prod.xylem.com/en-us/catalog/parts--consumables/ecommerce/membranes/nanofiltration-membranes/8-nf-membranes/"
+_URL_PV = "https://www.xylem.com/en-us/catalog/parts--consumables/ecommerce/pressure-vessels/seawater-vessels/8-seawater-vessels/"
+
+HARGA: list[Harga] = [
+    # ---------------------------------------------------------------- indeks, tarif & kurs
+    Harga("kurs", "Kurs JISDOR USD → Rupiah", "Indeks & kurs", 18_392, "IDR", "USD", "resmi",
+          "Bank Indonesia — JISDOR 30-11-2026", "https://www.bi.go.id/id/statistik/informasi-kurs/jisdor/Default.aspx",
+          "30-11-2026", "Nilai default BOM; tab Ekonomi memakai kurs ASUMSI tersendiri."),
+    Harga("kurs_cny", "Kurs CNY → USD", "Indeks & kurs", 0.14, "USD", "CNY", "asumsi",
+          "Pendekatan ±7,1 CNY/USD (cek kurs transaksi BI)", "https://www.bi.go.id/id/statistik/informasi-kurs/transaksi-bi/Default.aspx",
+          TGL_TELUSUR, "Hanya untuk harga indeks Tiongkok (SMBS, asam sitrat, PAM)."),
+    Harga("listrik_i4", "Tarif listrik PLN I-4/TT (≥ 30.000 kVA)", "Utilitas", 996.74, "IDR", "kWh", "resmi",
+          "Tarif tenaga listrik triwulan IV-2026 (Okt–Des, tidak berubah) — dikutip Metro TV",
+          "https://www.metrotvnews.com/read/k8oCOmnB-ini-tarif-listrik-pln-per-kwh-periode-23-30-november-2026",
+          "Okt–Des 2026", "Dipakai otomatis bila beban plant ≥ 30 MVA (daya ÷ 0,85)."),
+    Harga("listrik_i3", "Tarif listrik PLN I-3/TM (> 200 kVA)", "Utilitas", 1_114.74, "IDR", "kWh", "resmi",
+          "Tarif tenaga listrik triwulan IV-2026 — dikutip Okezone",
+          "https://economy.okezone.com/read/2026/11/03/320/3251766/tarif-listrik-pln-terbaru-di-november-2026?page=all",
+          "Okt–Des 2026", "Dipakai otomatis bila beban plant < 30 MVA."),
+    Harga("gas", "Gas bumi/LNG industri non-HGBT (bahan bakar boiler uap)", "Utilitas", 13.0, "USD", "MMBTU", "resmi",
+          "Kebijakan ESDM harga LNG industri non-HGBT US$13/MMBTU (1-7-2026 s.d. 31-12-2026) — dikutip Katadata",
+          "https://katadata.co.id/berita/energi/6a4343dc03f06/pgn-siap-jual-lng-untuk-industri-sesuai-harga-baru-us-13-per-mmbtu",
+          "Jul–Des 2026", "Industri garam bukan penerima HGBT (US$7). Harga panas = gas ÷ 293,07 kWh/MMBTU ÷ η boiler."),
+    Harga("umk", "Upah minimum kabupaten (UMK) Sumenep 2026", "Tenaga kerja", 2_553_688, "IDR", "orang·bulan", "resmi",
+          "Kepgub Jatim No. 100.3.3.1/937/013/2025 — dikutip Jawa Pos",
+          "https://www.jawapos.com/surabaya-raya/016996043/resmi-ini-daftar-umk-38-kabupatenkota-di-jawa-timur-2026-surabaya-nyaris-rp-53-juta",
+          "2026", "Lokasi contoh: sentra garam Madura. Ganti dengan UMK lokasi proyek."),
+    Harga("cepci18", "CEPCI 2018 (mata uang dasar WaterTAP)", "Indeks & kurs", 603.1, "-", "indeks", "resmi",
+          "Chemical Engineering Plant Cost Index (dipakai WaterTAP)", DOK + "watertap_costing.html", "2018"),
+    Harga("cepci25", "CEPCI 2025 (eskalasi harga korelasi)", "Indeks & kurs", 812.0, "-", "indeks", "asumsi",
+          "Rata-rata 2024 ≈ 800 naik ±1,6 % (Chemical Engineering, rata-rata tahunan 2025)",
+          "https://www.chemengonline.com/inflationary-pressures-push-2025-cepci-annual-average-higher-than-2024/",
+          "2025", "Rata-rata resmi 2023 = 797,9. Ganti dengan nilai terbit bila tersedia."),
+    # ---------------------------------------------------------------- bahan kimia
+    Harga("naocl", "Natrium hipoklorit (NaOCl) 12 %", "Bahan kimia", 4_500, "IDR", "kg", "vendor",
+          "Indotrading — listing NaOCl 12 % penjual Bandung (belum PPN)", "https://en.indotrading.com/bandung/jual-sodium-hypochlorite",
+          TGL_TELUSUR, "Pembanding: Intratec Asia Tenggara USD 271/t (Apr 2026) ≈ Rp 5.000/kg."),
+    Harga("smbs", "Natrium metabisulfit (SMBS) 96,5 %", "Bahan kimia", 3_983, "CNY", "t", "indeks",
+          "Guidechem — harga domestik Tiongkok (15-07-2026)", "https://www.guidechem.com/price/en/7681-57-4.html",
+          "15-07-2026", "SunSirs Sep 2026: 3.970 CNY/t (konsisten).", impor=True),
+    Harga("dbnpa", "Biosida DBNPA 20 %", "Bahan kimia", 4_900, "USD", "t", "indeks",
+          "ECHEMI — penawaran FOB US$4.800–5.000/t", "https://www.echemi.com/produce/pr2602061001-2-2-dibromo-2-cyanoacetamide-dbnpa-cas-10222-01-2.html",
+          TGL_TELUSUR, "Dipakai sebagai dosis kejut (intermiten).", impor=True),
+    Harga("antiskalan", "Antiscalant RO (fosfonat)", "Bahan kimia", 3.49, "USD", "kg", "korelasi",
+          "WaterTAP seawater_RO_desalination_global_costing.yaml (anti-scalant, USD₂₀₂₀)", YAML_SW, "2020",
+          "Harga yang juga dipakai simulasi. Pembanding bahan baku fosfonat Q2-2026: Tiongkok USD 2,46/kg; AS USD 3,52/kg "
+          "(Expert Market Research)."),
+    Harga("tawas", "Koagulan tawas / aluminium sulfat (sesuai model WaterTAP: alum)", "Bahan kimia", 6_660, "IDR", "kg", "vendor",
+          "Indotrading — aluminium sulfat Rp 333.000 per zak 50 kg", "https://en.indotrading.com/jual-aluminium-sulphate",
+          TGL_TELUSUR, "Pembanding WaterTAP/CatCost: alum 0,67 USD₂₀₂₃/kg."),
+    Harga("pam", "Polimer flokulan PAM (poliakrilamida)", "Bahan kimia", 6_800, "CNY", "t", "indeks",
+          "SunSirs — proyeksi 2026 Tiongkok Timur 5.800–7.800 CNY/t (nilai tengah)",
+          "https://www.sunsirs.com/uk/detail_news-29506.html", "2026", "Pembanding WaterTAP: polymer 0,79 USD₂₀₁₇/kg.", impor=True),
+    Harga("hcl", "Asam klorida (HCl) 32 %", "Bahan kimia", 1_600, "IDR", "kg", "vendor",
+          "Indotrading — listing HCl 32 % penjual Sidoarjo (belum PPN)", "https://en.indotrading.com/jual-hydrochloric-acid",
+          TGL_TELUSUR, "Listing lain Rp 1.221/kg termasuk PPN (min. 1.000 kg)."),
+    Harga("naoh", "Soda kaustik (NaOH) 100 %", "Bahan kimia", 445, "USD", "t", "indeks",
+          "Argus Chlor-Alkali — impor CFR Asia Tenggara, minggu 21/2026 (US$430–460/dmt)",
+          "https://view.argusmedia.com/rs/584-BUW-606/images/CHE-Sample-report-Chlor-Alkali-20260522.pdf", "22-05-2026",
+          "Pembanding Intratec Asia Tenggara Apr 2026: USD 376/t.", impor=True),
+    Harga("sitrat", "Asam sitrat anhidrat (CIP membran)", "Bahan kimia", 6_200, "CNY", "t", "indeks",
+          "Guidechem — harga domestik Tiongkok (06-08-2026)", "https://www.guidechem.com/price/en/77-92-9.html",
+          "06-08-2026", "", impor=True),
+    Harga("defoamer", "Defoamer / antifoam silikon (evaporator & kristalisator)", "Bahan kimia", 2.88, "USD", "kg", "indeks",
+          "Expert Market Research — defoamer Tiongkok Q1-2026", "https://www.expertmarketresearch.com/price-forecast/defoamer-surfactant-price-trends",
+          "Q1-2026", "AS USD 4,00/kg; India USD 3,74/kg.", impor=True),
+    # ---------------------------------------------------------------- membran & consumable
+    Harga("el_swro", "Elemen SWRO 8\"×40\" DuPont FilmTec SW30HRLE-440i (41 m²)", "Membran & consumable", 1_049, "USD", "elemen",
+          "vendor", "Xylem/Evoqua e-catalog (list price)", _URL_SW, "29-11-2026", "Harga daftar ≤ 12 elemen; proyek via penawaran.",
+          impor=True),
+    Harga("el_nf", "Elemen NF 8\"×40\" DuPont FilmTec NF270-400/34i (37 m²)", "Membran & consumable", 1_047, "USD", "elemen",
+          "vendor", "Xylem/Evoqua e-catalog (list price)", _URL_NF, "29-11-2026", "", impor=True),
+    Harga("el_uhp", "Elemen RO tekanan ultra-tinggi 8\" (≤ 120 bar, kelas DuPont XUS180808)", "Membran & consumable", 2_622.5,
+          "USD", "elemen", "asumsi", "Harga SWRO × 75/30 (rasio WaterTAP high_pressure_membrane_cost ÷ membrane_cost)",
+          DOK + "reverse_osmosis.html", TGL_TELUSUR, "Harga pabrikan tidak dipublikasikan — minta penawaran.", impor=True),
+    Harga("el_lsr", "Elemen RO rejeksi rendah 8\" (LSRRO tahap ≥ 2)", "Membran & consumable", 1_748.3, "USD", "elemen", "asumsi",
+          "Harga SWRO × 50/30 (rasio biaya membran flowsheet LSRRO WaterTAP)", DOK + "reverse_osmosis.html", TGL_TELUSUR,
+          "Produk khusus — minta penawaran pabrikan.", impor=True),
+    Harga("pv", "Pressure vessel FRP 8\" Codeline 1000 psi (end entry)", "Membran & consumable", 2_730, "USD", "vessel", "vendor",
+          "Xylem/Evoqua e-catalog (list price)", _URL_PV, "29-11-2026", "", impor=True),
+    Harga("pv_uhp", "Pressure vessel FRP 8\" kelas 1800 psi (LSRRO > 82,7 bar)", "Membran & consumable", 4_095, "USD", "vessel",
+          "asumsi", "Harga Codeline 1000 psi × 1,5", _URL_PV, TGL_TELUSUR, "Minta penawaran vessel UHP.", impor=True),
+    Harga("uf_modul", "Modul UF hollow fiber PVDF 8\" (kelas 77 m²)", "Membran & consumable", 1_495, "USD", "modul", "vendor",
+          "Made-in-China — Wuhan Tanal, modul setara IP-77, FOB US$805–1.495 (nilai atas)",
+          "https://tanalwater.en.made-in-china.com/product/RFMtsWhUhrAl/China-Hollow-Fiber-UF-Membrane-Module-for-Ultrafiltration-Membrane-IP-77XP-Equivalent.html",
+          TGL_TELUSUR, "Luas per modul 77 m² (ASUMSI kelas); fluks desain UF air laut 60 LMH (ASUMSI).", impor=True),
+    Harga("cartridge", "Cartridge filter 5 µm 40\" melt-blown (Fulflo MBN5M40)", "Membran & consumable", 58.83, "USD", "pcs",
+          "vendor", "Zoro — US$352,99 per pak 6 (US$58,83/pcs), aplikasi pra-filtrasi RO",
+          "https://zoro.com/fulflo-melt-blown-filter-cartridge-20-gpm-5-micron-2-716-od-40-in-h-6-pk-mbn5m40/i/G0091047",
+          TGL_TELUSUR, "Rating 20 gpm; desain 2,7 m³/jam per cartridge (60 % rating).", impor=True),
+    Harga("karung", "Karung PP woven 50 kg (56 × 90 cm)", "Logistik", 1_900, "IDR", "lembar", "vendor",
+          "Indotrading — CV Berkat Cahaya Plastindo, Sidoarjo (belum PPN)", "https://en.indotrading.com/jual-karung-plastik",
+          TGL_TELUSUR, "20 karung per ton garam."),
+    # ---------------------------------------------------------------- logistik & bangunan
+    Harga("angkut", "Angkutan truk garam ke pelanggan", "Logistik", 1_000, "IDR", "t·km", "asumsi",
+          "Estimasi di antara Rp 465/t·km (rute tol Gedebage–Patimban, Jurnal Teknik Industri UIN Suska) dan sewa truk engkel "
+          "Rp 3.000–5.000/km (Deliveree 2026)", "https://ejournal.uin-suska.ac.id/index.php/jti/article/download/21466/8884",
+          TGL_TELUSUR, "Jarak ke pelanggan diatur di parameter."),
+    Harga("gudang", "Bangunan gudang garam (rangka baja, lantai beton)", "Bangunan", 3_500_000, "IDR", "m²", "asumsi",
+          "Estimasi — ganti dengan Harga Satuan Bangunan Gedung Negara (HSBGN) provinsi atau penawaran kontraktor", "",
+          TGL_TELUSUR, "Luas = stok × hari simpan ÷ (1,2 t/m³ × tumpukan 4 m) × 1,3 lorong."),
+    Harga("bagging", "Lini pengantongan otomatis 40 t/jam (timbang, jahit, konveyor)", "Equipment", 250_000, "USD", "lini",
+          "asumsi", "Estimasi — harga mesin pengantongan tidak dipublikasikan, minta penawaran", "", TGL_TELUSUR, "", impor=True),
+    # ---------------------------------------------------------------- korelasi biaya (WaterTAP)
+    Harga("wt_intake", "Intake air laut onshore", "Korelasi equipment", None, "USD", "unit", "korelasi",
+          "Voutchkov (2018) via WaterTAP sw_onshore_intake: 3.624 USD₂₀₁₈ × Q[m³/jam]^0,8888 (≤ 400.000 m³/hari)",
+          GH + "data/techno_economic/sw_onshore_intake.yaml", "2018"),
+    Harga("wt_outfall", "Outfall / pembuangan brine & limbah", "Korelasi equipment", None, "USD", "unit", "korelasi",
+          "Lenntech via WaterTAP surface_discharge: 647,78 USD₂₀₂₀ × Q[m³/hari]^0,8759 (≤ 200.000 m³/hari)",
+          GH + "data/techno_economic/surface_discharge.yaml", "2020"),
+    Harga("wt_tangki", "Tangki air produk (cone roof)", "Korelasi equipment", None, "USD", "unit", "korelasi",
+          "Process Equipment Cost Estimation (2002) via WaterTAP storage_tank: 3.440 USD₁₉₉₈ × V[m³]^0,7209 (191–37.854 m³)",
+          GH + "data/techno_economic/storage_tank.yaml", "1998"),
+    Harga("wt_pompa", "Pompa (tekanan tinggi & rendah)", "Korelasi equipment", None, "USD", "unit", "korelasi",
+          "WaterTAP pump costing: 1,908 USD₂₀₁₈/W (Bartholomew dkk. 2018)", DOK + "pump.html", "2018"),
+    Harga("wt_px", "Pressure exchanger / ERD", "Korelasi equipment", None, "USD", "unit", "korelasi",
+          "WaterTAP: 535 USD₂₀₁₈ per m³/jam aliran", DOK + "pressure_exchanger.html", "2018"),
+    Harga("wt_evap", "Evaporator, HX, kompresor & mixer MVC", "Korelasi equipment", None, "USD", "unit", "korelasi",
+          "WaterTAP: evaporator 1.000 USD₂₀₂₀/m², HX 300 USD₂₀₂₀/m², kompresor El-Sayed 2001, mixer 361 USD/(L/s)",
+          DOK + "evaporator.html", "2020"),
+    Harga("wt_kristal", "Kristalisator forced-circulation", "Korelasi equipment", None, "USD", "unit", "korelasi",
+          "Woods (2007) via WaterTAP: FOB 675.000 USD₂₀₀₇ × (ṁ/1 kg/s)^0,53 × IEC 1,43", DOK + "crystallizer.html", "2007"),
+    Harga("wt_zo", "Unit pretreatment zero-order (koag-flok, clarifier, UF, dosing, cartridge)", "Korelasi equipment", None,
+          "USD", "unit", "korelasi", "WaterTAP ZeroOrderCosting (database WT3, kurva a·(Q/Q_ref)^b)", DOK_ZO, "2007–2020"),
+    Harga("wt_paket", "Paket equipment model WaterTAP (tanpa rincian unit)", "Korelasi equipment", None, "USD", "unit", "korelasi",
+          "Total capital cost flowsheet WaterTAP", DOK + "watertap_costing.html", "2018"),
+    Harga("faktor_tic", "Faktor biaya terpasang (TIC)", "Indeks & kurs", 2.0, "-", "×", "korelasi",
+          "WaterTAP Costing Package: TIC = 2", DOK + "watertap_costing.html", "2018",
+          "Harga peralatan × TIC = biaya terpasang (pipa, listrik, instrumen, sipil, pemasangan)."),
+]
+HARGA_KODE = {h.kode: h for h in HARGA}
+
+
+@dataclass(frozen=True)
+class ParameterBOM:
+    faktor_impor: float = 1.25        # CIF + asuransi + bea masuk + margin distributor (ASUMSI)
+    efisiensi_boiler: float = 0.85
+    pengali_gaji: float = 1.6         # gaji operator terampil ÷ UMK (ASUMSI)
+    bulan_gaji: float = 14.0          # 12 bulan + THR + bonus
+    beban_jaminan: float = 0.11       # BPJS ketenagakerjaan & kesehatan porsi pemberi kerja
+    staf_harian: int = 12             # lab, pemeliharaan, gudang, administrasi
+    jarak_km: float = 150.0
+    hari_simpan: float = 30.0
+    pemeliharaan: float = 0.02        # × CAPEX equipment per tahun
+    asuransi: float = 0.005           # × CAPEX total per tahun
+    lab_lain: float = 0.001           # × CAPEX total per tahun
+    overhead: float = 0.10            # × (tenaga kerja + pemeliharaan)
+    siklus_cip_thn: float = 4.0
+    ganti_cartridge_thn: float = 4.0
+    umur_uf_thn: float = 7.0
+
+
+# Dosis kimia ASUMSI (mg/L sebagai produk komersial kecuali disebut lain) dan rujukannya
+RUJUKAN_DOSIS = ("DuPont FilmTec RO/NF Technical Manual (45-D01504-en): klorinasi intake, deklorinasi SMBS, biosida, "
+                 "antiscalant, dan CIP", MANUAL_RO)
+DOSIS = {
+    "naocl": 12.0,        # 1,5 mg/L NaOCl aktif ÷ 12 % ≈ 12 mg/L produk, pada air laut masuk
+    "smbs": 3.0,          # deklorinasi sebelum membran pertama
+    "dbnpa": 20.0,        # dosis kejut 1 jam, 2×/minggu
+    "dbnpa_duty": 2 / 168,
+    "antiskalan_membran": 3.0,
+    "antiskalan_termal": 5.0,
+    "defoamer": 2.0,
+    "hcl_termal": 60.0,   # HCl 32 % untuk pengendalian pH/dekarbonasi umpan evaporator
+    "naoh_termal": 10.0,  # NaOH 100 % rata-rata untuk pembersihan evaporator
+    "cip_L_elemen": 40.0, "cip_sitrat": 0.02, "cip_naoh": 0.001, "cip_hcl": 0.002,
+}
+FLUKS_UF_LMH = 60.0
+A_UF = 77.0
+Q_CARTRIDGE = 2.7
+
+
+# ------------------------------------------------------------------ hasil
+@dataclass
+class BarisCapex:
+    tahap: str
+    kategori: str          # Equipment proses | Membran & vessel | Fasilitas plant
+    item: str
+    spesifikasi: str
+    jumlah: float
+    satuan: str
+    harga_satuan_usd: float | None
+    faktor_instalasi: float
+    total_rp: float
+    kode: str
+
+
+@dataclass
+class BarisOpex:
+    kelompok: str          # Commissioning | Variabel | Tetap
+    sub: str
+    item: str
+    rp_thn: float
+    dasar: str
+    kode: str | None = None
+
+
+@dataclass
+class BarisKimia:
+    zat: str
+    kode: str
+    fungsi: str
+    titik: str
+    dosis: str
+    dasar: str
+    t_thn: float           # produk komersial
+    rp_thn: float
+
+
+@dataclass
+class HasilBOM:
+    kapasitas_t: float
+    faktor: float
+    jumlah_train: int
+    debit_m3_jam: float
+    daya_mw: float
+    golongan_listrik: str
+    capex: list[BarisCapex] = field(default_factory=list)
+    opex: list[BarisOpex] = field(default_factory=list)
+    kimia: list[BarisKimia] = field(default_factory=list)
+    membran: list[dict] = field(default_factory=list)
+    capex_watertap_rp: float = 0.0
+    crf: float = 0.0               # faktor pemulihan modal (suku bunga & umur dari tab Ekonomi)
+
+    @property
+    def modal_rp(self) -> float:
+        """Kebutuhan modal = CAPEX + commissioning tahun pertama (isi awal membran, cartridge, listrik uji)."""
+        return self.capex_rp + self.total_opex("Commissioning")
+
+    @property
+    def biaya_total_rp_t(self) -> float:
+        """(modal × CRF + OPEX) ÷ produksi."""
+        return (self.modal_rp * self.crf + self.opex_rp_thn) / self.kapasitas_t
+
+    @property
+    def capex_rp(self) -> float:
+        return sum(b.total_rp for b in self.capex)
+
+    def total_opex(self, kelompok: str | None = None) -> float:
+        return sum(b.rp_thn for b in self.opex if (b.kelompok == kelompok if kelompok else b.kelompok != "Commissioning"))
+
+    @property
+    def opex_rp_thn(self) -> float:
+        return self.total_opex()
+
+    @property
+    def opex_rp_t(self) -> float:
+        return self.opex_rp_thn / self.kapasitas_t
+
+    def kode_dipakai(self) -> set[str]:
+        return ({b.kode for b in self.capex} | {b.kode for b in self.opex if b.kode} | {k.kode for k in self.kimia}
+                | {"kurs", "faktor_tic", "cepci18", "cepci25"})
+
+
+# ------------------------------------------------------------------ harga
+class Buku:
+    """Harga dengan timpaan pengguna, dikonversi ke Rupiah."""
+
+    def __init__(self, p: ParameterBOM, timpa: dict[str, float] | None = None):
+        self.p = p
+        self.timpa = {k: v for k, v in (timpa or {}).items() if k in HARGA_KODE and v is not None}
+
+    def nilai(self, kode: str) -> float:
+        return float(self.timpa.get(kode, HARGA_KODE[kode].nilai))
+
+    @property
+    def kurs(self) -> float:
+        return self.nilai("kurs")
+
+    @property
+    def eskalasi(self) -> float:
+        return self.nilai("cepci25") / self.nilai("cepci18")
+
+    def rp(self, kode: str, per: float = 1.0) -> float:
+        """Harga satuan dalam Rupiah (× faktor impor bila barang impor); `per` membagi satuan (mis. 1000 untuk Rp/kg dari /t)."""
+        h = HARGA_KODE[kode]
+        x = self.nilai(kode)
+        if h.mata_uang == "USD":
+            x *= self.kurs
+        elif h.mata_uang == "CNY":
+            x *= self.nilai("kurs_cny") * self.kurs
+        if h.impor:
+            x *= self.p.faktor_impor
+        return x / per
+
+    def usd(self, kode: str) -> float:
+        h = HARGA_KODE[kode]
+        x = self.nilai(kode) * (self.p.faktor_impor if h.impor else 1.0)
+        return x if h.mata_uang == "USD" else x * self.nilai("kurs_cny") if h.mata_uang == "CNY" else x / self.kurs
+
+
+def _ang(x: float, d: int = 0) -> str:
+    return f"{x:,.{d}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def _pct(x: float, d: int = 1) -> str:
+    return f"{_ang(x * 100, d)} %"
+
+
+CEPCI = {1998: 389.5, 2007: 525.4, 2018: 603.1, 2020: 596.2}
+
+
+def _korelasi(b: Buku, a: float, eks: float, x: float, tahun: int, batas: float | None = None) -> tuple[float, int]:
+    """Biaya korelasi a·x^eks (USD tahun data) → USD₂₀₂₅; bila x melebihi batas, dipecah jadi n unit identik."""
+    n = max(1, math.ceil(x / batas)) if batas else 1
+    return n * a * (x / n) ** eks * b.nilai("cepci25") / CEPCI[tahun], n
+
+
+# ------------------------------------------------------------------ kuantitas dari simulasi
+def faktor_plant(r: rn.HasilRantai, kapasitas_t: float, jam: float) -> float:
+    garam_t_jam = rn.kristal_kg_jam(r) / 1000
+    if garam_t_jam <= 0:
+        raise ValueError("Rantai tidak menghasilkan NaCl — BOM tidak bisa dihitung.")
+    return (kapasitas_t / jam) / garam_t_jam
+
+
+def _aktif(r: rn.HasilRantai) -> list[rn.HasilTahap]:
+    return [h for h in r.tahap if h.sukses and not rn.lewati(h.model_id)]
+
+
+def _membran(r: rn.HasilRantai) -> list[dict]:
+    """Daftar kelompok elemen membran per train-basis: luas, luas elemen, elemen/vessel, kode harga."""
+    hasil = []
+    for h in _aktif(r):
+        d, k, lb = h.detail, h.faktor_skala, rn.label_tahap(h)
+        if not d:
+            continue
+        if h.model_id == "NF_LAUT":
+            hasil.append(dict(tahap=lb, nama="Elemen NF", luas=d["area"] * k, a_el=37.0, n_pv=6, el="el_nf", pv="pv",
+                              frep=d.get("frep") or 0.2, tekanan=d.get("P")))
+        elif h.model_id == "RO_PX":
+            hasil.append(dict(tahap=lb, nama="Elemen SWRO", luas=d["area"] * k, a_el=40.9, n_pv=7, el="el_swro", pv="pv",
+                              frep=d.get("frep") or 0.2, tekanan=d.get("P")))
+        elif h.model_id == "LSRRO":
+            for i, s in enumerate(d["stage"], start=1):
+                uhp = (s.get("P") or 0) > 82.7
+                hasil.append(dict(tahap=lb, nama=f"Elemen LSRRO tahap {i}", luas=s["area"] * k, a_el=37.0, n_pv=7,
+                                  el="el_uhp" if uhp else ("el_lsr" if i > 1 else "el_swro"), pv="pv_uhp" if uhp else "pv",
+                                  frep=d.get("frep") or 0.15, tekanan=s.get("P")))
+        elif h.model_id == "UF_ZO":
+            q = sum(u["Qin"] for u in d["unit"] if u["kelas"] == "UltraFiltrationZO") * k
+            hasil.append(dict(tahap=lb, nama="Modul UF", luas=q * 1000 / FLUKS_UF_LMH, a_el=A_UF, n_pv=0, el="uf_modul",
+                              pv=None, frep=None, tekanan=None))
+    return hasil
+
+
+ITEM_DETAIL = {   # model -> [(kunci detail, nama item, kode harga)]
+    "NF_LAUT": [("C_pump", "Pompa umpan NF tekanan tinggi", "wt_pompa")],
+    "RO_PX": [("C_hp", "Pompa tekanan tinggi SWRO", "wt_pompa"), ("C_bp", "Pompa booster PX", "wt_pompa"),
+              ("C_px", "Pressure exchanger (ERD)", "wt_px")],
+    "MVC": [("C_ev", "Evaporator falling-film", "wt_evap"), ("C_cp", "Kompresor uap", "wt_evap"),
+            ("C_hd", "HX pelat distilat", "wt_evap"), ("C_hb", "HX pelat brine", "wt_evap"),
+            ("C_mx", "Mixer umpan evaporator", "wt_evap"), ("C_pp", "Pompa umpan, brine & distilat", "wt_pompa")],
+    "KRISTAL_WT": [("C", "Kristalisator forced-circulation (termasuk pemanas & pompa sirkulasi)", "wt_kristal")],
+}
+LABEL_ZO = {"CoagulationFlocculationZO": "Unit koagulasi-flokulasi (rapid mix, flokulator, dosing)",
+            "ClarifierZO": "Clarifier", "UltraFiltrationZO": "Sistem ultrafiltrasi (rak, modul, backwash)",
+            "ChemicalAdditionZO": "Sistem dosing antiscalant", "CartridgeFiltrationZO": "Cartridge filter (housing & rak)"}
+MEMBRAN_WT = {"NF_LAUT": ("C_mem",), "RO_PX": ("C_mem",)}
+
+
+def _equipment_train(h: rn.HasilTahap) -> tuple[list[tuple[str, float, float, str]], float]:
+    """Equipment per train-basis: [(item, biaya terpasang USD₂₀₁₈, TIC, kode)] dan biaya membran WaterTAP yang diganti harga pasar."""
+    d, k = h.detail, h.faktor_skala
+    if not d:
+        return [], 0.0
+    tic = d.get("TIC") or 2.0
+    item: list[tuple[str, float, float, str]] = []
+    mem = 0.0
+    if h.model_id in ITEM_DETAIL:
+        item = [(nama, (d.get(kunci) or 0.0) * k, tic, kode) for kunci, nama, kode in ITEM_DETAIL[h.model_id]]
+        mem = sum((d.get(x) or 0.0) for x in MEMBRAN_WT.get(h.model_id, ())) * k
+    elif h.model_id == "LSRRO":
+        for i, s in enumerate(d["stage"], start=1):
+            item.append((f"Pompa primer tahap {i}", (s.get("pp_C") or 0.0) * k, tic, "wt_pompa"))
+            if s.get("bp_C"):
+                item.append((f"Pompa booster permeat tahap {i}", s["bp_C"] * k, tic, "wt_pompa"))
+            if s.get("erd_C"):
+                item.append((f"ERD brine tahap {i}", s["erd_C"] * k, tic, "wt_px"))
+            mem += (s.get("C_mem") or 0.0) * k
+    elif h.model_id in rn.MODEL and "unit" in d:
+        for u in d["unit"]:
+            item.append((LABEL_ZO.get(u["kelas"], u["label"]), (u.get("C") or 0.0) * k, u.get("fakt") or 1.0, "wt_zo"))
+    return item, mem
+
+
+def _kimia(r: rn.HasilRantai, F: float, jam: float, b: Buku, membran: list[dict]) -> list[BarisKimia]:
+    aktif = _aktif(r)
+    hasil: list[BarisKimia] = []
+
+    def tambah(kode, fungsi, titik, dosis, dasar, kg_jam_train):
+        t = kg_jam_train * F * jam / 1000
+        h = HARGA_KODE[kode]
+        per = 1000 if h.satuan == "t" else 1.0          # harga per t -> per kg
+        hasil.append(BarisKimia(h.item, kode, fungsi, titik, dosis, dasar, t, t * 1000 * b.rp(kode, per)))
+
+    pre = [h for h in aktif if h.kelompok == "pretreatment"]
+    mem = [h for h in aktif if h.kelompok in rn.KELOMPOK_MEMBRAN and h.model_id != "ED_PEM"]
+    termal = [h for h in aktif if h.model_id in ("MVC", "KRISTAL_WT", "MD_PEM")]
+    asumsi = "ASUMSI desain (manual DuPont FilmTec)"
+    if pre or mem:
+        tambah("naocl", "Klorinasi intake (anti-biofouling)", "Air laut masuk", f"{DOSIS['naocl']:g} mg/L", asumsi,
+               DOSIS["naocl"] * r.umpan.debit / 1000)
+    for h in pre:
+        if h.model_id == "KOAG_ZO" and h.detail:
+            u = next((x for x in h.detail["unit"] if x["kelas"] == "CoagulationFlocculationZO"), None)
+            if u:
+                tambah("tawas", "Koagulasi", rn.label_tahap(h), f"{_ang(u['dA'], 1)} mg/L", "Model WaterTAP (alum_dose)",
+                       (u.get("mA") or 0) * h.faktor_skala)
+                tambah("pam", "Flokulasi", rn.label_tahap(h), f"{_ang(u['dP'], 2)} mg/L", "Model WaterTAP (polymer_dose)",
+                       (u.get("mP") or 0) * h.faktor_skala)
+    if mem:
+        q1 = mem[0].umpan.debit
+        tambah("smbs", "Deklorinasi sebelum membran", rn.label_tahap(mem[0]), f"{DOSIS['smbs']:g} mg/L", asumsi,
+               DOSIS["smbs"] * q1 / 1000)
+        tambah("dbnpa", "Biosida kejut (1 jam, 2×/minggu)", rn.label_tahap(mem[0]), f"{DOSIS['dbnpa']:g} mg/L", asumsi,
+               DOSIS["dbnpa"] * DOSIS["dbnpa_duty"] * q1 / 1000)
+        anti_zo = next((h for h in pre if h.model_id == "ANTISKALAN_ZO" and h.detail), None)
+        for i, h in enumerate(mem):
+            if i == 0 and anti_zo:
+                u = next((x for x in anti_zo.detail["unit"] if x["kelas"] == "ChemicalAdditionZO"), None)
+                if u:
+                    tambah("antiskalan", "Anti-kerak membran", rn.label_tahap(anti_zo), f"{_ang(u['dosis'], 1)} mg/L",
+                           "Model WaterTAP (chemical_dosage)", (u.get("mC") or 0) * anti_zo.faktor_skala)
+                    continue
+            tambah("antiskalan", "Anti-kerak membran", rn.label_tahap(h), f"{DOSIS['antiskalan_membran']:g} mg/L", asumsi,
+                   DOSIS["antiskalan_membran"] * h.umpan.debit / 1000)
+        n_el = sum(m["luas"] / m["a_el"] for m in membran if m["el"] != "uf_modul")      # per train-basis
+        if n_el > 0:
+            # larutan CIP per tahun (≈ kg) = elemen × L/elemen × siklus; dirata-rata per jam operasi
+            larutan_kg_jam = n_el * DOSIS["cip_L_elemen"] * b.p.siklus_cip_thn / jam
+            cip = f"{DOSIS['cip_L_elemen']:g} L/elemen × {b.p.siklus_cip_thn:g} siklus/tahun"
+            dasar_cip = "ASUMSI CIP (manual DuPont FilmTec)"
+            tambah("sitrat", "CIP asam (2 % b/v)", "Semua tahap membran", cip, dasar_cip,
+                   larutan_kg_jam * DOSIS["cip_sitrat"])
+            tambah("naoh", "CIP basa (0,1 %, pH 12)", "Semua tahap membran", cip, dasar_cip,
+                   larutan_kg_jam * DOSIS["cip_naoh"])
+            tambah("hcl", "CIP asam (HCl 0,2 %) & netralisasi", "Semua tahap membran", cip, dasar_cip,
+                   larutan_kg_jam * DOSIS["cip_hcl"] / 0.32)
+    for h in termal:
+        q = h.umpan.debit
+        tambah("antiskalan", "Anti-kerak evaporator", rn.label_tahap(h), f"{DOSIS['antiskalan_termal']:g} mg/L",
+               "ASUMSI desain termal", DOSIS["antiskalan_termal"] * q / 1000)
+        tambah("defoamer", "Pengendali busa", rn.label_tahap(h), f"{DOSIS['defoamer']:g} mg/L", "ASUMSI desain termal",
+               DOSIS["defoamer"] * q / 1000)
+        if h.model_id == "MVC":
+            tambah("hcl", "Kontrol pH / dekarbonasi umpan", rn.label_tahap(h), f"{DOSIS['hcl_termal']:g} mg/L (32 %)",
+                   "ASUMSI desain termal", DOSIS["hcl_termal"] * q / 1000)
+            tambah("naoh", "Pembersihan evaporator", rn.label_tahap(h), f"{DOSIS['naoh_termal']:g} mg/L", "ASUMSI desain termal",
+                   DOSIS["naoh_termal"] * q / 1000)
+    return hasil
+
+
+# ------------------------------------------------------------------ BOM per kapasitas
+def hitung_bom(r: rn.HasilRantai, kapasitas_t: float, jam: float, p: ParameterBOM | None = None,
+               timpa: dict[str, float] | None = None, suku_bunga: float = 0.10, umur: int = 20) -> HasilBOM:
+    p = p or ParameterBOM()
+    b = Buku(p, timpa)
+    kurs, esk = b.kurs, b.eskalasi
+    F = faktor_plant(r, kapasitas_t, jam)
+    N = max(1, math.ceil(F - 1e-9))
+    aktif = _aktif(r)
+    daya_kw = sum(h.daya_kw for h in aktif) * F
+    i4 = daya_kw / 0.85 >= 30_000
+    kode_listrik = "listrik_i4" if i4 else "listrik_i3"
+    hb = HasilBOM(kapasitas_t, F, N, r.umpan.debit * F, daya_kw / 1000,
+                  "I-4/TT (≥ 30 MVA)" if i4 else "I-3/TM (> 200 kVA)")
+    hb.capex_watertap_rp = sum(h.capex_usd for h in aktif) * F * kurs * esk
+
+    # ---------------- CAPEX: equipment proses
+    tic_umum = b.nilai("faktor_tic")
+    for h in aktif:
+        lb = rn.label_tahap(h)
+        item, mem = _equipment_train(h)
+        for nama, c, tic, kode in item:
+            if c <= 0:
+                continue
+            satuan_usd = c / tic * esk
+            hb.capex.append(BarisCapex(lb, "Equipment proses", nama, f"1 unit per train × {N} train", N, "unit", satuan_usd, tic,
+                                       satuan_usd * tic * N * kurs, kode))
+        sisa = h.capex_usd - sum(c for _, c, _, _ in item) - mem
+        if not item:
+            hb.capex.append(BarisCapex(lb, "Equipment proses", f"Paket {h.nama_model}", "Total capital cost WaterTAP per train "
+                                       "(rincian unit belum tersedia untuk model ini)", N, "train", h.capex_usd / tic_umum * esk,
+                                       tic_umum, h.capex_usd * esk * N * kurs, "wt_paket"))
+        elif sisa > 0.005 * h.capex_usd:
+            hb.capex.append(BarisCapex(lb, "Equipment proses", "Lahan, modal kerja & biaya lain (WaterTAP)",
+                                       "Selisih total capital cost WaterTAP terhadap rincian unit", N, "lot", sisa * esk, 1.0,
+                                       sisa * esk * N * kurs, "wt_zo" if "unit" in (h.detail or {}) else "wt_paket"))
+
+    # ---------------- CAPEX: membran & vessel (harga pasar)
+    membran = _membran(r)
+    for m in membran:
+        n_el = math.ceil(m["luas"] * F / m["a_el"] - 1e-9)
+        m["jumlah"] = n_el
+        if m["el"] == "uf_modul":       # modul UF sudah termasuk kurva biaya unit UF zero-order
+            m["vessel"] = 0
+            continue
+        n_pv = math.ceil(n_el / m["n_pv"])
+        m["vessel"] = n_pv
+        harga_pv = b.usd(m["pv"])
+        hb.capex.append(BarisCapex(m["tahap"], "Pressure vessel membran", f"Pressure vessel ({m['nama'].replace('Elemen ', '')})",
+                                   f"{m['n_pv']} elemen/vessel · {_ang(n_el)} elemen · luas {_ang(m['luas'] * F)} m² · "
+                                   f"P {m['tekanan'] or 0:.0f} bar", n_pv, "vessel", harga_pv, tic_umum,
+                                   harga_pv * tic_umum * n_pv * kurs, m["pv"]))
+    hb.membran = membran
+
+    # ---------------- CAPEX: fasilitas plant (balance of plant)
+    q_sw = r.umpan.debit * F
+    c, n = _korelasi(b, 3624, 0.888803, q_sw, 2018, 400_000 / 24)
+    hb.capex.append(BarisCapex("Plant", "Fasilitas plant", "Intake air laut onshore (pompa, screen, pipa)",
+                               f"Q {q_sw:,.0f} m³/jam".replace(",", "."), n, "unit", c / n, 1.0, c * kurs, "wt_intake"))
+    q_buang = rn.debit_keluar_m3_jam(r, "limbah", "brine", "bittern") * F * 24
+    if q_buang > 0:
+        c, n = _korelasi(b, 647.78, 0.8759, q_buang, 2020, 200_000)
+        hb.capex.append(BarisCapex("Plant", "Fasilitas plant", "Outfall brine, bittern & limbah pretreatment",
+                                   f"Q {q_buang:,.0f} m³/hari".replace(",", "."), n, "unit", c / n, 1.0, c * kurs, "wt_outfall"))
+    q_air = rn.air_tawar_kg_jam(r) / 1000 * F
+    if q_air > 0:
+        v = q_air * 6
+        c, n = _korelasi(b, 3440, 0.72093, max(v, 191.2), 1998, 30_000)
+        hb.capex.append(BarisCapex("Plant", "Fasilitas plant", "Tangki air produk (simpan 6 jam)",
+                                   f"Volume {v:,.0f} m³".replace(",", "."), n, "tangki", c / n, 1.0, c * kurs, "wt_tangki"))
+    kristal = sum(x.total_rp for x in hb.capex if x.kode == "wt_kristal")
+    if kristal > 0:
+        hb.capex.append(BarisCapex("Plant", "Fasilitas plant", "Penanganan garam: sentrifus, pengering, konveyor",
+                                   "25 % × CAPEX kristalisator (ASUMSI, minta penawaran)", 1, "lot", None, 1.0,
+                                   0.25 * kristal, "wt_kristal"))
+    t_jam = kapasitas_t / jam
+    lini = max(1, math.ceil(t_jam / 40))
+    hb.capex.append(BarisCapex("Plant", "Fasilitas plant", "Lini pengantongan 50 kg", f"{t_jam:.1f} t/jam · 40 t/jam per lini",
+                               lini, "lini", b.usd("bagging"), 1.0, lini * b.rp("bagging"), "bagging"))
+    luas_gudang = kapasitas_t / 365 * p.hari_simpan / (1.2 * 4) * 1.3
+    hb.capex.append(BarisCapex("Plant", "Fasilitas plant", "Gudang garam", f"Stok {p.hari_simpan:g} hari · "
+                               f"{luas_gudang:,.0f} m²".replace(",", "."), luas_gudang, "m²", b.rp("gudang") / kurs, 1.0,
+                               luas_gudang * b.rp("gudang"), "gudang"))
+
+    capex_total = hb.capex_rp
+    capex_equip = capex_total
+
+    # ---------------- OPEX: commissioning tahun pertama (tidak masuk total)
+    hb.opex = []
+    for m in membran:
+        harga = b.rp(m["el"])
+        hb.opex.append(BarisOpex("Commissioning", "Isi awal", m["nama"].replace("Elemen", "Membran"), m["jumlah"] * harga,
+                                 f"{m['jumlah']:,} {'modul' if m['el'] == 'uf_modul' else 'elemen'} × harga satuan".replace(",", "."),
+                                 m["el"]))
+    n_cart = _jumlah_cartridge(r, F)
+    if n_cart:
+        hb.opex.append(BarisOpex("Commissioning", "Isi awal", "Cartridge filter", n_cart * b.rp("cartridge"),
+                                 f"{n_cart:,} cartridge".replace(",", "."), "cartridge"))
+    hb.opex.append(BarisOpex("Commissioning", "Isi awal", "Listrik commissioning", daya_kw * 720 * 0.5 * b.rp(kode_listrik),
+                             "1 bulan pada 50 % beban (ASUMSI)", kode_listrik))
+
+    # ---------------- OPEX variabel
+    hb.kimia = _kimia(r, F, jam, b, membran)
+    for k in hb.kimia:
+        sub = "Bahan kimia termal (MVC/kristalisator)" if "evaporator" in k.fungsi or k.fungsi in (
+            "Pengendali busa", "Kontrol pH / dekarbonasi umpan") else "Bahan kimia pretreatment & membran"
+        hb.opex.append(BarisOpex("Variabel", sub, f"{k.zat.split(' (')[0]} — {k.fungsi}", k.rp_thn,
+                                 f"{k.titik} · {k.dosis} · {_ang(k.t_thn, 1)} t/tahun", k.kode))
+    tarif = b.rp(kode_listrik)
+    for h in aktif:
+        if h.daya_kw > 0:
+            kwh = h.daya_kw * F * jam
+            hb.opex.append(BarisOpex("Variabel", "Listrik", f"Listrik {rn.label_tahap(h)}", kwh * tarif,
+                                     f"{kwh / 1e6:,.1f} GWh/tahun × Rp {tarif:,.2f}/kWh".replace(",", "X").replace(".", ",")
+                                     .replace("X", "."), kode_listrik))
+    panas_kwh = sum(h.panas_kw for h in aktif) * F * jam
+    if panas_kwh > 0:
+        rp_kwh_th = b.rp("gas") / 293.071 / p.efisiensi_boiler
+        hb.opex.append(BarisOpex("Variabel", "Uap / panas", "Uap pemanas (boiler gas)", panas_kwh * rp_kwh_th,
+                                 f"{panas_kwh / 1e6:,.1f} GWh_th × Rp {rp_kwh_th:,.0f}/kWh_th (η {p.efisiensi_boiler * 100:.0f} %)"
+                                 .replace(",", "X").replace(".", ",").replace("X", "."), "gas"))
+    hb.opex.append(BarisOpex("Variabel", "Pengantongan", "Karung PP 50 kg", kapasitas_t * 20 * b.rp("karung"),
+                             "20 karung per ton", "karung"))
+    hb.opex.append(BarisOpex("Variabel", "Angkutan", "Angkutan ke pelanggan", kapasitas_t * p.jarak_km * b.rp("angkut"),
+                             f"{p.jarak_km:g} km × tarif per t·km", "angkut"))
+
+    # ---------------- OPEX tetap
+    pemeliharaan = p.pemeliharaan * capex_equip
+    hb.opex.append(BarisOpex("Tetap", "Pemeliharaan", "Pemeliharaan equipment", pemeliharaan,
+                             f"{_pct(p.pemeliharaan)} × CAPEX equipment per tahun (ASUMSI; WaterTAP f_MLC 3 % termasuk tenaga kerja & kimia)",
+                             "faktor_tic"))
+    for m in membran:
+        harga = b.rp(m["el"])
+        frep = 1 / p.umur_uf_thn if m["el"] == "uf_modul" else m["frep"]
+        hb.opex.append(BarisOpex("Tetap", "Penggantian membran", m["nama"].replace("Elemen", "Membran"),
+                                 m["jumlah"] * harga * frep, f"{_pct(frep, 0)} elemen/modul diganti per tahun", m["el"]))
+    if n_cart:
+        hb.opex.append(BarisOpex("Tetap", "Cartridge filter", "Penggantian cartridge filter",
+                                 n_cart * p.ganti_cartridge_thn * b.rp("cartridge"),
+                                 f"{n_cart:,} cartridge × {p.ganti_cartridge_thn:g}×/tahun (ASUMSI)".replace(",", "."), "cartridge"))
+    orang = 4 * (3 + math.ceil(N / 2)) + p.staf_harian
+    gaji = b.rp("umk") * p.pengali_gaji * p.bulan_gaji * (1 + p.beban_jaminan)
+    tenaga = orang * gaji
+    hb.opex.append(BarisOpex("Tetap", "Tenaga kerja", "Operator & staf", tenaga,
+                             f"{orang} orang (4 regu × {3 + math.ceil(N / 2)} + {p.staf_harian} staf harian) × "
+                             f"{_ang(p.pengali_gaji, 1)} × UMK × {p.bulan_gaji:g} bulan + {_pct(p.beban_jaminan, 0)} BPJS", "umk"))
+    hb.opex.append(BarisOpex("Tetap", "Lain-lain", "Uji laboratorium & lain-lain", p.lab_lain * capex_total,
+                             f"{_pct(p.lab_lain)} × CAPEX (ASUMSI)", None))
+    hb.opex.append(BarisOpex("Tetap", "Asuransi", "Asuransi aset", p.asuransi * capex_total, f"{_pct(p.asuransi)} × CAPEX (ASUMSI)",
+                             None))
+    hb.opex.append(BarisOpex("Tetap", "Overhead", "Overhead pabrik", p.overhead * (tenaga + pemeliharaan),
+                             f"{_pct(p.overhead, 0)} × (tenaga kerja + pemeliharaan) (ASUMSI)", None))
+    hb.crf = suku_bunga * (1 + suku_bunga) ** umur / ((1 + suku_bunga) ** umur - 1) if suku_bunga > 0 else 1 / umur
+    return hb
+
+
+def _jumlah_cartridge(r: rn.HasilRantai, F: float) -> int:
+    """Cartridge 40\" sebelum membran pertama: dari unit CartridgeFiltrationZO bila ada, selain itu debit umpan membran pertama."""
+    aktif = _aktif(r)
+    q = 0.0
+    for h in aktif:
+        if h.model_id == "ANTISKALAN_ZO" and h.detail:
+            q = sum(u["Qin"] for u in h.detail["unit"] if u["kelas"] == "CartridgeFiltrationZO") * h.faktor_skala
+            break
+    if q <= 0:
+        mem = [h for h in aktif if h.kelompok in rn.KELOMPOK_MEMBRAN and h.model_id != "ED_PEM"]
+        q = mem[0].umpan.debit if mem else 0.0
+    return math.ceil(q * F / Q_CARTRIDGE) if q > 0 else 0
+
+
+def ringkasan_kapasitas(r: rn.HasilRantai, jam: float, p: ParameterBOM | None = None, timpa: dict | None = None,
+                        suku_bunga: float = 0.10, umur: int = 20, kapasitas=KAPASITAS) -> list[HasilBOM]:
+    return [hitung_bom(r, K, jam, p, timpa, suku_bunga, umur) for K in kapasitas]

@@ -154,8 +154,8 @@ def test_rantai_susunan_tahap_bisa_diubah():
 
     awal = urutan()
     assert awal == ["KOAG_ZO", "CLARIFIER_ZO", "UF_ZO", "ANTISKALAN_ZO", "NF_LAUT", "RO_PX", "LSRRO", "MVC", "KRISTAL_WT"]
-    assert [tb.label for tb in at.tabs][:6] == ["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil",
-                                                "Flowchart", "Laporan & ekspor"]
+    assert [tb.label for tb in at.tabs][:7] == ["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil",
+                                                "Flowchart", "BOM (Estimasi CAPEX dan OPEX Resmi)", "Laporan & ekspor"]
     # geser tahap 1 ke bawah
     next(b for b in at.button if b.label == "↓").click().run()
     assert not at.exception, at.exception

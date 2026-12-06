@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "1.6.0"
+VERSI_APLIKASI = "1.7.0"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -21,4 +21,8 @@ PETA_JALAN = [
     (12, "UI/UX baru mengikuti referensi FS: sidebar stepper 8 langkah (simulasi di langkah 2 · Teknologi & "
          "Kapasitas, langkah lain kosong), design tokens, kartu, KPI tile berpembanding, banner status, strip KPI, "
          "ringkasan eksekutif, 6 tab — v1.6.0", "selesai"),
+    (13, "Tab BOM (Estimasi CAPEX dan OPEX Resmi): kebutuhan bahan kimia & utilitas per teknologi, equipment & membran, "
+         "OPEX format referensi (commissioning, variabel, tetap, Rp/t & Rp/kg), kapasitas 100–500 ribu t/tahun, setiap "
+         "harga bersumber (tautan vendor, tarif resmi, indeks pasar, korelasi WaterTAP, atau ASUMSI) & dapat ditimpa "
+         "penawaran — v1.7.0", "selesai"),
 ]

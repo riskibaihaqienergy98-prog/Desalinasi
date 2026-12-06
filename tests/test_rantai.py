@@ -308,6 +308,35 @@ def test_ekonomi_plant_tepat_target_dan_linear(hasil_default):
     assert murah.biaya_per_t_rp < p.biaya_per_t_rp
 
 
+def test_bom_default_dari_simulasi(hasil_default):
+    from core import bom, bom_ui
+
+    s, r = hasil_default
+    semua = bom.ringkasan_kapasitas(r, s.ekonomi.jam_operasi, suku_bunga=s.ekonomi.suku_bunga, umur=s.ekonomi.umur_tahun)
+    kecil, besar = semua[0], semua[-1]
+    p = hitung_plant(r, 500_000, s.konfig.debit_basis_m3_jam, s.ekonomi)
+    assert besar.jumlah_train == p.jumlah_train and besar.debit_m3_jam == pytest.approx(p.debit_air_laut_m3_jam)
+    assert {"tawas", "pam", "antiskalan", "naocl", "smbs", "dbnpa", "sitrat", "naoh", "hcl", "defoamer"} <= {
+        k.kode for k in besar.kimia}
+    assert {"Elemen NF", "Elemen SWRO", "Modul UF"} <= {m["nama"] for m in besar.membran}
+
+    def elemen(x, nama):
+        return next(m["jumlah"] for m in x.membran if m["nama"] == nama)
+
+    assert elemen(besar, "Elemen SWRO") == pytest.approx(5 * elemen(kecil, "Elemen SWRO"), rel=0.01)
+    # rincian equipment + membran WaterTAP + sisa = CAPEX WaterTAP tiap tahap
+    for h in r.tahap:
+        item, mem = bom._equipment_train(h)
+        if item:
+            sisa = max(0.0, h.capex_usd - sum(c for _, c, _, _ in item) - mem)
+            assert sum(c for _, c, _, _ in item) + mem + sisa == pytest.approx(h.capex_usd, rel=1e-6)
+    assert besar.modal_rp > 0.8 * besar.capex_watertap_rp
+    assert any(o.sub == "Uap / panas" for o in besar.opex) and besar.opex_rp_t > 0
+    assert besar.capex_rp / besar.kapasitas_t <= kecil.capex_rp / kecil.kapasitas_t      # skala ekonomi fasilitas
+    xlsx = bom_ui.excel_bom(semua, besar, r, 18_392, {})
+    assert xlsx[:2] == b"PK"
+
+
 def test_halaman_rantai_menampilkan_hasil(hasil_default):
     from streamlit.testing.v1 import AppTest
 
@@ -329,6 +358,9 @@ def test_halaman_rantai_menampilkan_hasil(hasil_default):
                                    "Ringkasan eksekutif", "Kesimpulan", "Hasil simulasi"))
     assert {"Air tawar", "Biaya per ton NaCl", "CAPEX", "Daya listrik"} <= {m.label for m in at.metric}
     assert any("Neraca massa tertutup" in x.value for x in at.success)
+    # tab BOM: estimasi CAPEX & OPEX bersumber + unduhan Excel
+    assert "BOM — Estimasi CAPEX dan OPEX Resmi" in html and "Daftar harga &amp; sumber" in html
+    assert any(b.proto.label == "Unduh BOM (.xlsx)" for b in at.get("download_button"))
     # tab Flowchart (bawaan: gambar proses): rangkaian sistem plant + 1 PFD per tahap, masing-masing bisa diunduh
     from core.flowchart import TAMPILAN, baris_ikhtisar
 

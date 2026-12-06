@@ -28,7 +28,9 @@ with ui.kartu("cara"):
 2. Isi kolom *Bandingkan dengan* pada suatu posisi bila ingin membandingkan skenario, lalu klik **Jalankan simulasi**
    (run pertama ±3–5 menit). Status langkah 2 di sidebar berubah hijau bila hasil terbaru.
 3. Tinjau tab **Hasil** dan **Flowchart**, lalu (opsional) lakukan sweep/tornado di **Sensitivitas proses**.
-4. Unduh laporan PDF dan Excel perhitungan dari tab **Laporan & ekspor**.
+4. Buka tab **BOM (Estimasi CAPEX dan OPEX Resmi)** untuk kebutuhan bahan kimia, utilitas, equipment, membran, dan
+   OPEX per kapasitas (100–500 ribu t/tahun) lengkap dengan sumber harga.
+5. Unduh laporan PDF dan Excel perhitungan dari tab **Laporan & ekspor**.
 
 Langkah 1 dan 3–8 (Produk & Pasar, CAPEX, OPEX, Pendanaan, Hasil FS, Sensitivitas, Laporan) belum aktif.
 Untuk menjalankan satu model WaterTAP secara mandiri, gunakan **Model tunggal WaterTAP**; penjelasan model dan
