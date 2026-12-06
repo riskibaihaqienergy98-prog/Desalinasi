@@ -67,11 +67,17 @@ def test_secrets_tanpa_password_menampilkan_diagnosis_tanpa_nilai(tmp_path, monk
     assert "PASSWORD_LAIN" in detail and "rahasia-jangan-tampil" not in detail
 
 
-def test_password_benar_membuka_beranda():
+def test_password_benar_membuka_simulasi_dan_panduan():
     at = _masuk(_aplikasi())
     assert not at.exception, at.exception
     assert at.session_state["sudah_masuk"] is True
-    assert any("Desalination Plant Simulator" in t.value for t in at.title)
+    # halaman awal = langkah 2 (Teknologi & Kapasitas): simulasi rantai proses
+    assert any("Simulasi Teknologi & Kapasitas" in t.value for t in at.title)
+    tautan = [x.proto.label for x in at.sidebar.get("page_link")]
+    assert tautan[:2] == ["Produk & Pasar", "Teknologi & Kapasitas"] and "Laporan" in tautan and "Metodologi" in tautan
+    at.switch_page("halaman/beranda.py").run()
+    assert not at.exception, at.exception
+    assert any("Panduan" in t.value for t in at.title)
     assert any("Solver siap" in s.value for s in at.success)
 
 
@@ -129,6 +135,9 @@ def test_rantai_opsi_memakai_form_bersama():
     at = _masuk(_aplikasi())
     at.switch_page("halaman/rantai.py").run()
     assert not at.exception, at.exception
+    uid_lsrro = next(sl["uid"] for sl in at.session_state["rantai"]["tahap"] if sl["pilihan"][0] == "LSRRO")
+    next(r for r in at.radio if (r.key or "").startswith("segmen-tahap-")).set_value(uid_lsrro).run()
+    assert not at.exception, at.exception
     pd_lsrro = next(s for s in at.selectbox if (s.key or "").startswith("op_LSRRO_ROPressureDrop"))
     assert len(pd_lsrro.options) == 1 and pd_lsrro.disabled
     assert any("Keterbatasan WaterTAP" in c.value for c in at.caption)
@@ -145,7 +154,8 @@ def test_rantai_susunan_tahap_bisa_diubah():
 
     awal = urutan()
     assert awal == ["KOAG_ZO", "CLARIFIER_ZO", "UF_ZO", "ANTISKALAN_ZO", "NF_LAUT", "RO_PX", "LSRRO", "MVC", "KRISTAL_WT"]
-    assert len(at.tabs) >= len(awal) + 3                           # umpan, susunan, 9 tahap, ekonomi
+    assert [tb.label for tb in at.tabs][:6] == ["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil",
+                                                "Flowchart", "Laporan & ekspor"]
     # geser tahap 1 ke bawah
     next(b for b in at.button if b.label == "↓").click().run()
     assert not at.exception, at.exception

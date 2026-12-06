@@ -4,14 +4,12 @@ from dataclasses import asdict
 import pandas as pd
 import streamlit as st
 
+from core import ui
 from core.tampilan import format_angka, kunci_solver, status_solver
 from models.ro_erd import BATAS, DEBIT_ACUAN_M3_JAM, TIPE_ERD, InputRO, jalankan_ro
 
-st.title("Uji Model RO dengan Energy Recovery")
-st.caption(
-    "Halaman uji tahap 1: memastikan WaterTAP + solver IPOPT berjalan. "
-    "Model: `watertap.flowsheets.RO_with_energy_recovery` (NaCl, RO 0D)."
-)
+ui.kepala("Uji Model RO dengan Energy Recovery", "Halaman uji sistem: memastikan WaterTAP + solver IPOPT berjalan. "
+          "Model: watertap.flowsheets.RO_with_energy_recovery (NaCl, RO 0D).", jejak="Proyek / Desalinasi air laut → NaCl / Referensi")
 
 status = status_solver()
 if not status.tersedia:

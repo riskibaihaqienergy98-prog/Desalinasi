@@ -1,9 +1,23 @@
 [theme]
 base = "light"
-primaryColor = "#0B6E99"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F1F6F9"
-textColor = "#1B2A35"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+primaryColor = "#0B6E7F"
+backgroundColor = "#F3F6F7"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#14212B"
+linkColor = "#0B6E7F"
+borderColor = "#CBD5DA"
+showWidgetBorder = true
+baseRadius = "8px"
+buttonRadius = "10px"
+dataframeHeaderBackgroundColor = "#F3F6F7"
+chartCategoricalColors = ["#0B6E7F", "#3A93A3", "#7DBAC6", "#B6DAE1", "#5B6B76", "#A7B3BA"]
+
+[theme.sidebar]
+backgroundColor = "#0F2A35"
+secondaryBackgroundColor = "#1B4453"
+textColor = "#CFE3EA"
+borderColor = "#1B4453"
 
 [client]
 toolbarMode = "minimal"

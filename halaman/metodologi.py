@@ -2,11 +2,12 @@
 import pandas as pd
 import streamlit as st
 
+from core import ui
 from core import flowsheet_ui as fu
 from core import rantai as rn
 
-st.title("Metodologi")
-st.caption("Ringkasan cara kerja aplikasi untuk keperluan dokumentasi dan bab metodologi laporan.")
+ui.kepala("Metodologi", "Ringkasan cara kerja aplikasi untuk keperluan dokumentasi dan bab metodologi laporan.",
+          jejak="Proyek / Desalinasi air laut → NaCl / Referensi")
 
 st.header("1. Gambaran umum")
 st.markdown(

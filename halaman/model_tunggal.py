@@ -5,6 +5,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+from core import ui
 from core import flowsheet_ui as fu
 from core import sweep as sw
 from core.form_input import angka_teks, form_input, form_opsi
@@ -22,14 +23,11 @@ def naikkan_versi() -> None:
 
 
 # ------------------------------------------------------------------ halaman
-st.title("Mode Model Tunggal")
-st.caption(
-    "Jalankan satu flowsheet WaterTAP dengan input yang sama seperti aplikasi resmi "
-    "WaterTAP (Flowsheet Processor): opsi konfigurasi, nilai, status fixed/bebas, dan batas."
-)
+ui.kepala("Model Tunggal WaterTAP", "Jalankan satu flowsheet WaterTAP dengan input yang sama seperti aplikasi resmi "
+          "WaterTAP (Flowsheet Processor): opsi konfigurasi, nilai, status fixed/bebas, dan batas.", jejak="Proyek / Desalinasi air laut → NaCl / Langkah 2 · Teknologi & Kapasitas")
 
 if not status_solver().tersedia:
-    st.error("Solver IPOPT belum tersedia. Buka halaman Beranda untuk melihat log.")
+    st.error("Solver IPOPT belum tersedia. Buka halaman Panduan & status sistem untuk melihat log.")
     st.stop()
 
 # Muat konfigurasi tertunda (dari tombol "Terapkan konfigurasi")

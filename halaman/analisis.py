@@ -8,6 +8,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from core import ui
 from core import flowsheet_ui as fu
 from core import rantai as rn
 from core import sesi_rantai as sr
@@ -15,12 +16,9 @@ from core import sweep as sw
 from core.tampilan import format_angka, kunci_solver, status_solver
 from core.terjemahan import t
 
-st.title("Analisis Sensitivitas")
-st.caption(
-    "Parameter sweep dan grafik tornado untuk skenario rantai yang sedang dipilih di halaman "
-    "Rantai Proses. Model WaterTAP disimpan selama analisis (warm start), sehingga titik setelah "
-    "titik pertama jauh lebih cepat."
-)
+ui.kepala("Sensitivitas Proses", "Parameter sweep dan grafik tornado untuk skenario yang dipilih di Simulasi rantai "
+          "proses. Model WaterTAP disimpan selama analisis (warm start), sehingga titik setelah titik pertama jauh lebih "
+          "cepat.", jejak="Proyek / Desalinasi air laut → NaCl / Langkah 2 · Teknologi & Kapasitas")
 if not status_solver().tersedia:
     st.error("Solver IPOPT belum tersedia.")
     st.stop()

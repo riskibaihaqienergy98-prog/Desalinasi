@@ -4,16 +4,21 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **1.5.0**
+> Versi **1.6.0**
 
 ## Fitur
 
+Navigasi mengikuti alur **Feasibility Study 8 langkah** di sidebar (Produk & Pasar · Teknologi & Kapasitas · CAPEX ·
+OPEX · Pendanaan · Hasil FS · Sensitivitas · Laporan) dengan titik status tiap langkah. Sistem simulasi berada di
+**langkah 2 · Teknologi & Kapasitas**; langkah lain masih kosong (logika perhitungannya belum tersedia, halaman
+`halaman/fs/*.py` siap diisi). Tampilan memakai design tokens di `core/ui.py` (lihat `docs/DESIGN_REFERENCE.md`).
+
 | Halaman | Isi |
 |---|---|
-| **Beranda** | Ringkasan aplikasi, cara memakai, status solver, versi komponen. |
-| **Rantai Proses** | Rantai air laut → … → NaCl dengan **urutan tahap bebas**: setiap posisi boleh diisi model apa pun, tahap bisa ditambah, dihapus, dan digeser (maks. 15). Bawaan 9 tahap: koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge → NF → SWRO → LSRRO → MVC → kristalisasi. Satu posisi boleh berisi lebih dari satu model untuk dibandingkan (maks. 8 skenario); pilih satu skenario untuk detail, laporan PDF, dan Excel. |
-| **Analisis Sensitivitas** | Parameter sweep 1D/2D dan grafik tornado untuk skenario terpilih. |
-| **Model Tunggal** | Menjalankan satu flowsheet WaterTAP (12 flowsheet resmi + Crystallizer + MD) dengan input yang sama seperti aplikasi resmi WaterTAP; termasuk parameter sweep. |
+| **Panduan & status sistem** | Cara memakai, status solver, versi komponen, peta jalan. |
+| **Simulasi rantai proses** (langkah 2) | Rantai air laut → … → NaCl dengan **urutan tahap bebas**: setiap posisi boleh diisi model apa pun, tahap bisa ditambah, dihapus, dan digeser (maks. 15). Bawaan 9 tahap: koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge → NF → SWRO → LSRRO → MVC → kristalisasi. Satu posisi boleh berisi lebih dari satu model untuk dibandingkan (maks. 8 skenario); pilih satu skenario untuk detail, laporan PDF, dan Excel. |
+| **Sensitivitas proses** (langkah 2) | Parameter sweep 1D/2D dan grafik tornado untuk skenario terpilih. |
+| **Model tunggal** (langkah 2) | Menjalankan satu flowsheet WaterTAP (12 flowsheet resmi + Crystallizer + MD) dengan input yang sama seperti aplikasi resmi WaterTAP; termasuk parameter sweep. |
 | **Metodologi** | Model, asumsi, rumus, validasi, batasan, dan referensi — siap dikutip untuk laporan. |
 | **Uji Model RO (skala)** | Halaman uji: RO dengan penskalaan modul paralel. |
 
@@ -46,16 +51,18 @@ jumlah, harga model WaterTAP vs harga pasar) dan sumber harga bertautan.
 ## Cara memakai (singkat)
 
 1. Masuk dengan password.
-2. Buka **Rantai Proses** → preset **Skema 3 · 9 tahap dengan pretreatment (default)** sudah termuat (data ion air
+2. Halaman awal = langkah **2 · Teknologi & Kapasitas → Simulasi rantai proses**; preset **Skema 3 · 9 tahap dengan pretreatment (default)** sudah termuat (data ion air
    laut lokasi; TSS 20 mg/L ASUMSI). Preset *5 tahap tanpa pretreatment* (susunan v1.0–v1.2) juga tersedia.
-3. Atur urutan di tab **Susunan tahap** (ganti model, ↑/↓ geser, ✕ hapus, *Tambah tahap* di posisi tertentu), lalu
-   periksa tab **Umpan & target**, input tiap tahap (tampilan *Ringkas* atau *Lengkap*), dan tab **Ekonomi**
+3. Atur urutan di tab **Susunan & parameter** (ganti model, ↑/↓ geser, ✕ hapus, *Tambah tahap* di posisi tertentu;
+   pilih tahap di bagian *Parameter tahap* untuk mengisi inputnya, tampilan *Ringkas* atau *Lengkap*), lalu periksa
+   tab **Umpan & target** dan **Ekonomi & lingkungan**
    (nilai default bertanda ASUMSI — ganti dengan data terbaru).
 4. Untuk membandingkan, isi kolom *Bandingkan dengan* pada satu atau beberapa posisi.
-5. Klik **Jalankan**. Run pertama ±2–4 menit; run berikutnya lebih cepat (model disimpan).
-6. Pilih skenario, tinjau hasil dan tab **Flowchart**, lalu (opsional) jalankan sweep/tornado di **Analisis Sensitivitas**.
-7. Kembali ke **Rantai Proses** → **Buat laporan PDF** → unduh PDF dan file konfigurasi.
-8. (Opsional) **Buat Excel perhitungan** → unduh workbook rumus tiap equipment untuk skenario terpilih.
+5. Klik **Jalankan simulasi** (kanan atas). Run pertama ±2–4 menit; run berikutnya lebih cepat (model disimpan).
+   Strip *Hasil simulasi* di atas tab dan titik status langkah 2 di sidebar ikut diperbarui.
+6. Tinjau tab **Hasil** (banner status, KPI berpembanding, ringkasan eksekutif) dan **Flowchart**, lalu (opsional)
+   jalankan sweep/tornado di **Sensitivitas proses**.
+7. Tab **Laporan & ekspor** → **Buat laporan PDF** / **Buat Excel perhitungan** → unduh.
 
 ## Menjalankan di laptop (Windows)
 
@@ -93,7 +100,10 @@ dibuka — buka beberapa menit sebelum presentasi.
 ```
 app.py                 file utama Streamlit (login + navigasi)
 halaman/               halaman aplikasi (beranda, rantai, analisis, model_tunggal, metodologi, uji_ro)
+halaman/fs/            langkah FS yang belum aktif (produk & pasar, CAPEX, OPEX, pendanaan, hasil FS, sensitivitas, laporan)
+docs/DESIGN_REFERENCE.md  referensi UI (tokens, tipografi, komponen)
 core/
+  ui.py                design system: tokens, CSS, kartu, KPI tile, badge, banner, sidebar stepper
   rantai.py            mesin rantai: urutan tahap bebas, aliran, adapter tiap model, kontinuasi, neraca massa
   ekonomi.py           ekonomi & lingkungan plant (Rupiah), train paralel
   sweep.py             skenario, warm start, parameter sweep, tornado

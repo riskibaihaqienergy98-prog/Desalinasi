@@ -103,27 +103,31 @@ def cek_password() -> bool:
         return True
 
     diharapkan, keterangan = _password_tersimpan()
-    st.title("Desalination Plant Simulator")
-    if diharapkan is None:
-        st.error(
-            "Password aplikasi belum diatur. Tambahkan `APP_PASSWORD` di "
-            "Streamlit Cloud (App settings → Secrets) atau di file "
-            "`.streamlit/secrets.toml` untuk penggunaan lokal."
-        )
-        st.code('APP_PASSWORD = "password-anda"', language="toml")
-        st.caption(f"Detail pemeriksaan: {keterangan}")
-        return False
+    with st.container(key="kartu-login"):
+        st.html('<div class="ui-merek" style="padding:0"><div class="logo">≈</div><div>'
+                '<div class="ui-label">Feasibility Study · Desalinasi → NaCl</div></div></div>')
+        st.title("Desalination Plant Simulator", anchor=False)
+        if diharapkan is None:
+            st.error(
+                "Password aplikasi belum diatur. Tambahkan `APP_PASSWORD` di "
+                "Streamlit Cloud (App settings → Secrets) atau di file "
+                "`.streamlit/secrets.toml` untuk penggunaan lokal."
+            )
+            st.code('APP_PASSWORD = "password-anda"', language="toml")
+            st.caption(f"Detail pemeriksaan: {keterangan}")
+            return False
 
-    with st.form("form_login"):
-        masukan = st.text_input("Password", type="password", key="input_password")
-        kirim = st.form_submit_button("Masuk", type="primary")
+        with st.form("form_login", border=False):
+            masukan = st.text_input("Password", type="password", key="input_password",
+                                    placeholder="Masukkan password aplikasi")
+            kirim = st.form_submit_button("Masuk", type="primary", width="stretch")
 
-    if kirim:
-        if hmac.compare_digest(masukan.strip().encode(), diharapkan.encode()):
-            st.session_state[_KUNCI_SESI] = True
-            st.rerun()
-        else:
-            st.error("Password salah.")
+        if kirim:
+            if hmac.compare_digest(masukan.strip().encode(), diharapkan.encode()):
+                st.session_state[_KUNCI_SESI] = True
+                st.rerun()
+            else:
+                st.error("Password salah.")
     return False
 
 

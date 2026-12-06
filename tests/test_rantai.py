@@ -324,8 +324,10 @@ def test_halaman_rantai_menampilkan_hasil(hasil_default):
     at.session_state["rantai"] = keadaan
     at.run()
     assert not at.exception, at.exception
-    label = {m.label for m in at.metric}
-    assert {"Produksi NaCl", "Biaya per ton NaCl", "Energi spesifik", "Emisi CO₂"} <= label
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert all(x in html for x in ("Produksi NaCl", "Biaya bersih per ton NaCl", "Energi spesifik", "Emisi CO₂",
+                                   "Ringkasan eksekutif", "Kesimpulan", "Hasil simulasi"))
+    assert {"Air tawar", "Biaya per ton NaCl", "CAPEX", "Daya listrik"} <= {m.label for m in at.metric}
     assert any("Neraca massa tertutup" in x.value for x in at.success)
     # tab Flowchart (bawaan: gambar proses): rangkaian sistem plant + 1 PFD per tahap, masing-masing bisa diunduh
     from core.flowchart import TAMPILAN, baris_ikhtisar

@@ -1,4 +1,4 @@
-"""Halaman Beranda: ringkasan aplikasi, status solver, dan peta jalan."""
+"""Halaman Panduan & status sistem: cara memakai, status solver, versi paket, dan peta jalan."""
 import platform
 import sys
 from importlib import metadata
@@ -6,38 +6,40 @@ from importlib import metadata
 import pandas as pd
 import streamlit as st
 
+from core import ui
 from core.tampilan import status_solver, ulangi_cek_solver
 from core.versi import PETA_JALAN, VERSI_APLIKASI
 
-st.title("Desalination Plant Simulator")
-st.write(
-    "Simulasi rantai produksi garam dan air tawar dari air laut "
-    "(bawaan 9 tahap: **koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge → NF → SWRO → LSRRO → MVC → "
-    "kristalisasi → NaCl**, urutan tahap bisa diubah) berbasis model "
-    "[WaterTAP](https://github.com/watertap-org/watertap)."
+ui.kepala(
+    "Panduan & Status Sistem",
+    "Desalination Plant Simulator: simulasi rantai produksi garam dan air tawar dari air laut berbasis model WaterTAP "
+    "(bawaan 9 tahap: koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge → NF → SWRO → LSRRO → MVC → "
+    "kristalisasi → NaCl; urutan tahap bisa diubah).",
+    jejak="Proyek / Desalinasi air laut → NaCl / Referensi",
 )
 
-with st.container(border=True):
+with ui.kartu("cara"):
+    ui.judul_kartu("Cara memakai", "alur Feasibility Study 8 langkah di sidebar")
     st.markdown(
         """
-**Cara memakai**
-1. Buka **Rantai Proses** — preset 9 tahap (default) sudah termuat. Atur urutan di tab **Susunan tahap**
-   (ganti model, geser, hapus, tambah tahap), lalu periksa umpan, input tiap tahap, dan parameter ekonomi
-   (nilai bertanda ASUMSI perlu diganti data terbaru).
-2. Isi kolom *Bandingkan dengan* pada suatu posisi bila ingin membandingkan skenario, lalu klik **Jalankan**
-   (run pertama ±3–5 menit).
-3. Pilih skenario terbaik, tinjau hasil, dan (opsional) lakukan sweep/tornado di **Analisis Sensitivitas**.
-4. Kembali ke **Rantai Proses** → **Buat laporan PDF** untuk mengunduh *Desalination Plant Result*.
+1. Buka langkah **2 · Teknologi & Kapasitas → Simulasi rantai proses**. Preset 9 tahap sudah termuat. Atur urutan
+   dan model di tab **Susunan & parameter**, lalu periksa umpan dan parameter ekonomi (nilai bertanda ASUMSI perlu
+   diganti data terbaru).
+2. Isi kolom *Bandingkan dengan* pada suatu posisi bila ingin membandingkan skenario, lalu klik **Jalankan simulasi**
+   (run pertama ±3–5 menit). Status langkah 2 di sidebar berubah hijau bila hasil terbaru.
+3. Tinjau tab **Hasil** dan **Flowchart**, lalu (opsional) lakukan sweep/tornado di **Sensitivitas proses**.
+4. Unduh laporan PDF dan Excel perhitungan dari tab **Laporan & ekspor**.
 
-Untuk menjalankan satu model WaterTAP secara mandiri, gunakan **Model Tunggal**. Penjelasan model dan
+Langkah 1 dan 3–8 (Produk & Pasar, CAPEX, OPEX, Pendanaan, Hasil FS, Sensitivitas, Laporan) belum aktif.
+Untuk menjalankan satu model WaterTAP secara mandiri, gunakan **Model tunggal WaterTAP**; penjelasan model dan
 asumsi ada di **Metodologi**.
 """
     )
 
 kiri, kanan = st.columns([3, 2], gap="large")
 
-with kiri:
-    st.subheader("Peta jalan pembangunan")
+with kiri, ui.kartu("peta"):
+    ui.judul_kartu("Peta jalan pembangunan")
     label_status = {"selesai": "✅ Selesai", "berjalan": "🔧 Sedang dikerjakan", "rencana": "⏳ Rencana"}
     tabel = pd.DataFrame(
         [(f"Tahap {no}", nama, label_status[status]) for no, nama, status in PETA_JALAN],
@@ -45,8 +47,8 @@ with kiri:
     )
     st.dataframe(tabel, hide_index=True, width="stretch")
 
-with kanan:
-    st.subheader("Status sistem")
+with kanan, ui.kartu("sistem"):
+    ui.judul_kartu("Status sistem")
     status = status_solver()
     if status.tersedia:
         st.success(f"Solver siap: {status.versi}", icon=":material/check_circle:")

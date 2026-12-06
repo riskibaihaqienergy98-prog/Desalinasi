@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "1.5.0"
+VERSI_APLIKASI = "1.6.0"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -18,4 +18,7 @@ PETA_JALAN = [
          "(debit, ukuran & jumlah equipment) — v1.4.0", "selesai"),
     (11, "Gambar proses (PFD) bergaya drawing: simbol equipment, garis energi ERD → pompa, rangkaian sistem plant "
          "satu lembar, tag A~T, nomor & tabel aliran, unduh SVG; diagram blok v1.4 tetap tersedia — v1.5.0", "selesai"),
+    (12, "UI/UX baru mengikuti referensi FS: sidebar stepper 8 langkah (simulasi di langkah 2 · Teknologi & "
+         "Kapasitas, langkah lain kosong), design tokens, kartu, KPI tile berpembanding, banner status, strip KPI, "
+         "ringkasan eksekutif, 6 tab — v1.6.0", "selesai"),
 ]
