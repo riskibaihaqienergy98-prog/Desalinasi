@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "1.7.0"
+VERSI_APLIKASI = "1.7.1"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -25,4 +25,7 @@ PETA_JALAN = [
          "OPEX format referensi (commissioning, variabel, tetap, Rp/t & Rp/kg), kapasitas 100–500 ribu t/tahun, setiap "
          "harga bersumber (tautan vendor, tarif resmi, indeks pasar, korelasi WaterTAP, atau ASUMSI) & dapat ditimpa "
          "penawaran — v1.7.0", "selesai"),
+    (14, "Revisi BOM: isi awal membran & commissioning dikapitalisasi ke CAPEX; uap dibeli dari kawasan JIIPE Gresik "
+         "(opsi boiler CNG); harga bahan baku + utilitas dari lampiran pengguna (air laut, uap, CNG, listrik, air make-up, "
+         "packing bag) dengan PLN/LNG/karung sebagai pembanding — v1.7.1", "selesai"),
 ]

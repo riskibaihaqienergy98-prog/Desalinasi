@@ -331,7 +331,8 @@ def test_bom_default_dari_simulasi(hasil_default):
             sisa = max(0.0, h.capex_usd - sum(c for _, c, _, _ in item) - mem)
             assert sum(c for _, c, _, _ in item) + mem + sisa == pytest.approx(h.capex_usd, rel=1e-6)
     assert besar.modal_rp > 0.8 * besar.capex_watertap_rp
-    assert any(o.sub == "Uap / panas" for o in besar.opex) and besar.opex_rp_t > 0
+    assert any(o.kode == "uap" for o in besar.opex) and besar.uap_t_thn > 0 and besar.opex_rp_t > 0
+    assert besar.capex_kategori(bom.KAT_ISI_AWAL) > 0 and besar.capex_kategori(bom.KAT_KOMISI) > 0
     assert besar.capex_rp / besar.kapasitas_t <= kecil.capex_rp / kecil.kapasitas_t      # skala ekonomi fasilitas
     xlsx = bom_ui.excel_bom(semua, besar, r, 18_392, {})
     assert xlsx[:2] == b"PK"

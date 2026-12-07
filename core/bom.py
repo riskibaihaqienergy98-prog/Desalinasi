@@ -6,8 +6,10 @@ kapasitas 100–500 ribu t NaCl/tahun:
 
 * faktor plant  F_K = (K / jam operasi) / produksi NaCl 1 train;  jumlah train  N_K = ceil(F_K)
 * kebutuhan variabel (kimia, listrik, panas, kantong, angkutan) ∝ K
-* elemen membran = ceil(luas × F_K / luas elemen) → isi awal di commissioning tahun pertama (seperti tabel OPEX
-  referensi), pressure vessel = ceil(elemen / elemen per vessel) → CAPEX
+* elemen membran = ceil(luas × F_K / luas elemen) → isi awal (first fill) dikapitalisasi ke CAPEX bersama biaya
+  commissioning/start-up; penggantiannya → OPEX tetap. Pressure vessel = ceil(elemen / elemen per vessel) → CAPEX
+* bahan baku & utilitas (air laut, uap beli kawasan JIIPE Gresik, listrik, CNG, air make-up, packing bag) memakai harga
+  lampiran pengguna; tarif PLN, LNG ESDM, dan karung Indotrading tetap tercantum sebagai pembanding/opsi
 * equipment per train (pompa, ERD, evaporator, kompresor, kristalisator, unit pretreatment) × N_K
   (train berukuran penuh dipasang paralel → harga per kapasitas berbeda karena pembulatan train)
 * fasilitas bersama plant (intake, outfall, tangki, gudang) memakai korelasi berpangkat < 1
@@ -32,6 +34,7 @@ JENIS = {
     "resmi": ("Tarif / data resmi", "ok"),
     "indeks": ("Indeks harga pasar", "sim"),
     "korelasi": ("Korelasi biaya (literatur, WaterTAP)", "netral"),
+    "pengguna": ("Data proyek (lampiran pengguna)", "sim"),
     "asumsi": ("Estimasi / ASUMSI", "warn"),
 }
 
@@ -76,18 +79,41 @@ HARGA: list[Harga] = [
     Harga("kurs_cny", "Kurs CNY → USD", "Indeks & kurs", 0.14, "USD", "CNY", "asumsi",
           "Pendekatan ±7,1 CNY/USD (cek kurs transaksi BI)", "https://www.bi.go.id/id/statistik/informasi-kurs/transaksi-bi/Default.aspx",
           TGL_TELUSUR, "Hanya untuk harga indeks Tiongkok (SMBS, asam sitrat, PAM)."),
-    Harga("listrik_i4", "Tarif listrik PLN I-4/TT (≥ 30.000 kVA)", "Utilitas", 996.74, "IDR", "kWh", "resmi",
+    # ---------------------------------------------------------------- bahan baku & utilitas (lampiran pengguna)
+    Harga("air_laut", "Air laut (bahan baku)", "Bahan baku & utilitas", 500, "IDR", "m³", "pengguna",
+          "Lampiran pengguna — Harga Bahan Baku + Utilitas: Rp 0,0005 juta/m³", "", TGL_TELUSUR,
+          "Dikenakan pada seluruh air laut masuk. Bila air laut dipasok kawasan, baris CAPEX intake dapat dinolkan."),
+    Harga("uap", "Uap (steam) — beli dari kawasan JIIPE Gresik", "Bahan baku & utilitas", 5_000, "IDR", "t", "pengguna",
+          "Lampiran pengguna — vapour/steam Rp 0,0050 juta/t; pemasok utilitas kawasan PT BKMS (JIIPE)",
+          "https://esdm.go.id/id/media-center/arsip-berita/sahkan-ruptl-pt-bkms-kementerian-esdm-dukung-keandalan-listrik-kek-gresik",
+          TGL_TELUSUR, "Harga uap JIIPE tidak dipublikasikan — konfirmasi ke pemasaran BKMS. Kebutuhan t uap = panas ÷ "
+          "entalpi kondensasi (parameter). Pembanding biaya uap dari boiler CNG ditampilkan di tab."),
+    Harga("cng", "CNG (bahan bakar boiler, opsi produksi uap sendiri)", "Bahan baku & utilitas", 165_000, "IDR", "MMBTU",
+          "pengguna", "Lampiran pengguna — CNG Rp 0,1650 juta/MMBTU", "", TGL_TELUSUR,
+          "Dipakai bila sumber uap = boiler CNG. Harga panas = CNG ÷ 293,07 kWh/MMBTU ÷ η boiler."),
+    Harga("listrik", "Listrik kawasan JIIPE Gresik (pasokan PT BKMS)", "Bahan baku & utilitas", 1_500, "IDR", "kWh", "pengguna",
+          "Lampiran pengguna — listrik Rp 0,0015 juta/kWh",
+          "https://esdm.go.id/id/media-center/arsip-berita/sahkan-ruptl-pt-bkms-kementerian-esdm-dukung-keandalan-listrik-kek-gresik",
+          TGL_TELUSUR, "Tautan: pengesahan RUPTL PT BKMS (pemegang wilayah usaha listrik KEK Gresik/JIIPE)."),
+    Harga("air_makeup", "Air make-up (air tawar proses, CIP & domestik)", "Bahan baku & utilitas", 100, "IDR", "m³", "pengguna",
+          "Lampiran pengguna — make-up water Rp 0,0001 juta/m³", "", TGL_TELUSUR,
+          "Kebutuhan: larutan & bilasan CIP, domestik 0,1 m³/orang·hari, make-up boiler 10 % uap (opsi boiler)."),
+    Harga("packing", "Packing bag (per ton garam)", "Bahan baku & utilitas", 3_800, "IDR", "t", "pengguna",
+          "Lampiran pengguna — packing bag Rp 0,0038 juta/t", "", TGL_TELUSUR,
+          "Pembanding: karung PP 50 kg Rp 1.900/lembar × 20 = Rp 38.000/t (Indotrading)."),
+    # ---------------------------------------------------------------- pembanding / opsi utilitas
+    Harga("listrik_i4", "Pembanding: tarif listrik PLN I-4/TT (≥ 30.000 kVA)", "Utilitas (pembanding)", 996.74, "IDR", "kWh", "resmi",
           "Tarif tenaga listrik triwulan IV-2026 (Okt–Des, tidak berubah) — dikutip Metro TV",
           "https://www.metrotvnews.com/read/k8oCOmnB-ini-tarif-listrik-pln-per-kwh-periode-23-30-november-2026",
-          "Okt–Des 2026", "Dipakai otomatis bila beban plant ≥ 30 MVA (daya ÷ 0,85)."),
-    Harga("listrik_i3", "Tarif listrik PLN I-3/TM (> 200 kVA)", "Utilitas", 1_114.74, "IDR", "kWh", "resmi",
+          "Okt–Des 2026", "Dipakai bila pasokan listrik = PLN dan beban plant ≥ 30 MVA (daya ÷ 0,85)."),
+    Harga("listrik_i3", "Pembanding: tarif listrik PLN I-3/TM (> 200 kVA)", "Utilitas (pembanding)", 1_114.74, "IDR", "kWh", "resmi",
           "Tarif tenaga listrik triwulan IV-2026 — dikutip Okezone",
           "https://economy.okezone.com/read/2026/11/03/320/3251766/tarif-listrik-pln-terbaru-di-november-2026?page=all",
-          "Okt–Des 2026", "Dipakai otomatis bila beban plant < 30 MVA."),
-    Harga("gas", "Gas bumi/LNG industri non-HGBT (bahan bakar boiler uap)", "Utilitas", 13.0, "USD", "MMBTU", "resmi",
+          "Okt–Des 2026", "Dipakai bila pasokan listrik = PLN dan beban plant < 30 MVA."),
+    Harga("gas", "Pembanding: gas bumi/LNG industri non-HGBT", "Utilitas (pembanding)", 13.0, "USD", "MMBTU", "resmi",
           "Kebijakan ESDM harga LNG industri non-HGBT US$13/MMBTU (1-7-2026 s.d. 31-12-2026) — dikutip Katadata",
           "https://katadata.co.id/berita/energi/6a4343dc03f06/pgn-siap-jual-lng-untuk-industri-sesuai-harga-baru-us-13-per-mmbtu",
-          "Jul–Des 2026", "Industri garam bukan penerima HGBT (US$7). Harga panas = gas ÷ 293,07 kWh/MMBTU ÷ η boiler."),
+          "Jul–Des 2026", "Pembanding harga CNG lampiran (US$13 × kurs JISDOR ≈ Rp 239.000/MMBTU)."),
     Harga("umk", "Upah minimum kabupaten (UMK) Sumenep 2026", "Tenaga kerja", 2_553_688, "IDR", "orang·bulan", "resmi",
           "Kepgub Jatim No. 100.3.3.1/937/013/2025 — dikutip Jawa Pos",
           "https://www.jawapos.com/surabaya-raya/016996043/resmi-ini-daftar-umk-38-kabupatenkota-di-jawa-timur-2026-surabaya-nyaris-rp-53-juta",
@@ -155,9 +181,9 @@ HARGA: list[Harga] = [
           "vendor", "Zoro — US$352,99 per pak 6 (US$58,83/pcs), aplikasi pra-filtrasi RO",
           "https://zoro.com/fulflo-melt-blown-filter-cartridge-20-gpm-5-micron-2-716-od-40-in-h-6-pk-mbn5m40/i/G0091047",
           TGL_TELUSUR, "Rating 20 gpm; desain 2,7 m³/jam per cartridge (60 % rating).", impor=True),
-    Harga("karung", "Karung PP woven 50 kg (56 × 90 cm)", "Logistik", 1_900, "IDR", "lembar", "vendor",
+    Harga("karung", "Pembanding: karung PP woven 50 kg (56 × 90 cm)", "Logistik", 1_900, "IDR", "lembar", "vendor",
           "Indotrading — CV Berkat Cahaya Plastindo, Sidoarjo (belum PPN)", "https://en.indotrading.com/jual-karung-plastik",
-          TGL_TELUSUR, "20 karung per ton garam."),
+          TGL_TELUSUR, "20 karung per ton garam — pembanding harga packing bag lampiran."),
     # ---------------------------------------------------------------- logistik & bangunan
     Harga("angkut", "Angkutan truk garam ke pelanggan", "Logistik", 1_000, "IDR", "t·km", "asumsi",
           "Estimasi di antara Rp 465/t·km (rute tol Gedebage–Patimban, Jurnal Teknik Industri UIN Suska) dan sewa truk engkel "
@@ -201,6 +227,9 @@ HARGA_KODE = {h.kode: h for h in HARGA}
 @dataclass(frozen=True)
 class ParameterBOM:
     faktor_impor: float = 1.25        # CIF + asuransi + bea masuk + margin distributor (ASUMSI)
+    sumber_uap: str = "jiipe"         # jiipe (beli uap kawasan) | boiler (boiler CNG sendiri)
+    sumber_listrik: str = "kawasan"   # kawasan (harga lampiran) | pln (golongan I-3/I-4 otomatis)
+    entalpi_uap: float = 2_100.0      # kJ/kg panas kondensasi uap jenuh ±4 bar yang dipakai pemanas
     efisiensi_boiler: float = 0.85
     pengali_gaji: float = 1.6         # gaji operator terampil ÷ UMK (ASUMSI)
     bulan_gaji: float = 14.0          # 12 bulan + THR + bonus
@@ -235,6 +264,11 @@ DOSIS = {
 FLUKS_UF_LMH = 60.0
 A_UF = 77.0
 Q_CARTRIDGE = 2.7
+AIR_DOMESTIK = 0.1            # m³/orang·hari
+BILAS_CIP = 3.0               # volume air CIP = larutan + 2 bilasan
+MAKEUP_BOILER = 0.10          # make-up boiler (blowdown + kondensat hilang) × uap
+KAT_ISI_AWAL = "Isi awal membran & consumable (first fill)"
+KAT_KOMISI = "Commissioning & start-up"
 
 
 # ------------------------------------------------------------------ hasil
@@ -286,13 +320,16 @@ class HasilBOM:
     opex: list[BarisOpex] = field(default_factory=list)
     kimia: list[BarisKimia] = field(default_factory=list)
     membran: list[dict] = field(default_factory=list)
+    utilitas: list[dict] = field(default_factory=list)   # tabel bahan baku & utilitas (format lampiran)
     capex_watertap_rp: float = 0.0
     crf: float = 0.0               # faktor pemulihan modal (suku bunga & umur dari tab Ekonomi)
+    uap_t_thn: float = 0.0
+    biaya_uap_cng_rp_t: float = 0.0  # pembanding: biaya produksi 1 t uap dengan boiler CNG
 
     @property
     def modal_rp(self) -> float:
-        """Kebutuhan modal = CAPEX + commissioning tahun pertama (isi awal membran, cartridge, listrik uji)."""
-        return self.capex_rp + self.total_opex("Commissioning")
+        """Kebutuhan modal = CAPEX (sudah termasuk isi awal membran & commissioning)."""
+        return self.capex_rp
 
     @property
     def biaya_total_rp_t(self) -> float:
@@ -303,8 +340,15 @@ class HasilBOM:
     def capex_rp(self) -> float:
         return sum(b.total_rp for b in self.capex)
 
+    def capex_kategori(self, *kategori: str) -> float:
+        return sum(b.total_rp for b in self.capex if b.kategori in kategori)
+
+    @property
+    def isi_awal_rp(self) -> float:
+        return self.capex_kategori(KAT_ISI_AWAL, KAT_KOMISI)
+
     def total_opex(self, kelompok: str | None = None) -> float:
-        return sum(b.rp_thn for b in self.opex if (b.kelompok == kelompok if kelompok else b.kelompok != "Commissioning"))
+        return sum(b.rp_thn for b in self.opex if (b.kelompok == kelompok if kelompok else True))
 
     @property
     def opex_rp_thn(self) -> float:
@@ -528,10 +572,13 @@ def hitung_bom(r: rn.HasilRantai, kapasitas_t: float, jam: float, p: ParameterBO
     N = max(1, math.ceil(F - 1e-9))
     aktif = _aktif(r)
     daya_kw = sum(h.daya_kw for h in aktif) * F
-    i4 = daya_kw / 0.85 >= 30_000
-    kode_listrik = "listrik_i4" if i4 else "listrik_i3"
-    hb = HasilBOM(kapasitas_t, F, N, r.umpan.debit * F, daya_kw / 1000,
-                  "I-4/TT (≥ 30 MVA)" if i4 else "I-3/TM (> 200 kVA)")
+    if p.sumber_listrik == "pln":
+        i4 = daya_kw / 0.85 >= 30_000
+        kode_listrik = "listrik_i4" if i4 else "listrik_i3"
+        golongan = "PLN I-4/TT (≥ 30 MVA)" if i4 else "PLN I-3/TM (> 200 kVA)"
+    else:
+        kode_listrik, golongan = "listrik", "Kawasan JIIPE (lampiran)"
+    hb = HasilBOM(kapasitas_t, F, N, r.umpan.debit * F, daya_kw / 1000, golongan)
     hb.capex_watertap_rp = sum(h.capex_usd for h in aktif) * F * kurs * esk
 
     # ---------------- CAPEX: equipment proses
@@ -602,47 +649,88 @@ def hitung_bom(r: rn.HasilRantai, kapasitas_t: float, jam: float, p: ParameterBO
                                f"{luas_gudang:,.0f} m²".replace(",", "."), luas_gudang, "m²", b.rp("gudang") / kurs, 1.0,
                                luas_gudang * b.rp("gudang"), "gudang"))
 
-    capex_total = hb.capex_rp
-    capex_equip = capex_total
+    capex_equip = hb.capex_rp          # dasar pemeliharaan: equipment, vessel & fasilitas (tanpa isi awal)
 
-    # ---------------- OPEX: commissioning tahun pertama (tidak masuk total)
-    hb.opex = []
+    # ---------------- CAPEX: isi awal membran & consumable (first fill, dikapitalisasi)
     for m in membran:
-        harga = b.rp(m["el"])
-        hb.opex.append(BarisOpex("Commissioning", "Isi awal", m["nama"].replace("Elemen", "Membran"), m["jumlah"] * harga,
-                                 f"{m['jumlah']:,} {'modul' if m['el'] == 'uf_modul' else 'elemen'} × harga satuan".replace(",", "."),
-                                 m["el"]))
+        if m["el"] == "uf_modul":       # modul UF sudah termasuk kurva biaya sistem UF zero-order (hindari hitung ganda)
+            continue
+        hb.capex.append(BarisCapex(m["tahap"], KAT_ISI_AWAL, f"Isi awal {m['nama'].lower()}",
+                                   f"{_ang(m['jumlah'])} elemen · luas {_ang(m['luas'] * F)} m² (first fill, tanpa instalasi; "
+                                   "biaya membran model WaterTAP diganti harga pasar)",
+                                   m["jumlah"], "elemen", b.usd(m["el"]), 1.0, m["jumlah"] * b.rp(m["el"]), m["el"]))
     n_cart = _jumlah_cartridge(r, F)
     if n_cart:
-        hb.opex.append(BarisOpex("Commissioning", "Isi awal", "Cartridge filter", n_cart * b.rp("cartridge"),
-                                 f"{n_cart:,} cartridge".replace(",", "."), "cartridge"))
-    hb.opex.append(BarisOpex("Commissioning", "Isi awal", "Listrik commissioning", daya_kw * 720 * 0.5 * b.rp(kode_listrik),
-                             "1 bulan pada 50 % beban (ASUMSI)", kode_listrik))
+        hb.capex.append(BarisCapex("Plant", KAT_ISI_AWAL, "Isi awal cartridge filter 5 µm 40\"",
+                                   f"{_ang(n_cart)} cartridge · {Q_CARTRIDGE:g} m³/jam per cartridge", n_cart, "pcs",
+                                   b.usd("cartridge"), 1.0, n_cart * b.rp("cartridge"), "cartridge"))
 
-    # ---------------- OPEX variabel
+    # ---------------- OPEX variabel: bahan baku & utilitas (format lampiran)
+    hb.opex = []
+    orang = 4 * (3 + math.ceil(N / 2)) + p.staf_harian
+    tarif = b.rp(kode_listrik)
+    panas_kwh = sum(h.panas_kw for h in aktif) * F * jam
+    uap_t = panas_kwh * 3600 / p.entalpi_uap / 1000
+    rp_kwh_th_cng = b.rp("cng") / 293.071 / p.efisiensi_boiler
+    hb.uap_t_thn = uap_t
+    hb.biaya_uap_cng_rp_t = rp_kwh_th_cng * p.entalpi_uap / 3.6        # Rp/kWh_th × kWh_th per t uap
+    n_el = sum(m["jumlah"] for m in membran if m["el"] != "uf_modul")
+    air_cip = n_el * DOSIS["cip_L_elemen"] * p.siklus_cip_thn * BILAS_CIP / 1000
+    air_dom = orang * AIR_DOMESTIK * jam / 24
+    air_boiler = MAKEUP_BOILER * uap_t if p.sumber_uap == "boiler" else 0.0
+
+    def util(sub, item, kode, jumlah, satuan, dasar, harga=None):
+        harga = b.rp(kode) if harga is None else harga
+        hb.utilitas.append(dict(item=item, kode=kode, satuan=satuan, harga_rp=harga, jumlah=jumlah, rp_thn=jumlah * harga))
+        hb.opex.append(BarisOpex("Variabel", sub, item, jumlah * harga, dasar, kode))
+
+    BB = "Bahan baku & utilitas"
+    util(BB, "Air laut (bahan baku)", "air_laut", hb.debit_m3_jam * jam, "m³",
+         f"{_ang(hb.debit_m3_jam * jam / 1e6, 2)} juta m³/tahun × Rp {_ang(b.rp('air_laut'))}/m³")
+    if uap_t > 0:
+        if p.sumber_uap == "boiler":
+            mmbtu = panas_kwh / 293.071 / p.efisiensi_boiler
+            util(BB, "CNG boiler uap (produksi uap sendiri)", "cng", mmbtu, "MMBTU",
+                 f"{_ang(panas_kwh / 1e6, 1)} GWh_th ÷ η {p.efisiensi_boiler * 100:.0f} % = {_ang(mmbtu / 1e6, 2)} juta MMBTU/tahun "
+                 f"(≈ {_ang(uap_t / 1e6, 2)} juta t uap)")
+        else:
+            util(BB, "Uap (steam) beli kawasan JIIPE Gresik", "uap", uap_t, "t",
+                 f"{_ang(panas_kwh / 1e6, 1)} GWh_th ÷ {_ang(p.entalpi_uap)} kJ/kg = {_ang(uap_t / 1e6, 2)} juta t uap/tahun "
+                 f"({_ang(uap_t / jam, 1)} t/jam)")
+    kwh_total = daya_kw * jam
+    hb.utilitas.append(dict(item=f"Listrik ({golongan})", kode=kode_listrik, satuan="kWh", harga_rp=tarif, jumlah=kwh_total,
+                            rp_thn=kwh_total * tarif))
+    for h in aktif:
+        if h.daya_kw > 0:
+            kwh = h.daya_kw * F * jam
+            hb.opex.append(BarisOpex("Variabel", "Listrik", f"Listrik {rn.label_tahap(h)}", kwh * tarif,
+                                     f"{_ang(kwh / 1e6, 1)} GWh/tahun × Rp {_ang(tarif, 2)}/kWh", kode_listrik))
+    util(BB, "Air make-up (CIP, domestik" + (", boiler)" if air_boiler else ")"), "air_makeup", air_cip + air_dom + air_boiler, "m³",
+         f"CIP {_ang(air_cip)} + domestik {_ang(air_dom)}" + (f" + boiler {_ang(air_boiler)}" if air_boiler else "") + " m³/tahun")
+    util(BB, "Packing bag", "packing", kapasitas_t, "t", f"{_ang(kapasitas_t)} t garam × harga per ton")
+
+    # ---------------- OPEX variabel: bahan kimia & angkutan
     hb.kimia = _kimia(r, F, jam, b, membran)
     for k in hb.kimia:
         sub = "Bahan kimia termal (MVC/kristalisator)" if "evaporator" in k.fungsi or k.fungsi in (
             "Pengendali busa", "Kontrol pH / dekarbonasi umpan") else "Bahan kimia pretreatment & membran"
         hb.opex.append(BarisOpex("Variabel", sub, f"{k.zat.split(' (')[0]} — {k.fungsi}", k.rp_thn,
                                  f"{k.titik} · {k.dosis} · {_ang(k.t_thn, 1)} t/tahun", k.kode))
-    tarif = b.rp(kode_listrik)
-    for h in aktif:
-        if h.daya_kw > 0:
-            kwh = h.daya_kw * F * jam
-            hb.opex.append(BarisOpex("Variabel", "Listrik", f"Listrik {rn.label_tahap(h)}", kwh * tarif,
-                                     f"{kwh / 1e6:,.1f} GWh/tahun × Rp {tarif:,.2f}/kWh".replace(",", "X").replace(".", ",")
-                                     .replace("X", "."), kode_listrik))
-    panas_kwh = sum(h.panas_kw for h in aktif) * F * jam
-    if panas_kwh > 0:
-        rp_kwh_th = b.rp("gas") / 293.071 / p.efisiensi_boiler
-        hb.opex.append(BarisOpex("Variabel", "Uap / panas", "Uap pemanas (boiler gas)", panas_kwh * rp_kwh_th,
-                                 f"{panas_kwh / 1e6:,.1f} GWh_th × Rp {rp_kwh_th:,.0f}/kWh_th (η {p.efisiensi_boiler * 100:.0f} %)"
-                                 .replace(",", "X").replace(".", ",").replace("X", "."), "gas"))
-    hb.opex.append(BarisOpex("Variabel", "Pengantongan", "Karung PP 50 kg", kapasitas_t * 20 * b.rp("karung"),
-                             "20 karung per ton", "karung"))
     hb.opex.append(BarisOpex("Variabel", "Angkutan", "Angkutan ke pelanggan", kapasitas_t * p.jarak_km * b.rp("angkut"),
                              f"{p.jarak_km:g} km × tarif per t·km", "angkut"))
+
+    # ---------------- CAPEX: commissioning & start-up (dikapitalisasi sebagai biaya pra-operasi)
+    kimia_thn = sum(k.rp_thn for k in hb.kimia)
+    util_thn = sum(u["rp_thn"] for u in hb.utilitas if u["kode"] not in ("packing",))
+    uji = (kimia_thn + util_thn) / 12 * 0.5
+    hb.capex.append(BarisCapex("Plant", KAT_KOMISI, "Utilitas & bahan kimia uji jalan",
+                               "1 bulan pada 50 % beban: listrik, uap, air, bahan kimia (ASUMSI)", 1, "lot", uji / kurs, 1.0,
+                               uji, kode_listrik))
+    gaji = b.rp("umk") * p.pengali_gaji * p.bulan_gaji * (1 + p.beban_jaminan)
+    hb.capex.append(BarisCapex("Plant", KAT_KOMISI, "Pelatihan & tim operasi pra-produksi",
+                               f"{orang} orang × 3 bulan sebelum COD (ASUMSI)", orang, "orang", gaji / 4 / kurs, 1.0,
+                               orang * gaji / 4, "umk"))
+    capex_total = hb.capex_rp
 
     # ---------------- OPEX tetap
     pemeliharaan = p.pemeliharaan * capex_equip
@@ -658,8 +746,6 @@ def hitung_bom(r: rn.HasilRantai, kapasitas_t: float, jam: float, p: ParameterBO
         hb.opex.append(BarisOpex("Tetap", "Cartridge filter", "Penggantian cartridge filter",
                                  n_cart * p.ganti_cartridge_thn * b.rp("cartridge"),
                                  f"{n_cart:,} cartridge × {p.ganti_cartridge_thn:g}×/tahun (ASUMSI)".replace(",", "."), "cartridge"))
-    orang = 4 * (3 + math.ceil(N / 2)) + p.staf_harian
-    gaji = b.rp("umk") * p.pengali_gaji * p.bulan_gaji * (1 + p.beban_jaminan)
     tenaga = orang * gaji
     hb.opex.append(BarisOpex("Tetap", "Tenaga kerja", "Operator & staf", tenaga,
                              f"{orang} orang (4 regu × {3 + math.ceil(N / 2)} + {p.staf_harian} staf harian) × "
