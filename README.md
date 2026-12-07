@@ -4,7 +4,7 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **1.7.1**
+> Versi **1.7.2**
 
 ## Fitur
 
@@ -64,7 +64,7 @@ jumlah, harga model WaterTAP vs harga pasar) dan sumber harga bertautan.
 6. Tinjau tab **Hasil** (banner status, KPI berpembanding, ringkasan eksekutif) dan **Flowchart**, lalu (opsional)
    jalankan sweep/tornado di **Sensitivitas proses**.
 7. Tab **BOM (Estimasi CAPEX dan OPEX Resmi)** → pilih kapasitas 100–500 ribu t/tahun dan sumber uap (beli JIIPE /
-   boiler CNG); isi awal membran & commissioning sudah masuk CAPEX; ganti harga dengan penawaran
+   boiler CNG); CAPEX fisik + biaya pra-operasi = total investasi; cek kartu Validasi; ganti harga dengan penawaran
    vendor di kartu *Daftar harga & sumber* bila ada; **Unduh BOM (.xlsx)**.
 8. Tab **Laporan & ekspor** → **Buat laporan PDF** / **Buat Excel perhitungan** → unduh.
 

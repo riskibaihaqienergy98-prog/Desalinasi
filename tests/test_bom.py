@@ -41,8 +41,9 @@ def test_bom_rantai_tanpa_detail_tetap_lengkap_dan_berskala():
     assert kelompok == {"Variabel", "Tetap"}
     assert x.opex_rp_thn == pytest.approx(x.total_opex("Variabel") + x.total_opex("Tetap"))
     assert x.biaya_total_rp_t > x.opex_rp_t > 0
-    # commissioning dikapitalisasi: masuk CAPEX & modal, tidak di OPEX
-    assert x.capex_kategori(bom.KAT_KOMISI) > 0 and x.modal_rp == x.capex_rp
+    # pra-operasi dipisah dari CAPEX fisik tetapi ikut total investasi; tidak di OPEX
+    assert x.praoperasi_rp > 0 and x.capex_kategori(bom.KAT_KOMISI) == 0
+    assert x.modal_rp == pytest.approx(x.capex_rp + x.praoperasi_rp)
     # bahan baku & utilitas format lampiran
     assert {"air_laut", "uap", "listrik", "air_makeup", "packing"} <= {u["kode"] for u in x.utilitas}
     uap = next(u for u in x.utilitas if u["kode"] == "uap")

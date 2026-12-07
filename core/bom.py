@@ -6,8 +6,9 @@ kapasitas 100–500 ribu t NaCl/tahun:
 
 * faktor plant  F_K = (K / jam operasi) / produksi NaCl 1 train;  jumlah train  N_K = ceil(F_K)
 * kebutuhan variabel (kimia, listrik, panas, kantong, angkutan) ∝ K
-* elemen membran = ceil(luas × F_K / luas elemen) → isi awal (first fill) dikapitalisasi ke CAPEX bersama biaya
-  commissioning/start-up; penggantiannya → OPEX tetap. Pressure vessel = ceil(elemen / elemen per vessel) → CAPEX
+* elemen membran = ceil(luas × F_K / luas elemen) → isi awal (first fill) masuk CAPEX fisik (aset, seperti WaterTAP);
+  penggantiannya → OPEX tetap. Pressure vessel = ceil(elemen / elemen per vessel) → CAPEX
+* biaya pra-operasi (uji jalan, pelatihan) dipisah dari CAPEX fisik; total investasi = CAPEX fisik + pra-operasi
 * bahan baku & utilitas (air laut, uap beli kawasan JIIPE Gresik, listrik, CNG, air make-up, packing bag) memakai harga
   lampiran pengguna; tarif PLN, LNG ESDM, dan karung Indotrading tetap tercantum sebagai pembanding/opsi
 * equipment per train (pompa, ERD, evaporator, kompresor, kristalisator, unit pretreatment) × N_K
@@ -268,7 +269,10 @@ AIR_DOMESTIK = 0.1            # m³/orang·hari
 BILAS_CIP = 3.0               # volume air CIP = larutan + 2 bilasan
 MAKEUP_BOILER = 0.10          # make-up boiler (blowdown + kondensat hilang) × uap
 KAT_ISI_AWAL = "Isi awal membran & consumable (first fill)"
-KAT_KOMISI = "Commissioning & start-up"
+KAT_KOMISI = "Biaya pra-operasi (start-up & commissioning)"
+URL_FLUKS = "https://www.lenntech.com/data-sheets/filmtec-membrane-design-guidlines-l.pdf"
+URL_SWCC = "https://swcc01.atit.sa/uploads/Capital-Cost-Elements-Report2023.pdf"
+URL_MVC = "https://research.unipd.it/retrieve/89f76893-253f-4893-be73-9e2e39f25dca/10.5541-ijot.673573-1122540.pdf"
 
 
 # ------------------------------------------------------------------ hasil
@@ -316,7 +320,9 @@ class HasilBOM:
     debit_m3_jam: float
     daya_mw: float
     golongan_listrik: str
-    capex: list[BarisCapex] = field(default_factory=list)
+    capex: list[BarisCapex] = field(default_factory=list)          # CAPEX fisik (termasuk isi awal membran)
+    praoperasi: list[BarisCapex] = field(default_factory=list)     # biaya pra-operasi, dipisah dari CAPEX fisik
+    validasi: list[dict] = field(default_factory=list)
     opex: list[BarisOpex] = field(default_factory=list)
     kimia: list[BarisKimia] = field(default_factory=list)
     membran: list[dict] = field(default_factory=list)
@@ -328,8 +334,12 @@ class HasilBOM:
 
     @property
     def modal_rp(self) -> float:
-        """Kebutuhan modal = CAPEX (sudah termasuk isi awal membran & commissioning)."""
-        return self.capex_rp
+        """Total investasi = CAPEX fisik + biaya pra-operasi."""
+        return self.capex_rp + self.praoperasi_rp
+
+    @property
+    def praoperasi_rp(self) -> float:
+        return sum(b.total_rp for b in self.praoperasi)
 
     @property
     def biaya_total_rp_t(self) -> float:
@@ -345,7 +355,7 @@ class HasilBOM:
 
     @property
     def isi_awal_rp(self) -> float:
-        return self.capex_kategori(KAT_ISI_AWAL, KAT_KOMISI)
+        return self.capex_kategori(KAT_ISI_AWAL)
 
     def total_opex(self, kelompok: str | None = None) -> float:
         return sum(b.rp_thn for b in self.opex if (b.kelompok == kelompok if kelompok else True))
@@ -359,7 +369,7 @@ class HasilBOM:
         return self.opex_rp_thn / self.kapasitas_t
 
     def kode_dipakai(self) -> set[str]:
-        return ({b.kode for b in self.capex} | {b.kode for b in self.opex if b.kode} | {k.kode for k in self.kimia}
+        return ({b.kode for b in self.capex + self.praoperasi} | {b.kode for b in self.opex if b.kode} | {k.kode for k in self.kimia}
                 | {"kurs", "faktor_tic", "cepci18", "cepci25"})
 
 
@@ -719,15 +729,15 @@ def hitung_bom(r: rn.HasilRantai, kapasitas_t: float, jam: float, p: ParameterBO
     hb.opex.append(BarisOpex("Variabel", "Angkutan", "Angkutan ke pelanggan", kapasitas_t * p.jarak_km * b.rp("angkut"),
                              f"{p.jarak_km:g} km × tarif per t·km", "angkut"))
 
-    # ---------------- CAPEX: commissioning & start-up (dikapitalisasi sebagai biaya pra-operasi)
+    # ---------------- biaya pra-operasi (start-up & commissioning) — dipisah dari CAPEX fisik
     kimia_thn = sum(k.rp_thn for k in hb.kimia)
     util_thn = sum(u["rp_thn"] for u in hb.utilitas if u["kode"] not in ("packing",))
     uji = (kimia_thn + util_thn) / 12 * 0.5
-    hb.capex.append(BarisCapex("Plant", KAT_KOMISI, "Utilitas & bahan kimia uji jalan",
+    hb.praoperasi.append(BarisCapex("Plant", KAT_KOMISI, "Utilitas & bahan kimia uji jalan",
                                "1 bulan pada 50 % beban: listrik, uap, air, bahan kimia (ASUMSI)", 1, "lot", uji / kurs, 1.0,
                                uji, kode_listrik))
     gaji = b.rp("umk") * p.pengali_gaji * p.bulan_gaji * (1 + p.beban_jaminan)
-    hb.capex.append(BarisCapex("Plant", KAT_KOMISI, "Pelatihan & tim operasi pra-produksi",
+    hb.praoperasi.append(BarisCapex("Plant", KAT_KOMISI, "Pelatihan & tim operasi pra-produksi",
                                f"{orang} orang × 3 bulan sebelum COD (ASUMSI)", orang, "orang", gaji / 4 / kurs, 1.0,
                                orang * gaji / 4, "umk"))
     capex_total = hb.capex_rp
@@ -757,7 +767,76 @@ def hitung_bom(r: rn.HasilRantai, kapasitas_t: float, jam: float, p: ParameterBO
     hb.opex.append(BarisOpex("Tetap", "Overhead", "Overhead pabrik", p.overhead * (tenaga + pemeliharaan),
                              f"{_pct(p.overhead, 0)} × (tenaga kerja + pemeliharaan) (ASUMSI)", None))
     hb.crf = suku_bunga * (1 + suku_bunga) ** umur / ((1 + suku_bunga) ** umur - 1) if suku_bunga > 0 else 1 / umur
+    hb.validasi = validasi(r, hb, jam)
     return hb
+
+
+def _fluks_lmh(r: rn.HasilRantai) -> list[tuple[str, str, float]]:
+    """Fluks rata-rata (L/m²·jam) tiap tahap membran tekanan dari hasil WaterTAP."""
+    hasil = []
+    for h in _aktif(r):
+        d = h.detail or {}
+        if h.model_id in ("NF_LAUT", "RO_PX") and d.get("area") and d.get("Qp"):
+            hasil.append((rn.label_tahap(h), "NF" if h.model_id == "NF_LAUT" else "SWRO", d["Qp"] * 3.6e6 / d["area"]))
+        elif h.model_id == "LSRRO":
+            for i, st in enumerate(d.get("stage") or [], start=1):
+                if st.get("J") and st.get("r", 0) > 0.02:
+                    hasil.append((f"{rn.label_tahap(h)} · tahap {i}", "LSRRO", st["J"] * 3600))   # kg/m²·s → L/m²·jam
+    return hasil
+
+
+def validasi(r: rn.HasilRantai, hb: HasilBOM, jam: float) -> list[dict]:
+    """Cek kewajaran angka BOM terhadap ukuran equipment & acuan bersumber. status: ok | warn | info."""
+    hasil: list[dict] = []
+    F = hb.faktor
+
+    def cek(aspek, objek, nilai, acuan, status, catatan, sumber, url):
+        hasil.append(dict(aspek=aspek, objek=objek, nilai=nilai, acuan=acuan, status=status, catatan=catatan,
+                          sumber=sumber, url=url))
+
+    # 1. fluks membran vs pedoman desain FilmTec (air laut, pretreatment UF/MF: 13–20 LMH; open intake 11–17 LMH)
+    for objek, jenis, j in _fluks_lmh(r):
+        ok = j <= 20.5
+        cek("Fluks membran", objek, f"{_ang(j, 1)} L/m²·jam", "≤ 20 L/m²·jam (air laut, umpan UF/MF, SDI < 3)",
+            "ok" if ok else "warn",
+            "Sesuai pedoman." if ok else
+            f"Fluks {_ang(j / 20, 1)}× batas atas pedoman → jumlah elemen & vessel BOM terlalu sedikit (risiko fouling). "
+            "Batasi fluks/luas membran di simulasi.",
+            "FilmTec membrane system design guidelines (8\" seawater)", URL_FLUKS)
+    # 2. porsi CAPEX intake & pretreatment pada bagian desalinasi vs SWCC 2023
+    aktif = {rn.label_tahap(h): h for h in _aktif(r)}
+    termal = {lb for lb, h in aktif.items() if h.model_id in ("MVC", "KRISTAL_WT", "KRISTAL_SEDERHANA", "MD_PEM")}
+    desal = [c for c in hb.capex if c.tahap not in termal and c.kode not in ("wt_kristal", "bagging", "gudang")]
+    total_desal = sum(c.total_rp for c in desal)
+    if total_desal > 0:
+        pre = sum(c.total_rp for c in desal if c.tahap in aktif and aktif[c.tahap].kelompok == "pretreatment")
+        intake = sum(c.total_rp for c in desal if c.kode == "wt_intake")
+        for nama, x, acuan in (("Pretreatment", pre, 0.0524), ("Intake", intake, 0.0545)):
+            if x <= 0:
+                continue
+            porsi = x / total_desal
+            ok = porsi <= 2.5 * acuan
+            cek("Porsi CAPEX", f"{nama} terhadap CAPEX bagian desalinasi", _pct(porsi), f"± {_pct(acuan, 2)} (rata-rata SWRO)",
+                "ok" if ok else "warn",
+                "Wajar." if ok else f"{_ang(porsi / acuan, 1)}× acuan — kurva biaya zero-order WaterTAP (WT3) cenderung tinggi; "
+                "ganti dengan penawaran vendor / hitungan bottom-up.",
+                "SWCC — Capital Cost Elements Report 2023", URL_SWCC)
+    # 3. energi spesifik MVC & kristalisator
+    for lb, h in aktif.items():
+        d = h.detail or {}
+        if h.model_id == "MVC" and d.get("md"):
+            sec = h.daya_kw / (d["md"] * h.faktor_skala * 3.6)        # kg/s → m³/jam
+            ok = 10 <= sec <= 35
+            cek("Energi spesifik", f"{lb} (kWh/m³ distilat)", f"{_ang(sec, 1)} kWh/m³", "± 10–35 kWh/m³ (MVC satu efek, garam tinggi)",
+                "ok" if ok else "warn", "Wajar untuk brine concentrator." if ok else "Di luar rentang literatur.",
+                "Studi MVC satu efek (Int. J. of Thermodynamics) & unit kristalisasi MVC 30,3 kWh/m³", URL_MVC)
+        if h.model_id == "KRISTAL_WT" and d.get("Q") and d.get("mv"):
+            kwh_t = d["Q"] / d["mv"] / 3.6               # kW ÷ kg/s → kJ/kg → kWh/t uap air
+            cek("Energi spesifik", f"{lb} (panas per t air diuapkan)", f"{_ang(kwh_t, 0)} kWh_th/t",
+                "satu efek ≈ 650–700 kWh_th/t (panas laten penguapan)", "info",
+                f"Kristalisator satu efek memakai {_ang(h.panas_kw * F / 1000, 0)} MW_th → biaya uap dominan. Pertimbangkan "
+                "kristalisator MVR atau multi-efek.", "WaterTAP crystallizer (neraca energi)", DOK + "crystallizer.html")
+    return hasil
 
 
 def _jumlah_cartridge(r: rn.HasilRantai, F: float) -> int:

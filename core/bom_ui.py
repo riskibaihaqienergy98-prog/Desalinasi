@@ -134,9 +134,9 @@ def _gaya_opex(df: pd.DataFrame):
                      "Spesifik (Rp/kg)": lambda x: format_angka(x, 0)}, na_rep="–"))
 
 
-def _df_capex(hb: bom.HasilBOM, kurs: float) -> pd.DataFrame:
+def _df_capex(hb: bom.HasilBOM, kurs: float, baris_capex: list | None = None) -> pd.DataFrame:
     baris = []
-    for c in hb.capex:
+    for c in (hb.capex if baris_capex is None else baris_capex):
         jenis, sumber, url = _sumber(c.kode)
         baris.append({"Tahap": c.tahap, "Kategori": c.kategori, "Item": c.item, "Spesifikasi": c.spesifikasi,
                       "Jumlah": c.jumlah, "Satuan": c.satuan, "Harga satuan (USD)": c.harga_satuan_usd,
@@ -187,6 +187,15 @@ def _df_peta(r: rn.HasilRantai, hb: bom.HasilBOM) -> pd.DataFrame:
     return pd.DataFrame(baris)
 
 
+STATUS = {"ok": "✓ Sesuai", "warn": "⚠ Perlu dicek", "info": "ℹ Catatan"}
+
+
+def _df_validasi(hb: bom.HasilBOM) -> pd.DataFrame:
+    return pd.DataFrame([{"Status": STATUS[v["status"]], "Aspek": v["aspek"], "Equipment / objek": v["objek"],
+                          "Nilai BOM": v["nilai"], "Acuan": v["acuan"], "Catatan": v["catatan"], "Sumber acuan": v["sumber"],
+                          "Tautan": v["url"] or None} for v in hb.validasi])
+
+
 def _df_harga(hb: bom.HasilBOM, timpa: dict[str, float]) -> pd.DataFrame:
     dipakai = hb.kode_dipakai()
     return pd.DataFrame([{
@@ -200,8 +209,9 @@ def _df_harga(hb: bom.HasilBOM, timpa: dict[str, float]) -> pd.DataFrame:
 def _df_ringkas(semua: list[bom.HasilBOM]) -> pd.DataFrame:
     return pd.DataFrame([{
         "Kapasitas (t NaCl/tahun)": x.kapasitas_t, "Jumlah train": x.jumlah_train, "Air laut (m³/jam)": x.debit_m3_jam,
-        "Daya (MW)": x.daya_mw, "Pasokan listrik": x.golongan_listrik, "CAPEX BOM (Rp miliar)": x.capex_rp / 1e9,
-        "di antaranya isi awal & commissioning (Rp miliar)": x.isi_awal_rp / 1e9,
+        "Daya (MW)": x.daya_mw, "Pasokan listrik": x.golongan_listrik, "CAPEX fisik (Rp miliar)": x.capex_rp / 1e9,
+        "di antaranya isi awal membran (Rp miliar)": x.isi_awal_rp / 1e9, "Pra-operasi (Rp miliar)": x.praoperasi_rp / 1e9,
+        "Total investasi (Rp miliar)": x.modal_rp / 1e9,
         "CAPEX WaterTAP (Rp miliar)": x.capex_watertap_rp / 1e9,
         "CAPEX per kapasitas (Rp/(t/thn))": x.capex_rp / x.kapasitas_t, "OPEX (Rp miliar/tahun)": x.opex_rp_thn / 1e9,
         "OPEX (Rp/t)": x.opex_rp_t, "Biaya total (Rp/t)": x.biaya_total_rp_t,
@@ -226,7 +236,9 @@ def excel_bom(semua: list[bom.HasilBOM], hb: bom.HasilBOM, r: rn.HasilRantai, ku
         _df_utilitas(hb).to_excel(xl, sheet_name="Bahan baku & utilitas", index=False)
         _df_kimia(hb, None).to_excel(xl, sheet_name="Kimia", index=False)
         _df_peta(r, hb).to_excel(xl, sheet_name="Pemakaian per teknologi", index=False)
-        _df_capex(hb, kurs).to_excel(xl, sheet_name="CAPEX", index=False)
+        _df_capex(hb, kurs).to_excel(xl, sheet_name="CAPEX fisik", index=False)
+        _df_capex(hb, kurs, hb.praoperasi).to_excel(xl, sheet_name="Pra-operasi", index=False)
+        _df_validasi(hb).to_excel(xl, sheet_name="Validasi", index=False)
         _df_harga(hb, timpa).to_excel(xl, sheet_name="Sumber harga", index=False)
         for ws in xl.book.worksheets:
             for kol in ws.columns:
@@ -263,14 +275,14 @@ def tampilkan(r: rn.HasilRantai, label: str, jam: float, suku_bunga: float, umur
                        f"suku bunga {format_angka(suku_bunga * 100, 1)} %, umur {umur} tahun (dari tab Ekonomi).")
     hb = next(x for x in semua if x.kapasitas_t == k_pilih)
 
-    selisih = hb.modal_rp / hb.capex_watertap_rp - 1 if hb.capex_watertap_rp else 0
+    selisih = hb.capex_rp / hb.capex_watertap_rp - 1 if hb.capex_watertap_rp else 0
     ui.baris_kpi([
-        ui.kpi("CAPEX BOM", *_tile(hb.capex_rp), f"termasuk isi awal & commissioning {_rp(hb.isi_awal_rp)} · vs WaterTAP "
-               f"{'+' if selisih >= 0 else '−'}{format_angka(abs(selisih) * 100, 0)} %", "netral"),
+        ui.kpi("CAPEX fisik", *_tile(hb.capex_rp), f"+ pra-operasi {_rp(hb.praoperasi_rp)} = investasi {_rp(hb.modal_rp)} · "
+               f"vs WaterTAP {'+' if selisih >= 0 else '−'}{format_angka(abs(selisih) * 100, 0)} %", "netral"),
         ui.kpi("OPEX per tahun", *_tile(hb.opex_rp_thn),
                f"{format_angka(hb.opex_rp_t / 1e6, 2)} jt Rp/t", "netral"),
         ui.kpi("Biaya total per ton", format_angka(hb.biaya_total_rp_t / 1e6, 2), "juta Rp/t",
-               "CAPEX × CRF + OPEX", "netral"),
+               "total investasi × CRF + OPEX", "netral"),
         ui.kpi("Konfigurasi", str(hb.jumlah_train), "train", f"{format_angka(hb.daya_mw, 1)} MW · {hb.golongan_listrik}", "sim"),
     ])
 
@@ -292,9 +304,10 @@ def tampilkan(r: rn.HasilRantai, label: str, jam: float, suku_bunga: float, umur
             ui.label_bagian("Biaya per ton NaCl")
             st.plotly_chart(ui.grafik(fig, 300), width="stretch")
         fig2 = go.Figure()
-        fig2.add_bar(x=x, y=df["CAPEX BOM (Rp miliar)"] / 1e3, name="CAPEX BOM (termasuk isi awal & commissioning)")
-        fig2.add_bar(x=x, y=df["CAPEX WaterTAP (Rp miliar)"] / 1e3, name="CAPEX WaterTAP (linear)")
-        fig2.update_layout(barmode="group", yaxis_title="triliun Rp")
+        fig2.add_bar(x=x, y=df["CAPEX fisik (Rp miliar)"] / 1e3, name="CAPEX fisik BOM", offsetgroup="bom")
+        fig2.add_bar(x=x, y=df["Pra-operasi (Rp miliar)"] / 1e3, name="Pra-operasi", offsetgroup="bom")
+        fig2.add_bar(x=x, y=df["CAPEX WaterTAP (Rp miliar)"] / 1e3, name="CAPEX WaterTAP (linear)", offsetgroup="wt")
+        fig2.update_layout(barmode="relative", yaxis_title="triliun Rp")
         with kanan:
             ui.label_bagian("CAPEX per kapasitas")
             st.plotly_chart(ui.grafik(fig2, 300), width="stretch")
@@ -302,8 +315,8 @@ def tampilkan(r: rn.HasilRantai, label: str, jam: float, suku_bunga: float, umur
     with ui.kartu("bom-opex"):
         ui.judul_kartu(f"OPEX — kapasitas {format_angka(k_pilih, 0)} t/tahun", f"Total {_rp(hb.opex_rp_thn)}/tahun",
                        "Format mengikuti tabel OPEX referensi: biaya variabel (bahan baku & utilitas, listrik, bahan kimia, "
-                       "angkutan), biaya tetap, dan biaya spesifik per ton & per kg. Isi awal membran & commissioning "
-                       "dikapitalisasi ke CAPEX; penggantian membran & cartridge tetap di OPEX.")
+                       "angkutan), biaya tetap, dan biaya spesifik per ton & per kg. Isi awal membran masuk CAPEX fisik, "
+                       "start-up/commissioning di biaya pra-operasi; penggantian membran & cartridge di OPEX.")
         df = _df_opex(hb)
         st.dataframe(_gaya_opex(df), hide_index=True, width="stretch", height=min(38 * len(df) + 40, 900),
                      column_config={"Tautan": TAUTAN, "Dasar perhitungan": st.column_config.TextColumn(width="large"),
@@ -339,10 +352,10 @@ def tampilkan(r: rn.HasilRantai, label: str, jam: float, suku_bunga: float, umur
         st.dataframe(_gaya(_df_peta(r, hb), desimal=2), hide_index=True, width="stretch")
 
     with ui.kartu("bom-capex"):
-        ui.judul_kartu(f"CAPEX — equipment & komponen pendukung ({format_angka(k_pilih, 0)} t/tahun)", _rp(hb.capex_rp),
+        ui.judul_kartu(f"CAPEX fisik — equipment & komponen pendukung ({format_angka(k_pilih, 0)} t/tahun)", _rp(hb.capex_rp),
                        "Harga satuan = harga peralatan (tanpa instalasi); total = harga × jumlah × faktor instalasi (TIC "
-                       "WaterTAP). Isi awal membran & cartridge (first fill) serta commissioning/start-up dikapitalisasi "
-                       "di sini sebagai biaya pra-operasi. Korelasi WaterTAP dieskalasi ke 2025 dengan CEPCI.")
+                       "WaterTAP). Isi awal membran & cartridge (first fill) termasuk CAPEX fisik karena merupakan aset "
+                       "(WaterTAP juga memasukkan membran ke capital cost). Korelasi WaterTAP dieskalasi ke 2025 dengan CEPCI.")
         df = _df_capex(hb, buku.kurs)
         per_kat = df.groupby("Kategori", sort=False)["Total terpasang (Rp miliar)"].sum()
         kol = st.columns(len(per_kat))
@@ -350,6 +363,19 @@ def tampilkan(r: rn.HasilRantai, label: str, jam: float, suku_bunga: float, umur
             c.metric(kat, f"Rp {format_angka(nilai, 1)} M")
         st.dataframe(_gaya(df, {"Jumlah": 0, "Harga satuan (USD)": 0}),
                      hide_index=True, width="stretch", height=520, column_config={"Tautan": TAUTAN})
+        ui.label_bagian("Biaya pra-operasi (dipisah dari CAPEX fisik)")
+        st.dataframe(_gaya(_df_capex(hb, buku.kurs, hb.praoperasi), {"Jumlah": 0, "Harga satuan (USD)": 0}),
+                     hide_index=True, width="stretch", column_config={"Tautan": TAUTAN})
+        st.markdown(f"**Total investasi** = CAPEX fisik {_rp(hb.capex_rp)} + pra-operasi {_rp(hb.praoperasi_rp)} = "
+                    f"**{_rp(hb.modal_rp)}** — dipakai untuk biaya per ton (× CRF).")
+
+    with ui.kartu("bom-validasi"):
+        n_warn = sum(v["status"] == "warn" for v in hb.validasi)
+        ui.judul_kartu("Validasi BOM terhadap equipment", f"{n_warn} perlu dicek" if n_warn else "semua sesuai",
+                       "Cek kewajaran ukuran & biaya equipment terhadap pedoman desain pabrikan dan data biaya proyek "
+                       "desalinasi. Ini estimasi kelas studi (± 30–50 %), bukan pengganti penawaran vendor.")
+        st.dataframe(_df_validasi(hb), hide_index=True, width="stretch",
+                     column_config={"Tautan": TAUTAN, "Catatan": st.column_config.TextColumn(width="large")})
 
     with ui.kartu("bom-harga"):
         ui.judul_kartu("Daftar harga & sumber", f"ditelusuri {bom.TGL_TELUSUR}",
