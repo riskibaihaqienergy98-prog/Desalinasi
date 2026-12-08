@@ -333,6 +333,8 @@ def test_bom_default_dari_simulasi(hasil_default):
     assert besar.modal_rp > 0.8 * besar.capex_watertap_rp
     assert any(o.kode == "uap" for o in besar.opex) and besar.uap_t_thn > 0 and besar.opex_rp_t > 0
     assert besar.capex_kategori(bom.KAT_ISI_AWAL) > 0 and besar.praoperasi_rp > 0
+    assert {c.tahap for c in besar.praoperasi} == set(bom.FASE_PRA)         # rantai dengan membran → semua fase terisi
+    assert 0.005 < besar.praoperasi_rp / besar.capex_rp < 0.10
     # validasi: fluks SWRO model jauh di atas pedoman FilmTec → ditandai; MVC & kristalisator dicek
     fluks = {v["objek"]: v for v in besar.validasi if v["aspek"] == "Fluks membran"}
     assert any("SWRO" in k and v["status"] == "warn" for k, v in fluks.items())

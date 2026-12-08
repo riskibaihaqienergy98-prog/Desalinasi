@@ -29,6 +29,16 @@ PARAM_UI = [  # (nama field, label, faktor tampilan, langkah, bantuan)
     ("hari_simpan", "Stok gudang (hari produksi)", 1.0, 5.0, "Menentukan luas gudang garam."),
     ("siklus_cip_thn", "CIP membran (siklus/tahun)", 1.0, 1.0, "Pembersihan kimia membran (asam sitrat, NaOH, HCl)."),
 ]
+PARAM_PRA = [
+    ("hari_flushing", "Flushing & uji tekan (hari)", 1.0, 1.0, "Pre-commissioning dengan air laut, 30 % debit desain."),
+    ("hari_komisi", "Commissioning bertahap (hari)", 1.0, 5.0, "Start-up per seksi: pretreatment → membran → termal → kristal."),
+    ("beban_komisi", "Beban rata-rata commissioning (%)", 100.0, 5.0, ""),
+    ("hari_uji", "Uji kinerja beban penuh (hari)", 1.0, 1.0, "Performance/guarantee test."),
+    ("bulan_pra", "Tim operasi sebelum COD (bulan)", 1.0, 1.0, "Lama gaji tim operasi dibayar sebelum produksi komersial."),
+    ("suku_cadang_komisi", "Suku cadang commissioning (% CAPEX equipment)", 100.0, 0.25, ""),
+    ("cadangan_membran", "Elemen membran cadangan (% isi awal)", 100.0, 0.5, ""),
+    ("orang_vendor", "Teknisi vendor per paket teknologi (orang)", 1.0, 1.0, ""),
+]
 
 
 PILIHAN = {
@@ -65,7 +75,7 @@ def _timpaan() -> dict[str, float]:
 def _parameter() -> bom.ParameterBOM:
     dasar = bom.ParameterBOM()
     nilai = {}
-    for nama, _, kali, _, _ in PARAM_UI:
+    for nama, _, kali, _, _ in PARAM_UI + PARAM_PRA:
         x = st.session_state.get(f"bom_p_{nama}")
         if x is not None:
             nilai[nama] = float(x) / kali
@@ -82,13 +92,18 @@ def _form_parameter() -> None:
     for i, (nama, (label, opsi)) in enumerate(PILIHAN.items()):
         kunci = list(opsi)
         kol[i].selectbox(label, kunci, index=kunci.index(getattr(dasar, nama)), format_func=opsi.get, key=f"bom_p_{nama}")
-    kol = st.columns(4)
-    for i, (nama, label, kali, langkah, bantu) in enumerate(PARAM_UI):
-        kol[i % 4].number_input(label, min_value=0.0, value=float(getattr(dasar, nama)) * kali, step=langkah,
-                                key=f"bom_p_{nama}", help=bantu or None)
+    for judul, daftar in (("", PARAM_UI), ("Pra-operasi (start-up & commissioning)", PARAM_PRA)):
+        if judul:
+            ui.label_bagian(judul)
+        kol = st.columns(4)
+        for i, (nama, label, kali, langkah, bantu) in enumerate(daftar):
+            kol[i % 4].number_input(label, min_value=0.0, value=float(getattr(dasar, nama)) * kali, step=langkah,
+                                    key=f"bom_p_{nama}", help=bantu or None)
 
 
 def _sumber(kode: str | None) -> tuple[str, str, str]:
+    if kode == bom.KODE_TURUNAN:
+        return "Turunan perhitungan BOM", "Harga per zat/elemen dari tabel Bahan kimia & CAPEX fisik", ""
     if not kode or kode not in bom.HARGA_KODE:
         return "Estimasi / ASUMSI", "", ""
     h = bom.HARGA_KODE[kode]
@@ -141,6 +156,19 @@ def _df_capex(hb: bom.HasilBOM, kurs: float, baris_capex: list | None = None) ->
         baris.append({"Tahap": c.tahap, "Kategori": c.kategori, "Item": c.item, "Spesifikasi": c.spesifikasi,
                       "Jumlah": c.jumlah, "Satuan": c.satuan, "Harga satuan (USD)": c.harga_satuan_usd,
                       "Faktor instalasi": c.faktor_instalasi, "Total terpasang (Rp miliar)": c.total_rp / 1e9,
+                      "Jenis sumber": jenis, "Sumber harga": sumber, "Tautan": url or None})
+    return pd.DataFrame(baris)
+
+
+def _df_praoperasi(hb: bom.HasilBOM, kurs: float) -> pd.DataFrame:
+    """Biaya pra-operasi per fase dengan harga satuan dalam Rupiah."""
+    total = hb.praoperasi_rp or 1.0
+    baris = []
+    for c in hb.praoperasi:
+        jenis, sumber, url = _sumber(c.kode)
+        baris.append({"Fase": c.tahap, "Pos biaya": c.item, "Dasar perhitungan": c.spesifikasi,
+                      "Jumlah": c.jumlah, "Satuan": c.satuan, "Harga satuan (Rp)": (c.harga_satuan_usd or 0) * kurs,
+                      "Total (Rp juta)": c.total_rp / 1e6, "Porsi (%)": 100 * c.total_rp / total,
                       "Jenis sumber": jenis, "Sumber harga": sumber, "Tautan": url or None})
     return pd.DataFrame(baris)
 
@@ -237,7 +265,7 @@ def excel_bom(semua: list[bom.HasilBOM], hb: bom.HasilBOM, r: rn.HasilRantai, ku
         _df_kimia(hb, None).to_excel(xl, sheet_name="Kimia", index=False)
         _df_peta(r, hb).to_excel(xl, sheet_name="Pemakaian per teknologi", index=False)
         _df_capex(hb, kurs).to_excel(xl, sheet_name="CAPEX fisik", index=False)
-        _df_capex(hb, kurs, hb.praoperasi).to_excel(xl, sheet_name="Pra-operasi", index=False)
+        _df_praoperasi(hb, kurs).to_excel(xl, sheet_name="Pra-operasi", index=False)
         _df_validasi(hb).to_excel(xl, sheet_name="Validasi", index=False)
         _df_harga(hb, timpa).to_excel(xl, sheet_name="Sumber harga", index=False)
         for ws in xl.book.worksheets:
@@ -363,9 +391,19 @@ def tampilkan(r: rn.HasilRantai, label: str, jam: float, suku_bunga: float, umur
             c.metric(kat, f"Rp {format_angka(nilai, 1)} M")
         st.dataframe(_gaya(df, {"Jumlah": 0, "Harga satuan (USD)": 0}),
                      hide_index=True, width="stretch", height=520, column_config={"Tautan": TAUTAN})
-        ui.label_bagian("Biaya pra-operasi (dipisah dari CAPEX fisik)")
-        st.dataframe(_gaya(_df_capex(hb, buku.kurs, hb.praoperasi), {"Jumlah": 0, "Harga satuan (USD)": 0}),
-                     hide_index=True, width="stretch", column_config={"Tautan": TAUTAN})
+        ui.label_bagian(f"Biaya pra-operasi (dipisah dari CAPEX fisik) — {_rp(hb.praoperasi_rp)} · "
+                        f"{format_angka(100 * hb.praoperasi_rp / hb.capex_rp, 1)} % CAPEX fisik")
+        df = _df_praoperasi(hb, buku.kurs)
+        per_fase = df.groupby("Fase", sort=False)["Total (Rp juta)"].sum()
+        kol = st.columns(len(per_fase))
+        for c, (fase, nilai) in zip(kol, per_fase.items()):
+            c.metric(fase, _rp(nilai * 1e6))
+        st.dataframe(_gaya(df, {"Jumlah": 0, "Harga satuan (Rp)": 0, "Total (Rp juta)": 0}),
+                     hide_index=True, width="stretch", column_config={
+                         "Tautan": TAUTAN, "Dasar perhitungan": st.column_config.TextColumn(width="large")})
+        st.caption("Utilitas & bahan kimia commissioning = pemakaian per hari pada OPEX variabel × hari ekuivalen beban penuh. "
+                   "Tidak termasuk: stok awal bahan kimia & garam (modal kerja) dan kredit penjualan produk selama uji "
+                   "kinerja (konservatif). Durasi & persentase dapat diubah di Parameter & asumsi BOM.")
         st.markdown(f"**Total investasi** = CAPEX fisik {_rp(hb.capex_rp)} + pra-operasi {_rp(hb.praoperasi_rp)} = "
                     f"**{_rp(hb.modal_rp)}** — dipakai untuk biaya per ton (× CRF).")
 

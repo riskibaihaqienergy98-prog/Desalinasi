@@ -8,7 +8,9 @@ kapasitas 100–500 ribu t NaCl/tahun:
 * kebutuhan variabel (kimia, listrik, panas, kantong, angkutan) ∝ K
 * elemen membran = ceil(luas × F_K / luas elemen) → isi awal (first fill) masuk CAPEX fisik (aset, seperti WaterTAP);
   penggantiannya → OPEX tetap. Pressure vessel = ceil(elemen / elemen per vessel) → CAPEX
-* biaya pra-operasi (uji jalan, pelatihan) dipisah dari CAPEX fisik; total investasi = CAPEX fisik + pra-operasi
+* biaya pra-operasi dirinci per fase (flushing, commissioning & uji kinerja, persiapan membran, suku cadang &
+  supervisi vendor, tim operasi & pelatihan, sertifikasi & izin) dan dipisah dari CAPEX fisik;
+  total investasi = CAPEX fisik + pra-operasi. Stok awal bahan kimia = modal kerja (tidak termasuk)
 * bahan baku & utilitas (air laut, uap beli kawasan JIIPE Gresik, listrik, CNG, air make-up, packing bag) memakai harga
   lampiran pengguna; tarif PLN, LNG ESDM, dan karung Indotrading tetap tercantum sebagai pembanding/opsi
 * equipment per train (pompa, ERD, evaporator, kompresor, kristalisator, unit pretreatment) × N_K
@@ -195,6 +197,13 @@ HARGA: list[Harga] = [
           TGL_TELUSUR, "Luas = stok × hari simpan ÷ (1,2 t/m³ × tumpukan 4 m) × 1,3 lorong."),
     Harga("bagging", "Lini pengantongan otomatis 40 t/jam (timbang, jahit, konveyor)", "Equipment", 250_000, "USD", "lini",
           "asumsi", "Estimasi — harga mesin pengantongan tidak dipublikasikan, minta penawaran", "", TGL_TELUSUR, "", impor=True),
+    Harga("supervisi", "Supervisi teknisi vendor saat commissioning", "Jasa pra-operasi", 1_200, "USD", "orang·hari", "asumsi",
+          "Estimasi tarif field service engineer (termasuk perjalanan & akomodasi dirata-rata) — ganti dengan penawaran vendor",
+          "", TGL_TELUSUR, "Jumlah = paket teknologi × teknisi × (hari commissioning + uji kinerja)."),
+    Harga("pelatihan", "Pelatihan & sertifikasi operator", "Jasa pra-operasi", 15_000_000, "IDR", "orang", "asumsi",
+          "Estimasi — pelatihan vendor (membran, evaporator, kristalisator) & sertifikasi K3 operator", "", TGL_TELUSUR, ""),
+    Harga("izin", "Uji laboratorium produk, sertifikasi SNI garam & izin operasi", "Jasa pra-operasi", 500_000_000, "IDR",
+          "paket", "asumsi", "Estimasi — ganti dengan penawaran laboratorium terakreditasi & LSPro", "", TGL_TELUSUR, ""),
     # ---------------------------------------------------------------- korelasi biaya (WaterTAP)
     Harga("wt_intake", "Intake air laut onshore", "Korelasi equipment", None, "USD", "unit", "korelasi",
           "Voutchkov (2018) via WaterTAP sw_onshore_intake: 3.624 USD₂₀₁₈ × Q[m³/jam]^0,8888 (≤ 400.000 m³/hari)",
@@ -245,6 +254,15 @@ class ParameterBOM:
     siklus_cip_thn: float = 4.0
     ganti_cartridge_thn: float = 4.0
     umur_uf_thn: float = 7.0
+    # pra-operasi (start-up & commissioning) — ASUMSI kelas studi, ganti dengan jadwal kontraktor EPC
+    hari_flushing: float = 7.0        # pre-commissioning: flushing & uji tekan pipa/tangki
+    hari_komisi: float = 45.0         # commissioning bertahap per seksi (pretreatment → membran → termal → kristal)
+    beban_komisi: float = 0.5         # beban rata-rata selama commissioning
+    hari_uji: float = 14.0            # uji kinerja (performance/guarantee test) pada beban penuh
+    bulan_pra: float = 3.0            # tim operasi direkrut sebelum COD
+    suku_cadang_komisi: float = 0.01  # × CAPEX equipment & fasilitas
+    cadangan_membran: float = 0.02    # elemen cadangan start-up × isi awal membran
+    orang_vendor: float = 2.0         # teknisi vendor per paket teknologi
 
 
 # Dosis kimia ASUMSI (mg/L sebagai produk komersial kecuali disebut lain) dan rujukannya
@@ -270,6 +288,12 @@ BILAS_CIP = 3.0               # volume air CIP = larutan + 2 bilasan
 MAKEUP_BOILER = 0.10          # make-up boiler (blowdown + kondensat hilang) × uap
 KAT_ISI_AWAL = "Isi awal membran & consumable (first fill)"
 KAT_KOMISI = "Biaya pra-operasi (start-up & commissioning)"
+KODE_TURUNAN = "turunan"      # baris yang harganya diturunkan dari tabel BOM lain (kimia, isi awal membran)
+BEBAN_FLUSHING = 0.30         # debit flushing ÷ debit desain
+DAYA_FLUSHING = 0.10          # daya pompa intake & transfer saat flushing ÷ daya terpasang
+FASE_PRA = ("1. Pre-commissioning (flushing & uji tekan)", "2. Commissioning & uji kinerja",
+            "3. Persiapan membran & consumable", "4. Suku cadang & supervisi vendor", "5. Tim operasi & pelatihan",
+            "6. Laboratorium, sertifikasi & perizinan")
 URL_FLUKS = "https://www.lenntech.com/data-sheets/filmtec-membrane-design-guidlines-l.pdf"
 URL_SWCC = "https://swcc01.atit.sa/uploads/Capital-Cost-Elements-Report2023.pdf"
 URL_MVC = "https://research.unipd.it/retrieve/89f76893-253f-4893-be73-9e2e39f25dca/10.5541-ijot.673573-1122540.pdf"
@@ -730,16 +754,8 @@ def hitung_bom(r: rn.HasilRantai, kapasitas_t: float, jam: float, p: ParameterBO
                              f"{p.jarak_km:g} km × tarif per t·km", "angkut"))
 
     # ---------------- biaya pra-operasi (start-up & commissioning) — dipisah dari CAPEX fisik
-    kimia_thn = sum(k.rp_thn for k in hb.kimia)
-    util_thn = sum(u["rp_thn"] for u in hb.utilitas if u["kode"] not in ("packing",))
-    uji = (kimia_thn + util_thn) / 12 * 0.5
-    hb.praoperasi.append(BarisCapex("Plant", KAT_KOMISI, "Utilitas & bahan kimia uji jalan",
-                               "1 bulan pada 50 % beban: listrik, uap, air, bahan kimia (ASUMSI)", 1, "lot", uji / kurs, 1.0,
-                               uji, kode_listrik))
     gaji = b.rp("umk") * p.pengali_gaji * p.bulan_gaji * (1 + p.beban_jaminan)
-    hb.praoperasi.append(BarisCapex("Plant", KAT_KOMISI, "Pelatihan & tim operasi pra-produksi",
-                               f"{orang} orang × 3 bulan sebelum COD (ASUMSI)", orang, "orang", gaji / 4 / kurs, 1.0,
-                               orang * gaji / 4, "umk"))
+    hb.praoperasi = _praoperasi(r, hb, p, b, jam, capex_equip, n_el, n_cart, orang, gaji)
     capex_total = hb.capex_rp
 
     # ---------------- OPEX tetap
@@ -769,6 +785,75 @@ def hitung_bom(r: rn.HasilRantai, kapasitas_t: float, jam: float, p: ParameterBO
     hb.crf = suku_bunga * (1 + suku_bunga) ** umur / ((1 + suku_bunga) ** umur - 1) if suku_bunga > 0 else 1 / umur
     hb.validasi = validasi(r, hb, jam)
     return hb
+
+
+def _praoperasi(r: rn.HasilRantai, hb: HasilBOM, p: ParameterBOM, b: Buku, jam: float, capex_equip: float, n_el: float,
+                n_cart: int, orang: int, gaji: float) -> list[BarisCapex]:
+    """Biaya pra-operasi per fase. Kuantitas utilitas & kimia diturunkan dari OPEX variabel (per jam operasi) × durasi."""
+    kurs = b.kurs
+    baris: list[BarisCapex] = []
+
+    def tambah(fase, item, spes, jumlah, satuan, harga_rp, kode):
+        baris.append(BarisCapex(FASE_PRA[fase], KAT_KOMISI, item, spes, jumlah, satuan, harga_rp / kurs, 1.0,
+                                jumlah * harga_rp, kode))
+
+    # 1. pre-commissioning: flushing & uji tekan pipa, tangki, dan rak membran (tanpa elemen) dengan air laut
+    jam_fl = p.hari_flushing * 24
+    tambah(0, "Air laut flushing & uji tekan", f"{p.hari_flushing:g} hari × {_pct(BEBAN_FLUSHING, 0)} debit desain "
+           f"{_ang(hb.debit_m3_jam)} m³/jam (ASUMSI)", hb.debit_m3_jam * BEBAN_FLUSHING * jam_fl, "m³", b.rp("air_laut"), "air_laut")
+    listrik = next(u for u in hb.utilitas if u["satuan"] == "kWh")
+    tambah(0, "Listrik pompa intake & transfer saat flushing", f"{p.hari_flushing:g} hari × {_pct(DAYA_FLUSHING, 0)} daya "
+           f"terpasang {_ang(hb.daya_mw, 1)} MW (ASUMSI)", hb.daya_mw * 1000 * DAYA_FLUSHING * jam_fl, "kWh", listrik["harga_rp"],
+           listrik["kode"])
+
+    # 2. commissioning bertahap + uji kinerja: hari ekuivalen beban penuh
+    hari_ekv = p.hari_komisi * p.beban_komisi + p.hari_uji
+    durasi = (f"({p.hari_komisi:g} hari × {_pct(p.beban_komisi, 0)} + {p.hari_uji:g} hari uji kinerja × 100 %) = "
+              f"{_ang(hari_ekv, 1)} hari beban penuh")
+    for u in hb.utilitas:
+        if u["kode"] == "packing":
+            continue
+        q = u["jumlah"] / jam * 24 * hari_ekv
+        tambah(1, u["item"].split(" (")[0] if u["satuan"] == "kWh" else u["item"],
+               f"{_ang(u['jumlah'] / jam * 24, 0)} {u['satuan']}/hari × {durasi}", q, u["satuan"], u["harga_rp"], u["kode"])
+    kimia_hari = sum(k.rp_thn for k in hb.kimia) / jam * 24
+    if kimia_hari > 0:
+        tambah(1, "Bahan kimia operasi (dosing & CIP)", f"Rp {_ang(kimia_hari / 1e6, 1)} juta/hari × {durasi}; harga per zat "
+               "di tabel Bahan kimia", hari_ekv, "hari", kimia_hari, KODE_TURUNAN)
+
+    # 3. membran: flushing pengawet + CIP awal, elemen cadangan, set cartridge tambahan
+    if n_el > 0:
+        cip_siklus = sum(k.rp_thn for k in hb.kimia if k.fungsi.startswith("CIP")) / max(p.siklus_cip_thn, 1e-9)
+        air = n_el * DOSIS["cip_L_elemen"] * BILAS_CIP / 1000 * b.rp("air_makeup")
+        tambah(2, "Flushing pengawet & CIP awal membran (1 siklus)", f"{_ang(n_el)} elemen × {DOSIS['cip_L_elemen']:g} L × "
+               f"{BILAS_CIP:g} (larutan + 2 bilasan); kimia CIP per siklus", n_el, "elemen", (cip_siklus + air) / n_el, KODE_TURUNAN)
+        mem_awal = sum(x.total_rp for x in hb.capex if x.kategori == KAT_ISI_AWAL and x.kode != "cartridge")
+        n_cad = sum(math.ceil(m["jumlah"] * p.cadangan_membran) for m in hb.membran if m["el"] != "uf_modul")
+        tambah(2, "Elemen membran cadangan start-up", f"{_pct(p.cadangan_membran, 0)} × isi awal ({_ang(n_cad)} elemen; harga per "
+               "elemen di CAPEX fisik) — pengganti elemen rusak/terkontaminasi saat start-up (ASUMSI)",
+               n_cad, "elemen", mem_awal * p.cadangan_membran / max(n_cad, 1), KODE_TURUNAN)
+    if n_cart:
+        tambah(2, "Set cartridge filter tambahan", "1 set ganti ekstra — cartridge cepat tersumbat saat flushing & start-up "
+               "(ASUMSI)", n_cart, "pcs", b.rp("cartridge"), "cartridge")
+
+    # 4. suku cadang & supervisi vendor
+    tambah(3, "Suku cadang commissioning & start-up", f"{_pct(p.suku_cadang_komisi, 1)} × CAPEX equipment & fasilitas "
+           f"{_ang(capex_equip / 1e9, 1)} M (ASUMSI; ganti dengan daftar suku cadang vendor)", 1, "lot",
+           p.suku_cadang_komisi * capex_equip, None)
+    paket = sorted({h.kelompok for h in _aktif(r) if h.kelompok != "lewati"}, key=[k for k, _ in rn.KELOMPOK].index)
+    hari_vendor = p.hari_komisi + p.hari_uji
+    oh = len(paket) * p.orang_vendor * hari_vendor
+    tambah(3, "Supervisi teknisi vendor", f"{len(paket)} paket ({', '.join(rn.NAMA_KELOMPOK[k] for k in paket)}) × "
+           f"{p.orang_vendor:g} orang × {hari_vendor:g} hari", oh, "orang·hari", b.rp("supervisi"), "supervisi")
+
+    # 5. tim operasi & pelatihan
+    tambah(4, "Gaji tim operasi pra-produksi", f"{orang} orang × {p.bulan_pra:g} bulan sebelum COD "
+           "(gaji tahunan ÷ 12, termasuk BPJS)", orang * p.bulan_pra, "orang·bulan", gaji / 12, "umk")
+    tambah(4, "Pelatihan & sertifikasi operator", f"{orang} orang", orang, "orang", b.rp("pelatihan"), "pelatihan")
+
+    # 6. laboratorium, sertifikasi & perizinan
+    tambah(5, "Uji laboratorium, sertifikasi SNI & izin operasi", "1 paket (ASUMSI)", 1, "paket", b.rp("izin"), "izin")
+    return baris
 
 
 def _fluks_lmh(r: rn.HasilRantai) -> list[tuple[str, str, float]]:

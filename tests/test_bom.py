@@ -77,6 +77,25 @@ def test_sumber_uap_dan_listrik_dapat_dipilih():
     assert listrik and all(o.kode == "listrik" for o in listrik)
 
 
+def test_praoperasi_dirinci_per_fase_dan_mengikuti_parameter():
+    r = _rantai_sederhana()
+    x = bom.hitung_bom(r, 300_000, 8000)
+    fase = {c.tahap for c in x.praoperasi}
+    assert set(bom.FASE_PRA) - fase <= {bom.FASE_PRA[2]}        # tanpa membran → fase persiapan membran boleh kosong
+    assert all(c.total_rp >= 0 and c.kategori == bom.KAT_KOMISI for c in x.praoperasi)
+    # utilitas commissioning = pemakaian per jam OPEX × 24 × hari ekuivalen beban penuh
+    p = bom.ParameterBOM()
+    hari = p.hari_komisi * p.beban_komisi + p.hari_uji
+    uap_opex = next(u for u in x.utilitas if u["kode"] == "uap")
+    uap_komisi = next(c for c in x.praoperasi if c.kode == "uap")
+    assert uap_komisi.total_rp == pytest.approx(uap_opex["rp_thn"] / 8000 * 24 * hari)
+    # uji kinerja lebih lama & suku cadang lebih besar → pra-operasi naik; CAPEX fisik tetap
+    lama = bom.hitung_bom(r, 300_000, 8000, bom.ParameterBOM(hari_uji=30, suku_cadang_komisi=0.02))
+    assert lama.praoperasi_rp > x.praoperasi_rp and lama.capex_rp == pytest.approx(x.capex_rp)
+    cadang = next(c for c in x.praoperasi if c.item.startswith("Suku cadang"))
+    assert cadang.total_rp == pytest.approx(0.01 * sum(c.total_rp for c in x.capex if c.kategori != bom.KAT_ISI_AWAL))
+
+
 def test_golongan_listrik_mengikuti_beban_plant():
     r = _rantai_sederhana()
     r.tahap[0].daya_kw *= 400          # beban besar → ≥ 30 MVA pada kapasitas tinggi

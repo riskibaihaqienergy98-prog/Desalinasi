@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "1.7.2"
+VERSI_APLIKASI = "1.7.3"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -31,4 +31,7 @@ PETA_JALAN = [
     (15, "BOM: CAPEX fisik (termasuk isi awal membran) dipisah dari biaya pra-operasi → total investasi; kartu Validasi "
          "BOM terhadap equipment (fluks membran vs pedoman FilmTec, porsi CAPEX vs SWCC 2023, energi spesifik MVC & "
          "kristalisator) — v1.7.2", "selesai"),
+    (16, "Biaya pra-operasi dirinci per fase: flushing & uji tekan, commissioning & uji kinerja (listrik, uap, air laut, "
+         "air make-up, bahan kimia), persiapan membran (CIP awal, elemen cadangan, cartridge), suku cadang & supervisi "
+         "vendor, tim operasi & pelatihan, sertifikasi & izin; durasi & persentase dapat diubah — v1.7.3", "selesai"),
 ]
