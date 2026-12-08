@@ -100,6 +100,7 @@ class Jabatan:
     gaji_bulan: float  # Rp
     kali_gaji: float = 13.0  # kali gaji per tahun (termasuk THR/bonus)
     ikut_skala: bool = False
+    aktif: bool = True  # dihitung di jumlah pegawai pabrik; gaji tetap masuk biaya (sama dengan Excel)
 
     @property
     def gaji_tahun_juta(self) -> float:
@@ -211,7 +212,7 @@ class AsumsiFS:
 
     @property
     def jumlah_pegawai(self) -> float:
-        return sum(j.jumlah for j in self.organisasi)
+        return sum(j.jumlah for j in self.organisasi if j.aktif)
 
     @property
     def volume_garam(self) -> float:

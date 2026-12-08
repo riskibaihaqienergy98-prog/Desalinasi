@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "1.8.0"
+VERSI_APLIKASI = "1.8.1"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -38,4 +38,6 @@ PETA_JALAN = [
          "sebelum simulasi; CAPEX/OPEX Versi 1 (Excel) & Versi 2 (BOM + pos non-BOM Excel); modal kerja & pendanaan; "
          "NPV/IRR/payback tervalidasi terhadap Excel; pivot sensitivitas dua arah; perbandingan skenario; laporan FS "
          "(PDF/Markdown); halaman asumsi — v1.8.0", "selesai"),
+    (18, "Revisi FS: asuransi V2 dihitung sekali (% × EPC); jabatan aktif/non aktif untuk jumlah pegawai (Excel: 180); "
+         "biaya operator dihapus dari OPEX BOM (biaya pegawai dari struktur organisasi); IDC asumsi 0 — v1.8.1", "selesai"),
 ]

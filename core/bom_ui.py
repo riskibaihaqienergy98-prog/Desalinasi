@@ -23,7 +23,7 @@ PARAM_UI = [  # (nama field, label, faktor tampilan, langkah, bantuan)
     ("entalpi_uap", "Panas kondensasi uap (kJ/kg)", 1.0, 50.0,
      "Panas yang dilepas 1 kg uap jenuh ±4 bar di pemanas (≈ 2.100 kJ/kg). Kebutuhan uap = panas ÷ nilai ini."),
     ("efisiensi_boiler", "Efisiensi boiler CNG (%)", 100.0, 1.0, "Untuk opsi boiler CNG: harga panas = CNG ÷ efisiensi."),
-    ("pengali_gaji", "Gaji rata-rata (× UMK)", 1.0, 0.1, "Rata-rata gaji operator & staf terhadap UMK lokasi."),
+    ("pengali_gaji", "Gaji rata-rata (× UMK)", 1.0, 0.1, "Dipakai hanya untuk biaya tim operasi saat pra-operasi. Biaya pegawai tahunan memakai struktur organisasi FS (langkah 5)."),
     ("pemeliharaan", "Pemeliharaan (% CAPEX equipment/tahun)", 100.0, 0.25, ""),
     ("asuransi", "Asuransi (% CAPEX/tahun)", 100.0, 0.1, ""),
     ("hari_simpan", "Stok gudang (hari produksi)", 1.0, 5.0, "Menentukan luas gudang garam."),

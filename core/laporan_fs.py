@@ -62,12 +62,15 @@ PARAMETER = [
 ]
 
 CATATAN_EXCEL = [
-    "Baris 'Drawdown Kredit' blok IDC di sheet 2. PERHITUNGAN dikali 0 sehingga IDC Excel selalu 0; aplikasi menghitung "
-    "IDC benar bila diaktifkan di langkah CAPEX.",
     "Harga beberapa bahan (mis. steam, Na2SO4, NaOH, HCl) hanya naik sekali di tahun 2 lalu datar — diikuti apa adanya.",
     "Biaya pemasaran & administrasi memakai harga/gaji 2 tahun sebelumnya (lag) — diikuti apa adanya.",
+    "IDC diasumsikan 0 (non aktif) sesuai keputusan pengguna; dapat dinyalakan di langkah CAPEX.",
+    "Jumlah pegawai hanya menghitung jabatan aktif (Excel: Direksi & Kadiv tidak dihitung); gaji semua jabatan tetap "
+    "masuk biaya.",
+    "Versi 2 dengan simulasi: harga & konsumsi steam, listrik, air, dan bahan kimia dari BOM; packing bag dari Excel; "
+    "biaya operator dari struktur organisasi (bukan BOM).",
     "Angsuran KMK memakai pecahan 0,166667 (dibulatkan) sehingga ada selisih sangat kecil terhadap aplikasi.",
-    "Versi 2 Excel memuat asuransi dua kali (Lampiran C + persen EPC) — diikuti apa adanya; dapat dinolkan di langkah OPEX.",
+    "Versi 2 Excel memuat asuransi dua kali (Lampiran C 'Insurance' + persen EPC) — diperbaiki: hanya persen × EPC.",
     "Harga kantong kemasan di BOM per ton, sedangkan Excel per pcs × 25 pcs/ton; Versi 2-BOM memakai kemasan dari Excel.",
 ]
 

@@ -21,17 +21,21 @@ org = t["v1"].organisasi
 
 # ------------------------------------------------------------------ organisasi & gaji
 with ui.kartu("opex-org"):
-    ui.judul_kartu("Struktur organisasi & gaji", f"{format_angka(sum(j.jumlah for j in org), 0)} orang",
-                   "Jabatan, jumlah, dan gaji dapat diubah/ditambah (berlaku V1 & V2). Gaji per tahun = jumlah × gaji/bulan × "
+    ui.judul_kartu("Struktur organisasi & gaji", f"{format_angka(sum(j.jumlah for j in org if j.aktif), 0)} orang aktif",
+                   "Jabatan, jumlah, dan gaji dapat diubah/ditambah (berlaku V1 & V2). Centang 'Aktif' = jabatan dihitung di "
+                   "jumlah pegawai pabrik (mis. Direksi/Kadiv non aktif seperti Excel); gaji semua jabatan tetap masuk biaya — isi "
+                   "jumlah 0 untuk menghapus biayanya. Biaya pegawai V1 & V2 memakai tabel ini (BOM tidak menghitung operator). "
+                   "Gaji per tahun = jumlah × gaji/bulan × "
                    "kali gaji (12 bulan + THR/bonus).")
     ed = fu.editor(f"fs_org_{kunci}", lambda: pd.DataFrame([{
-        "Jabatan": j.nama, "Jumlah (orang)": j.jumlah, "Gaji / bulan (Rp)": j.gaji_bulan, "Kali gaji / tahun": j.kali_gaji}
+        "Aktif": j.aktif, "Jabatan": j.nama, "Jumlah (orang)": j.jumlah, "Gaji / bulan (Rp)": j.gaji_bulan, "Kali gaji / tahun": j.kali_gaji}
         for j in org]), num_rows="dynamic", hide_index=True, width="stretch",
-        column_config={"Gaji / bulan (Rp)": st.column_config.NumberColumn(format="localized", min_value=0.0),
+        column_config={"Aktif": st.column_config.CheckboxColumn(help="Dihitung di jumlah pegawai pabrik", default=True),
+                       "Gaji / bulan (Rp)": st.column_config.NumberColumn(format="localized", min_value=0.0),
                        "Jumlah (orang)": st.column_config.NumberColumn(min_value=0.0, step=1.0),
                        "Kali gaji / tahun": st.column_config.NumberColumn(min_value=0.0, step=0.5)})
     baru = [Jabatan(str(r["Jabatan"]).strip(), fu.angka(r["Jumlah (orang)"]), fu.angka(r["Gaji / bulan (Rp)"]),
-                    fu.angka(r["Kali gaji / tahun"], 12.0))
+                    fu.angka(r["Kali gaji / tahun"], 12.0), aktif=True if pd.isna(r["Aktif"]) else bool(r["Aktif"]))
             for _, r in ed.iterrows() if not pd.isna(r["Jabatan"]) and str(r["Jabatan"]).strip()]
     for j in baru:
         lama = next((x for x in org if x.nama == j.nama), None)
@@ -48,7 +52,7 @@ with ui.kartu("opex-org"):
     if any(abs(getattr(t["v1"], k) - v) > 1e-12 for k, v in nilai.items()):
         sf.ubah(lambda a: [setattr(a, k, v) for k, v in nilai.items()])
     total_gaji = sum(j.gaji_tahun_juta for j in org)
-    df_org = pd.DataFrame([{"Jabatan": j.nama, "Jumlah": j.jumlah, "Gaji per tahun (Rp juta)": j.gaji_tahun_juta,
+    df_org = pd.DataFrame([{"Jabatan": j.nama, "Status": "aktif" if j.aktif else "non aktif", "Jumlah": j.jumlah, "Gaji per tahun (Rp juta)": j.gaji_tahun_juta,
                             "Porsi (%)": 100 * j.gaji_tahun_juta / total_gaji if total_gaji else 0} for j in org])
     kiri, kanan = st.columns([1.2, 1], gap="medium")
     with kiri:
@@ -57,10 +61,9 @@ with ui.kartu("opex-org"):
         fig = go.Figure(go.Bar(x=[j.jumlah for j in org], y=[j.nama for j in org], orientation="h"))
         fig.update_layout(xaxis_title="orang", yaxis={"autorange": "reversed"})
         st.plotly_chart(ui.grafik(fig, 260, legenda_atas=False), width="stretch")
-    if s["excel"]:
-        st.caption("Catatan Excel: total pegawai di INPUT = semua jabatan, sedangkan '1. ASUMSI' H86 hanya menjumlah 6 baris "
-                   "(tanpa Direksi & Kadiv) untuk 'Jumlah Tenaga Kerja'; biaya tenaga kerja tetap = total gaji semua jabatan, "
-                   "jadi angka biaya tidak terpengaruh.")
+    st.caption(f"Jumlah pegawai aktif {format_angka(sum(j.jumlah for j in org if j.aktif), 0)} orang dari "
+               f"{format_angka(sum(j.jumlah for j in org), 0)} orang di tabel; total gaji {fu.rp(total_gaji)}/tahun "
+               "(semua jabatan).")
 
 # ------------------------------------------------------------------ transport & lokasi (V2)
 data = s["excel"]

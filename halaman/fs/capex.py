@@ -50,8 +50,8 @@ with ui.kartu("capex-input"):
     if idc != t["v1"].aktif_idc:
         sf.ubah(lambda a: setattr(a, "aktif_idc", idc))
     if s["excel"]:
-        st.caption("Catatan Excel: baris 'Drawdown Kredit' di blok IDC sheet 2. PERHITUNGAN dikali 0, sehingga IDC di Excel "
-                   "selalu 0 walau diaktifkan. Di aplikasi IDC dihitung benar bila tombol ini dinyalakan.")
+        st.caption("IDC diasumsikan 0 (non aktif), sama dengan Excel. Bila dinyalakan, aplikasi menghitung bunga selama "
+                   "konstruksi atas penarikan kredit triwulanan.")
 
 h, ket = sf.hitung_langsung(versi)
 st.caption(ket)

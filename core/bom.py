@@ -250,7 +250,7 @@ class ParameterBOM:
     pemeliharaan: float = 0.02        # × CAPEX equipment per tahun
     asuransi: float = 0.005           # × CAPEX total per tahun
     lab_lain: float = 0.001           # × CAPEX total per tahun
-    overhead: float = 0.10            # × (tenaga kerja + pemeliharaan)
+    overhead: float = 0.10            # × pemeliharaan (overhead tenaga kerja dihitung di FS)
     siklus_cip_thn: float = 4.0
     ganti_cartridge_thn: float = 4.0
     umur_uf_thn: float = 7.0
@@ -772,16 +772,13 @@ def hitung_bom(r: rn.HasilRantai, kapasitas_t: float, jam: float, p: ParameterBO
         hb.opex.append(BarisOpex("Tetap", "Cartridge filter", "Penggantian cartridge filter",
                                  n_cart * p.ganti_cartridge_thn * b.rp("cartridge"),
                                  f"{n_cart:,} cartridge × {p.ganti_cartridge_thn:g}×/tahun (ASUMSI)".replace(",", "."), "cartridge"))
-    tenaga = orang * gaji
-    hb.opex.append(BarisOpex("Tetap", "Tenaga kerja", "Operator & staf", tenaga,
-                             f"{orang} orang (4 regu × {3 + math.ceil(N / 2)} + {p.staf_harian} staf harian) × "
-                             f"{_ang(p.pengali_gaji, 1)} × UMK × {p.bulan_gaji:g} bulan + {_pct(p.beban_jaminan, 0)} BPJS", "umk"))
+    # Tenaga kerja (operator & staf) TIDAK dihitung di BOM: biaya pegawai memakai struktur organisasi FS (langkah 5).
     hb.opex.append(BarisOpex("Tetap", "Lain-lain", "Uji laboratorium & lain-lain", p.lab_lain * capex_total,
                              f"{_pct(p.lab_lain)} × CAPEX (ASUMSI)", None))
     hb.opex.append(BarisOpex("Tetap", "Asuransi", "Asuransi aset", p.asuransi * capex_total, f"{_pct(p.asuransi)} × CAPEX (ASUMSI)",
                              None))
-    hb.opex.append(BarisOpex("Tetap", "Overhead", "Overhead pabrik", p.overhead * (tenaga + pemeliharaan),
-                             f"{_pct(p.overhead, 0)} × (tenaga kerja + pemeliharaan) (ASUMSI)", None))
+    hb.opex.append(BarisOpex("Tetap", "Overhead", "Overhead pabrik", p.overhead * pemeliharaan,
+                             f"{_pct(p.overhead, 0)} × pemeliharaan (ASUMSI; overhead tenaga kerja di FS langkah 5)", None))
     hb.crf = suku_bunga * (1 + suku_bunga) ** umur / ((1 + suku_bunga) ** umur - 1) if suku_bunga > 0 else 1 / umur
     hb.validasi = validasi(r, hb, jam)
     return hb

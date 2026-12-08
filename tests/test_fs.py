@@ -167,7 +167,22 @@ def test_cocok_dengan_excel_pengguna():
 
     d = baca_excel(EXCEL)
     acuan = d.acuan
-    for kunci, a in (("V1", d.v1), ("V2", d.v2)):
+    # Jumlah pegawai = jabatan berstatus di '1. ASUMSI' (tanpa Direksi & Kadiv); gaji semua jabatan masuk biaya.
+    assert d.v1.jumlah_pegawai == 180 and not d.v1.organisasi[0].aktif and d.v1.organisasi[2].aktif
+    # Asuransi V2 cukup sekali (% × EPC): pos 'Insurance' Lampiran C dibuang. Kembalikan untuk mereplikasi Excel apa adanya.
+    assert not any("Insurance" in x.kelompok for x in d.v2.tetap)
+    v2_excel = d.v2.salin()
+    import openpyxl
+
+    from core import fs_excel as fx
+
+    _, _, tetap_lampiran = fx._lampiran(fx._Buku(openpyxl.load_workbook(EXCEL, data_only=True)))
+    asuransi = [x for x in tetap_lampiran if "Insurance" in x.kelompok]
+    assert len(asuransi) == 1
+    v2_excel.tetap += asuransi
+    h_baru, h_excel = fm.hitung_fs(d.v2), fm.hitung_fs(v2_excel)
+    assert h_baru.npv > h_excel.npv
+    for kunci, a in (("V1", d.v1), ("V2", v2_excel)):
         h = fm.hitung_fs(a)
         assert h.npv == pytest.approx(acuan["NPV"][kunci], rel=1e-9)
         assert h.irr == pytest.approx(acuan["IRR"][kunci], rel=1e-7)

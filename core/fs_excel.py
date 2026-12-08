@@ -172,6 +172,25 @@ def _spesifikasi(bk: _Buku) -> list[dict]:
     return baris
 
 
+def _status_aktif(bk: _Buku, n: int) -> list[bool]:
+    """Jabatan yang dihitung di 'Jumlah Tenaga Kerja' (1. ASUMSI): kolom Status (L) terisi, mis. 'Fix Cost'.
+
+    Excel menjumlah pegawai hanya untuk baris berstatus (Direksi & Kadiv tanpa status = tidak dihitung), tetapi gaji
+    semua jabatan tetap masuk total gaji. Bila tabel tidak ditemukan, semua jabatan dianggap aktif.
+    """
+    if SHEET_ASUMSI not in bk.wb.sheetnames:
+        return [True] * n
+    ws = bk.wb[SHEET_ASUMSI]
+    kepala = _cari_baris(ws, "F", r"^\s*jabatan\s*$", 60, 120)
+    total = _cari_baris(ws, "F", r"^\s*total\s*$", kepala or 60, 130) if kepala else None
+    if not kepala or not total:
+        return [True] * n
+    baris = [r for r in range(kepala + 1, total) if ws[f"F{r}"].value not in (None, "")]
+    if len(baris) != n:
+        return [True] * n
+    return [ws[f"L{r}"].value not in (None, "") for r in baris]
+
+
 def _organisasi(bk: _Buku) -> list[Jabatan]:
     ws = bk.wb[SHEET_INPUT]
     out = []
@@ -188,6 +207,8 @@ def _organisasi(bk: _Buku) -> list[Jabatan]:
                 ikut_skala=_num(ws[f"D{r}"].value) == 1,
             )
         )
+    for j, aktif in zip(out, _status_aktif(bk, len(out))):
+        j.aktif = aktif
     return out
 
 
@@ -415,7 +436,9 @@ def baca_excel(sumber, nama_berkas: str = "") -> DataExcelFS:
     v2.transport_ganti_lampiran = bk.f("inp_V2_TransportPerlakuan", 1) == 1
     komisi, variabel, tetap = _lampiran(bk)
     v2.per_ton = variabel
-    v2.tetap = tetap
+    # Asuransi cukup sekali: Excel V2 menghitung Lampiran C (Insurance) DAN asuransi % × EPC. Dipakai % × EPC
+    # (sama dengan V1 dan V2-BOM, ikut sensitivitas investasi); pos Insurance Lampiran C dibuang.
+    v2.tetap = [x for x in tetap if not re.search(r"insurance|asuransi", f"{x.kelompok} {x.nama}", re.I)]
     v2.rm_pct = 0.0
     rute = _rute(bk)
     if transport_aktif:
