@@ -18,7 +18,7 @@ from core.terjemahan import t
 
 ui.kepala("Sensitivitas Proses", "Parameter sweep dan grafik tornado untuk skenario yang dipilih di Simulasi rantai "
           "proses. Model WaterTAP disimpan selama analisis (warm start), sehingga titik setelah titik pertama jauh lebih "
-          "cepat.", jejak="Proyek / Desalinasi air laut → NaCl / Langkah 2 · Teknologi & Kapasitas")
+          "cepat.", jejak="Proyek / Desalinasi air laut → NaCl / Langkah 3 · Teknologi & Kapasitas")
 if not status_solver().tersedia:
     st.error("Solver IPOPT belum tersedia.")
     st.stop()

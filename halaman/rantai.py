@@ -1,4 +1,4 @@
-"""Langkah 2 · Teknologi & Kapasitas — simulasi rantai proses air laut -> tahap 1 -> ... -> tahap n -> NaCl.
+"""Langkah 3 · Teknologi & Kapasitas — simulasi rantai proses air laut -> tahap 1 -> ... -> tahap n -> NaCl.
 
 Susunan tahap diatur pengguna (tambah, hapus, geser, ganti model). Satu posisi boleh berisi lebih
 dari satu model untuk dibandingkan -> beberapa skenario, lalu satu skenario dipilih untuk detail,
@@ -16,6 +16,7 @@ import streamlit as st
 
 from core import flowsheet_ui as fu
 from core import rantai as rn
+from core import sesi_fs as sfs
 from core import sesi_rantai as sr
 from core import ui
 from core.ekonomi import ParameterEkonomi, hitung_plant
@@ -74,12 +75,44 @@ aksi = ui.kepala(
     "Simulasi Teknologi & Kapasitas",
     "Pilih teknologi tiap tahap, atur parameter, jalankan model WaterTAP, lalu tinjau hasil teknis, biaya, dan "
     "gambar proses. Umpan tiap tahap diisi otomatis dari tahap sebelumnya.",
-    jejak=f"Proyek / Desalinasi air laut → NaCl {format_angka(sk.target_nacl_t_thn, 0)} ton per tahun / Langkah 2",
+    jejak=f"Proyek / Desalinasi air laut → NaCl {format_angka(sk.target_nacl_t_thn, 0)} ton per tahun / Langkah 3 dari 9",
     aksi=True,
 )
 if not status_solver().tersedia:
     st.error("Solver IPOPT belum tersedia. Buka **Panduan & status sistem** untuk melihat log.")
     st.stop()
+
+# ------------------------------------------------------------------ skenario FS (wajib sebelum simulasi)
+fs = sfs.keadaan()
+with ui.kartu("skenario-fs"):
+    ui.judul_kartu("Skenario FS", f"aktif: {fs['aktif']}" if fs["aktif"] else "belum ada skenario",
+                   "Beri nama skenario sebelum menjalankan simulasi. Setiap skenario menyimpan konfigurasi rantai, hasil "
+                   "simulasi (BOM untuk Versi 2), dan input FS langkah 2 & 4–6, sehingga dapat dibuka kembali dan "
+                   "dibandingkan di langkah 7. Skenario baru menyalin konfigurasi skenario aktif.")
+    c1, c2, c3, c4, c5 = st.columns([1.5, 0.9, 1.5, 0.6, 0.6], vertical_alignment="bottom")
+    usul = f"Skenario {len(fs['skenario']) + 1}"
+    nama_baru = c1.text_input("Nama skenario baru", key="fs_nama_baru", placeholder=usul)
+    if c2.button("Buat skenario", icon=":material/add:", width="stretch", key="fs_buat",
+                 type="secondary" if fs["skenario"] else "primary"):
+        try:
+            sfs.buat_skenario(nama_baru or usul)
+        except ValueError as exc:
+            st.error(str(exc))
+        else:
+            st.rerun()
+    if fs["skenario"]:
+        daftar = list(fs["skenario"])
+        pilih = c3.selectbox("Skenario tersimpan", daftar, index=daftar.index(fs["aktif"]) if fs["aktif"] in daftar else 0,
+                             key="fs_pilih_skenario",
+                             format_func=lambda n: f"{n} · {fs['skenario'][n]['dibuat']}")
+        if c4.button("Buka", key="fs_buka", width="stretch", disabled=pilih == fs["aktif"]):
+            sfs.buka_skenario(pilih)
+            st.rerun()
+        if c5.button("Hapus", key="fs_hapus", width="stretch", help="Hapus skenario terpilih dari sesi"):
+            sfs.hapus_skenario(pilih)
+            st.rerun()
+    else:
+        c3.html(ui.badge("Simulasi terkunci sampai skenario dibuat", "warn"))
 
 with aksi:
     a1, a2 = st.columns([1, 1.3])
@@ -98,8 +131,9 @@ with aksi:
         if sk.deskripsi:
             st.caption(sk.deskripsi)
     jalan = a2.button("Jalankan simulasi" if len(kombinasi) == 1 else f"Jalankan {len(kombinasi)} skenario",
-                      type="primary", icon=":material/play_arrow:", disabled=terlalu_banyak or kosong, width="stretch",
-                      help=f"{len(s['tahap'])} tahap, {len(kombinasi)} skenario. Run pertama ±3–5 menit; run berikutnya "
+                      type="primary", icon=":material/play_arrow:", disabled=terlalu_banyak or kosong or not fs["skenario"],
+                      width="stretch",
+                      help=("Buat skenario FS terlebih dahulu. " if not fs["skenario"] else "") + f"{len(s['tahap'])} tahap, {len(kombinasi)} skenario. Run pertama ±3–5 menit; run berikutnya "
                            "lebih cepat (warm start).")
 
 area_run = st.container()

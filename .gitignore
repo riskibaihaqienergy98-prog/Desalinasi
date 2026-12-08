@@ -19,3 +19,7 @@ hasil/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Kertas kerja Excel FS milik pengguna (data perusahaan): diunggah di aplikasi, jangan di-commit
+Kertas*Kerja*.xlsx
+*.xlsm

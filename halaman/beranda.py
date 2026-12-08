@@ -19,20 +19,24 @@ ui.kepala(
 )
 
 with ui.kartu("cara"):
-    ui.judul_kartu("Cara memakai", "alur Feasibility Study 8 langkah di sidebar")
+    ui.judul_kartu("Cara memakai", "alur Feasibility Study 9 langkah di sidebar")
     st.markdown(
         """
-1. Buka langkah **2 · Teknologi & Kapasitas → Simulasi rantai proses**. Preset 9 tahap sudah termuat. Atur urutan
+1. (Opsional) Unggah kertas kerja Excel FS di langkah **2 · Produk** atau **9 · Asumsi**; tanpa Excel dipakai asumsi umum.
+   Buka langkah **3 · Teknologi & Kapasitas → Simulasi rantai proses**, lalu **beri nama skenario FS** (wajib sebelum
+   simulasi). Preset 9 tahap sudah termuat. Atur urutan
    dan model di tab **Susunan & parameter**, lalu periksa umpan dan parameter ekonomi (nilai bertanda ASUMSI perlu
    diganti data terbaru).
 2. Isi kolom *Bandingkan dengan* pada suatu posisi bila ingin membandingkan skenario, lalu klik **Jalankan simulasi**
-   (run pertama ±3–5 menit). Status langkah 2 di sidebar berubah hijau bila hasil terbaru.
+   (run pertama ±3–5 menit). Status langkah 3 di sidebar berubah hijau bila hasil terbaru.
 3. Tinjau tab **Hasil** dan **Flowchart**, lalu (opsional) lakukan sweep/tornado di **Sensitivitas proses**.
 4. Buka tab **BOM (Estimasi CAPEX dan OPEX Resmi)** untuk kebutuhan bahan kimia, utilitas, equipment, membran, dan
    OPEX per kapasitas (100–500 ribu t/tahun) lengkap dengan sumber harga.
 5. Unduh laporan PDF dan Excel perhitungan dari tab **Laporan & ekspor**.
 
-Langkah 1 dan 3–8 (Produk & Pasar, CAPEX, OPEX, Pendanaan, Hasil FS, Sensitivitas, Laporan) belum aktif.
+6. Lanjutkan langkah **4 CAPEX → 5 OPEX → 6 Modal kerja & Pendanaan** (Versi 1 = Excel, Versi 2 = BOM simulasi),
+   klik **Jalankan FS** di langkah **7** (NPV, IRR, payback, pivot sensitivitas, banding skenario), lalu unduh
+   laporan di langkah **8**; asumsi lengkap & simpan/muat skenario di langkah **9**. Langkah 1 · Pasar belum aktif.
 Untuk menjalankan satu model WaterTAP secara mandiri, gunakan **Model tunggal WaterTAP**; penjelasan model dan
 asumsi ada di **Metodologi**.
 """

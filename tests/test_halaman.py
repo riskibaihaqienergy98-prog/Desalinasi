@@ -6,7 +6,8 @@ from streamlit.testing.v1 import AppTest
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 HALAMAN = ["beranda", "rantai", "analisis", "model_tunggal", "metodologi", "uji_ro"]
-LANGKAH_KOSONG = ["produk_pasar", "capex", "opex", "pendanaan", "hasil_fs", "sensitivitas_fs", "laporan"]
+LANGKAH_KOSONG = ["pasar"]
+LANGKAH_FS = ["produk", "capex", "opex", "pendanaan", "fs_sensitivitas", "laporan", "asumsi"]
 
 
 @pytest.mark.parametrize("nama", HALAMAN)
@@ -23,7 +24,7 @@ def test_halaman_terbuka_tanpa_error(nama):
 
 @pytest.mark.parametrize("nama", LANGKAH_KOSONG)
 def test_langkah_fs_belum_aktif_tampil_kosong(nama):
-    """Langkah FS selain Teknologi & Kapasitas belum punya logika: halaman putih kosong berlabel 'Belum diisi'."""
+    """Langkah FS yang belum punya logika (Pasar): halaman putih kosong berlabel 'Belum diisi'."""
     at = AppTest.from_file(APP, default_timeout=300)
     at.secrets["APP_PASSWORD"] = "uji"
     at.run()
@@ -33,6 +34,56 @@ def test_langkah_fs_belum_aktif_tampil_kosong(nama):
     assert not at.exception, at.exception
     assert len(at.title) == 1 and any("Belum diisi" in h.proto.body for h in at.get("html"))
     assert not at.number_input and not at.button[1:]          # tidak ada input/aksi (hanya tombol Keluar di sidebar)
+
+
+def _masuk_fs(halaman: str) -> AppTest:
+    at = AppTest.from_file(APP, default_timeout=300)
+    at.secrets["APP_PASSWORD"] = "uji"
+    at.run()
+    at.text_input(key="input_password").input("uji")
+    at.button[0].click().run()
+    at.switch_page(halaman).run()
+    return at
+
+
+@pytest.mark.parametrize("nama", LANGKAH_FS)
+def test_langkah_fs_terbuka_dengan_asumsi_umum(nama):
+    """Tanpa Excel & skenario, setiap langkah FS tetap terbuka (memakai asumsi umum aplikasi)."""
+    at = _masuk_fs(f"halaman/fs/{nama}.py")
+    assert not at.exception, at.exception
+    assert len(at.title) >= 1
+    assert not any("Belum diisi" in h.proto.body for h in at.get("html"))
+
+
+def test_alur_fs_jalankan_laporan_asumsi():
+    """Langkah 7: Jalankan FS (V1 asumsi umum) → indikator & pivot; langkah 8 laporan + PDF; langkah 9 unduh JSON."""
+    at = _masuk_fs("halaman/fs/fs_sensitivitas.py")
+    next(b for b in at.button if b.label == "Jalankan FS").click().run()
+    assert not at.exception, at.exception
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "LAYAK" in html and "NPV" in html
+    at.switch_page("halaman/fs/laporan.py").run()
+    assert not at.exception, at.exception
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "Ringkasan eksekutif" in html and "Kesimpulan &amp; rekomendasi" in html
+    next(b for b in at.button if b.label == "Buat PDF").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["fs_laporan_pdf"][0][:5] == b"%PDF-"
+    at.switch_page("halaman/fs/asumsi.py").run()
+    assert not at.exception, at.exception
+    assert any(b.proto.label == "Unduh skenario FS (.json)" for b in at.get("download_button"))
+
+
+def test_simulasi_terkunci_sampai_skenario_dibuat():
+    at = _masuk_fs("halaman/rantai.py")
+    assert not at.exception, at.exception
+    jalan = next(b for b in at.button if b.label.startswith("Jalankan"))
+    assert jalan.disabled
+    at.text_input(key="fs_nama_baru").input("Skenario A")
+    at.button(key="fs_buat").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["fs"]["aktif"] == "Skenario A"
+    assert not next(b for b in at.button if b.label.startswith("Jalankan")).disabled
 
 
 def test_tanpa_login_halaman_tidak_tampil():

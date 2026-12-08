@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "1.7.3"
+VERSI_APLIKASI = "1.8.0"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -34,4 +34,8 @@ PETA_JALAN = [
     (16, "Biaya pra-operasi dirinci per fase: flushing & uji tekan, commissioning & uji kinerja (listrik, uap, air laut, "
          "air make-up, bahan kimia), persiapan membran (CIP awal, elemen cadangan, cartridge), suku cadang & supervisi "
          "vendor, tim operasi & pelatihan, sertifikasi & izin; durasi & persentase dapat diubah — v1.7.3", "selesai"),
+    (17, "Modul studi kelayakan 9 langkah: unggah kertas kerja Excel FS di aplikasi; produk & harga; skenario bernama "
+         "sebelum simulasi; CAPEX/OPEX Versi 1 (Excel) & Versi 2 (BOM + pos non-BOM Excel); modal kerja & pendanaan; "
+         "NPV/IRR/payback tervalidasi terhadap Excel; pivot sensitivitas dua arah; perbandingan skenario; laporan FS "
+         "(PDF/Markdown); halaman asumsi — v1.8.0", "selesai"),
 ]

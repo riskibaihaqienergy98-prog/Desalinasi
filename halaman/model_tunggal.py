@@ -24,7 +24,7 @@ def naikkan_versi() -> None:
 
 # ------------------------------------------------------------------ halaman
 ui.kepala("Model Tunggal WaterTAP", "Jalankan satu flowsheet WaterTAP dengan input yang sama seperti aplikasi resmi "
-          "WaterTAP (Flowsheet Processor): opsi konfigurasi, nilai, status fixed/bebas, dan batas.", jejak="Proyek / Desalinasi air laut → NaCl / Langkah 2 · Teknologi & Kapasitas")
+          "WaterTAP (Flowsheet Processor): opsi konfigurasi, nilai, status fixed/bebas, dan batas.", jejak="Proyek / Desalinasi air laut → NaCl / Langkah 3 · Teknologi & Kapasitas")
 
 if not status_solver().tersedia:
     st.error("Solver IPOPT belum tersedia. Buka halaman Panduan & status sistem untuk melihat log.")

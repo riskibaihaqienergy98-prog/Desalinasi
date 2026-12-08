@@ -4,22 +4,31 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **1.7.3**
+> Versi **1.8.0**
 
 ## Fitur
 
-Navigasi mengikuti alur **Feasibility Study 8 langkah** di sidebar (Produk & Pasar · Teknologi & Kapasitas · CAPEX ·
-OPEX · Pendanaan · Hasil FS · Sensitivitas · Laporan) dengan titik status tiap langkah. Sistem simulasi berada di
-**langkah 2 · Teknologi & Kapasitas**; langkah lain masih kosong (logika perhitungannya belum tersedia, halaman
-`halaman/fs/*.py` siap diisi). Tampilan memakai design tokens di `core/ui.py` (lihat `docs/DESIGN_REFERENCE.md`).
+Navigasi mengikuti alur **Feasibility Study 9 langkah** di sidebar (Pasar · Produk · Teknologi & Kapasitas · CAPEX ·
+OPEX · Modal kerja & Pendanaan · FS & Sensitivitas · Laporan · Asumsi) dengan titik status tiap langkah. Sistem
+simulasi berada di **langkah 3 · Teknologi & Kapasitas** (wajib membuat skenario FS bernama sebelum simulasi);
+langkah 1 · Pasar masih kosong.
+
+**Modul studi kelayakan (v1.8.0).** Kertas kerja Excel FS diunggah di aplikasi (langkah 2 atau 9) dan hanya dibaca di
+sesi — tidak disimpan di repo/server; tanpa Excel dipakai asumsi umum. Mesin `core/fs_model.py` mereplikasi rumus Excel
+(laba rugi, HPP dengan persediaan, kredit investasi & KMK triwulanan, modal kerja, depresiasi/amortisasi, FCF, NPV
+pada WACC, IRR, payback) dan tervalidasi terhadap sheet OUTPUT & SENSITIVITAS. **Versi 1** memakai CAPEX/OPEX Excel;
+**Versi 2** mengganti pos teknologi (Mechanical, Instrument, Electrical, Piping) dan utilitas/kimia dengan BOM hasil
+simulasi, sedangkan pos non-BOM (PMT, sipil, gudang, kemasan, bagging, transport) tetap dari Excel. Langkah 7 berisi
+pivot sensitivitas dua arah (harga produk A × B, atau produktivitas × harga) dan perbandingan skenario × versi;
+langkah 8 menyusun laporan FS (PDF/Markdown) dengan kesimpulan LAYAK/TIDAK LAYAK. Tampilan memakai design tokens di `core/ui.py` (lihat `docs/DESIGN_REFERENCE.md`).
 
 | Halaman | Isi |
 |---|---|
 | **Panduan & status sistem** | Cara memakai, status solver, versi komponen, peta jalan. |
-| **Simulasi rantai proses** (langkah 2) | Rantai air laut → … → NaCl dengan **urutan tahap bebas**: setiap posisi boleh diisi model apa pun, tahap bisa ditambah, dihapus, dan digeser (maks. 15). Bawaan 9 tahap: koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge → NF → SWRO → LSRRO → MVC → kristalisasi. Satu posisi boleh berisi lebih dari satu model untuk dibandingkan (maks. 8 skenario); pilih satu skenario untuk detail, laporan PDF, dan Excel. |
+| **Simulasi rantai proses** (langkah 3) | Rantai air laut → … → NaCl dengan **urutan tahap bebas**: setiap posisi boleh diisi model apa pun, tahap bisa ditambah, dihapus, dan digeser (maks. 15). Bawaan 9 tahap: koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge → NF → SWRO → LSRRO → MVC → kristalisasi. Satu posisi boleh berisi lebih dari satu model untuk dibandingkan (maks. 8 skenario); pilih satu skenario untuk detail, laporan PDF, dan Excel. |
 | **BOM — Estimasi CAPEX dan OPEX Resmi** (tab di Simulasi) | Dari hasil simulasi: bahan kimia yang dibutuhkan (dosis model WaterTAP atau ASUMSI manual DuPont), pemakaian bahan baku, utilitas & consumable per teknologi, daftar equipment & membran (elemen, vessel, modul UF, cartridge), fasilitas plant (intake, outfall, tangki, gudang, pengantongan), dan tabel OPEX format referensi (commissioning tahun pertama, biaya variabel, biaya tetap, Rp/t & Rp/kg). Kapasitas 100–500 ribu t/tahun dihitung bersamaan (train dibulatkan ke atas, skala ekonomi fasilitas). Setiap harga punya sumber & tautan; harga dapat diganti penawaran vendor dan diunduh sebagai Excel. |
-| **Sensitivitas proses** (langkah 2) | Parameter sweep 1D/2D dan grafik tornado untuk skenario terpilih. |
-| **Model tunggal** (langkah 2) | Menjalankan satu flowsheet WaterTAP (12 flowsheet resmi + Crystallizer + MD) dengan input yang sama seperti aplikasi resmi WaterTAP; termasuk parameter sweep. |
+| **Sensitivitas proses** (langkah 3) | Parameter sweep 1D/2D dan grafik tornado untuk skenario terpilih. |
+| **Model tunggal** (langkah 3) | Menjalankan satu flowsheet WaterTAP (12 flowsheet resmi + Crystallizer + MD) dengan input yang sama seperti aplikasi resmi WaterTAP; termasuk parameter sweep. |
 | **Metodologi** | Model, asumsi, rumus, validasi, batasan, dan referensi — siap dikutip untuk laporan. |
 | **Uji Model RO (skala)** | Halaman uji: RO dengan penskalaan modul paralel. |
 
@@ -52,7 +61,7 @@ jumlah, harga model WaterTAP vs harga pasar) dan sumber harga bertautan.
 ## Cara memakai (singkat)
 
 1. Masuk dengan password.
-2. Halaman awal = langkah **2 · Teknologi & Kapasitas → Simulasi rantai proses**; preset **Skema 3 · 9 tahap dengan pretreatment (default)** sudah termuat (data ion air
+2. Halaman awal = langkah **3 · Teknologi & Kapasitas → Simulasi rantai proses** (buat skenario FS dulu); preset **Skema 3 · 9 tahap dengan pretreatment (default)** sudah termuat (data ion air
    laut lokasi; TSS 20 mg/L ASUMSI). Preset *5 tahap tanpa pretreatment* (susunan v1.0–v1.2) juga tersedia.
 3. Atur urutan di tab **Susunan & parameter** (ganti model, ↑/↓ geser, ✕ hapus, *Tambah tahap* di posisi tertentu;
    pilih tahap di bagian *Parameter tahap* untuk mengisi inputnya, tampilan *Ringkas* atau *Lengkap*), lalu periksa
@@ -60,7 +69,7 @@ jumlah, harga model WaterTAP vs harga pasar) dan sumber harga bertautan.
    (nilai default bertanda ASUMSI — ganti dengan data terbaru).
 4. Untuk membandingkan, isi kolom *Bandingkan dengan* pada satu atau beberapa posisi.
 5. Klik **Jalankan simulasi** (kanan atas). Run pertama ±2–4 menit; run berikutnya lebih cepat (model disimpan).
-   Strip *Hasil simulasi* di atas tab dan titik status langkah 2 di sidebar ikut diperbarui.
+   Strip *Hasil simulasi* di atas tab dan titik status langkah 3 di sidebar ikut diperbarui.
 6. Tinjau tab **Hasil** (banner status, KPI berpembanding, ringkasan eksekutif) dan **Flowchart**, lalu (opsional)
    jalankan sweep/tornado di **Sensitivitas proses**.
 7. Tab **BOM (Estimasi CAPEX dan OPEX Resmi)** → pilih kapasitas 100–500 ribu t/tahun dan sumber uap (beli JIIPE /

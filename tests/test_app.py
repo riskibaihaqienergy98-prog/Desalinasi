@@ -71,10 +71,13 @@ def test_password_benar_membuka_simulasi_dan_panduan():
     at = _masuk(_aplikasi())
     assert not at.exception, at.exception
     assert at.session_state["sudah_masuk"] is True
-    # halaman awal = langkah 2 (Teknologi & Kapasitas): simulasi rantai proses
+    # halaman awal = langkah 3 (Teknologi & Kapasitas): simulasi rantai proses
     assert any("Simulasi Teknologi & Kapasitas" in t.value for t in at.title)
     tautan = [x.proto.label for x in at.sidebar.get("page_link")]
-    assert tautan[:2] == ["Produk & Pasar", "Teknologi & Kapasitas"] and "Laporan" in tautan and "Metodologi" in tautan
+    langkah = ["Pasar", "Produk", "Teknologi & Kapasitas", "CAPEX", "OPEX", "Modal kerja & Pendanaan",
+               "FS & Sensitivitas", "Laporan", "Asumsi"]
+    assert [x for x in tautan if x in langkah] == langkah and "Metodologi" in tautan
+    assert tautan[3:6] == ["Simulasi rantai proses", "Sensitivitas proses", "Model tunggal"]   # sub-halaman langkah 3
     at.switch_page("halaman/beranda.py").run()
     assert not at.exception, at.exception
     assert any("Panduan" in t.value for t in at.title)

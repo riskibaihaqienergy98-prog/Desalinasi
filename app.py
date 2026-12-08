@@ -3,8 +3,9 @@
 Jalankan lokal :  streamlit run app.py
 Streamlit Cloud:  Main file path = app.py
 
-Navigasi mengikuti alur Feasibility Study 8 langkah (sidebar stepper). Sistem simulasi WaterTAP berada di
-langkah 2 · Teknologi & Kapasitas; langkah lain masih kosong (logika perhitungannya belum tersedia).
+Navigasi mengikuti alur Feasibility Study 9 langkah (sidebar stepper): 1 Pasar (belum aktif), 2 Produk,
+3 Teknologi & Kapasitas (simulasi WaterTAP + skenario FS), 4 CAPEX, 5 OPEX, 6 Modal kerja & Pendanaan,
+7 FS & Sensitivitas, 8 Laporan, 9 Asumsi. Data kertas kerja Excel FS diunggah di aplikasi (langkah 2/9).
 """
 import streamlit as st
 
@@ -30,15 +31,17 @@ def _hal(path: str, judul: str, ikon: str, **kw) -> st.Page:
 SIMULASI = _hal("halaman/rantai.py", "Simulasi rantai proses", ":material/account_tree:", default=True)
 SENS_PROSES = _hal("halaman/analisis.py", "Sensitivitas proses", ":material/insights:")
 TUNGGAL = _hal("halaman/model_tunggal.py", "Model tunggal", ":material/tune:")
+NO_TEKNOLOGI = 3
 LANGKAH = [  # (nomor, judul, halaman utama)
-    (1, "Produk & Pasar", _hal("halaman/fs/produk_pasar.py", "Produk & Pasar", ":material/storefront:")),
-    (2, "Teknologi & Kapasitas", SIMULASI),
-    (3, "CAPEX", _hal("halaman/fs/capex.py", "CAPEX", ":material/construction:")),
-    (4, "OPEX", _hal("halaman/fs/opex.py", "OPEX", ":material/payments:")),
-    (5, "Pendanaan", _hal("halaman/fs/pendanaan.py", "Pendanaan", ":material/account_balance:")),
-    (6, "Hasil FS", _hal("halaman/fs/hasil_fs.py", "Hasil FS", ":material/assessment:")),
-    (7, "Sensitivitas", _hal("halaman/fs/sensitivitas_fs.py", "Sensitivitas", ":material/tune:")),
+    (1, "Pasar", _hal("halaman/fs/pasar.py", "Pasar", ":material/storefront:")),
+    (2, "Produk", _hal("halaman/fs/produk.py", "Produk", ":material/inventory_2:")),
+    (3, "Teknologi & Kapasitas", SIMULASI),
+    (4, "CAPEX", _hal("halaman/fs/capex.py", "CAPEX", ":material/construction:")),
+    (5, "OPEX", _hal("halaman/fs/opex.py", "OPEX", ":material/payments:")),
+    (6, "Modal kerja & Pendanaan", _hal("halaman/fs/pendanaan.py", "Modal kerja & Pendanaan", ":material/account_balance:")),
+    (7, "FS & Sensitivitas", _hal("halaman/fs/fs_sensitivitas.py", "FS & Sensitivitas", ":material/assessment:")),
     (8, "Laporan", _hal("halaman/fs/laporan.py", "Laporan", ":material/description:")),
+    (9, "Asumsi", _hal("halaman/fs/asumsi.py", "Asumsi", ":material/fact_check:")),
 ]
 SUB_TEKNOLOGI = [SIMULASI, SENS_PROSES, TUNGGAL]
 REFERENSI = [
@@ -65,19 +68,32 @@ def _status_simulasi() -> str:
         return "warn"
 
 
+def _status_fs(no: int) -> str:
+    """Status langkah FS: 2 = Excel terunggah; 4–9 = hasil FS skenario aktif (langkah 7)."""
+    try:
+        from core import sesi_fs as sf
+
+        if no == 2:
+            return "ok" if sf.keadaan()["excel"] else "kosong"
+        if no >= 4:
+            return sf.status_hasil()
+    except Exception:
+        return "kosong"
+    return "kosong"
+
+
 KET_STATUS = {"ok": "hasil terbaru", "warn": "input berubah — jalankan ulang", "bad": "gagal", "kosong": "belum diisi"}
 
 with st.sidebar:
     st.html('<div class="ui-merek"><div class="logo">≈</div><div><div class="nm">Desalinasi → NaCl</div>'
             '<div class="sb">Feasibility Study</div></div></div><div class="ui-sb-label">Langkah</div>')
-    status2 = _status_simulasi()
     for no, judul, hal in LANGKAH:
-        status = status2 if no == 2 else "kosong"
-        aktif = halaman.url_path == hal.url_path or (no == 2 and halaman.url_path in [p.url_path for p in SUB_TEKNOLOGI])
+        status = _status_simulasi() if no == NO_TEKNOLOGI else _status_fs(no)
+        aktif = halaman.url_path == hal.url_path or (no == NO_TEKNOLOGI and halaman.url_path in [p.url_path for p in SUB_TEKNOLOGI])
         with st.container(key=f"lk-{no}-{status}{'-aktif' if aktif else ''}"):
             st.page_link(hal, label=judul, icon=f":material/counter_{no}:", width="stretch",
                          help=f"Langkah {no} · {KET_STATUS[status]}")
-        if no == 2:
+        if no == NO_TEKNOLOGI:
             for n, sub in enumerate(SUB_TEKNOLOGI):
                 with st.container(key=f"sub-{n}{'-aktif' if halaman.url_path == sub.url_path else ''}"):
                     st.page_link(sub, label=sub.title, width="stretch")

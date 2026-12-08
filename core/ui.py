@@ -249,7 +249,7 @@ def grafik(fig, tinggi: int | None = None, legenda_atas: bool = True):
 
 # ---------------------------------------------------------------- halaman langkah FS yang belum aktif
 def halaman_kosong(nomor: int, judul: str) -> None:
-    kepala(judul, f"Langkah {nomor} dari 8", jejak=f"Proyek / Desalinasi air laut → NaCl / Langkah {nomor}")
+    kepala(judul, f"Langkah {nomor} dari 9", jejak=f"Proyek / Desalinasi air laut → NaCl / Langkah {nomor}")
     with kartu(f"kosong-{nomor}"):
         _html(f'<div class="ui-kosong">{badge("Belum diisi", "netral")}'
-              '<div>Langkah ini belum aktif — logika perhitungannya belum tersedia.</div></div>')
+              '<div>Langkah ini belum aktif — isi akan ditambahkan kemudian.</div></div>')
