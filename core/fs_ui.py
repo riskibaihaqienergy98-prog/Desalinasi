@@ -57,6 +57,37 @@ def kepala(no: int, judul: str, sub: str) -> None:
     ui.kepala(judul, sub, jejak=f"Proyek / Studi kelayakan desalinasi → NaCl / Langkah {no} dari {JUMLAH_LANGKAH}")
 
 
+GAYA_TABEL = """<style>
+.xl-wrap{overflow:auto;border:1px solid #D9DEE7;border-radius:10px}
+.xl{border-collapse:collapse;width:100%;font-size:13px;font-family:inherit}
+.xl th{background:#E7ECF7;color:#1F2A44;font-weight:600;text-align:left;padding:6px 10px;position:sticky;top:0;z-index:1}
+.xl td{padding:4px 10px;border-top:1px solid #EEF1F5;color:#1F2A44;vertical-align:top}
+.xl td.n,.xl th.n{text-align:right;white-space:nowrap}
+.xl tr.grup td{background:#F3F5F9;font-weight:700}
+.xl tr.anak td:first-child{padding-left:26px}
+.xl tr.bom td{background:#EAF6F1}
+.xl tr.mati td{color:#98A2B3}
+.xl tr.total td{font-weight:700;border-top:2px solid #1F2A44;background:#FFF}
+.xl tr.ket td{font-style:italic;color:#5B6576}
+.xl td.input{background:#FFF7DD;color:#1D4ED8}
+.xl .na{color:#D92D20}
+</style>"""
+
+
+def tabel_html(kolom: list[tuple[str, str, str]], baris: list[dict], tinggi: int | None = None) -> None:
+    """Tabel HTML bergaya Excel. kolom = [(kunci, judul, 'n' untuk angka rata kanan | '')]; baris berisi teks terformat,
+    '_kelas' (grup | anak | bom | mati | total | ket) dan opsional '_input' = set kunci sel input (kuning)."""
+    kepala_ = "".join(f'<th class="{k[2]}">{ui.esc(k[1])}</th>' for k in kolom)
+    isi = []
+    for b in baris:
+        sel = "".join(f'<td class="{k[2]}{" input" if k[0] in b.get("_input", ()) else ""}">{b.get(k[0], "")}</td>'
+                      for k in kolom)
+        isi.append(f'<tr class="{b.get("_kelas", "")}">{sel}</tr>')
+    gaya = f' style="max-height:{tinggi}px"' if tinggi else ""
+    st.html(f'{GAYA_TABEL}<div class="xl-wrap"{gaya}><table class="xl"><thead><tr>{kepala_}</tr></thead>'
+            f'<tbody>{"".join(isi)}</tbody></table></div>')
+
+
 def bagian(jenis: str, judul: str, ket: str = "") -> None:
     """Pembatas bagian halaman: INPUT (isian pengguna) atau HASIL (dihitung otomatis)."""
     ui.spanduk("sim" if jenis == "INPUT" else "ok", jenis, judul, ket)

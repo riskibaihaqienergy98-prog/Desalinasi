@@ -15,11 +15,32 @@ import copy
 import re
 from collections import defaultdict
 
-from core.fs_model import AsumsiFS, ItemKonsumsi, ItemPerTon, ItemTetap, Jabatan, PosRincian, Produk
+from core.fs_model import AsumsiFS, ItemKonsumsi, ItemPerTon, ItemTetap, Jabatan, PosRincian
 
 KELOMPOK_BOM = "Mechanical, Instrument, Electrical, Piping (BOM aplikasi)"
-# Kode Excel yang digantikan BOM: procurement & instalasi teknologi (T-P-xx, T-C-xx).
-POLA_TEKNOLOGI = re.compile(r"\[T-[PC]-\d+\]")
+# Kode Excel teknologi (Mechanical, Instrument, Electrical, Piping): engineering T-E, procurement T-P, instalasi T-C.
+POLA_TEKNOLOGI = re.compile(r"\[T-[EPC]-\d+\]")
+KODE_BOM = "BOM"  # kode baris CAPEX hasil BOM
+
+
+def kode_pos(p: PosRincian) -> str:
+    """Kode Excel pos CAPEX (field `kode`, atau "[T-P-01]" di nama untuk berkas lama)."""
+    if p.kode:
+        return p.kode
+    m = re.search(r"\[([A-Z]+-[A-Z]+-\d+)\]", p.nama)
+    return m.group(1) if m else ""
+
+
+def diganti_bom(p: PosRincian, instalasi: bool = True) -> str:
+    """'' bila pos Excel tetap dipakai; selain itu alasan penggantian oleh BOM."""
+    k = kode_pos(p)
+    if k.startswith("T-P-"):
+        return "diganti BOM (procurement teknologi)"
+    if k.startswith("T-E-"):
+        return "dari BOM (engineering = rasio Excel × CAPEX BOM)"
+    if k.startswith("T-C-") and instalasi:
+        return "termasuk harga terpasang BOM"
+    return ""
 # Item variabel Lampiran 1 yang tetap dipakai V2-BOM (tidak ada di BOM).
 POLA_NON_BOM = re.compile(r"bagging|transport", re.I)
 # Alokasi biaya non-teknologi bila tidak ada Excel (× CAPEX teknologi BOM) — ASUMSI kelas studi.
@@ -43,13 +64,11 @@ def organisasi_umum() -> list[Jabatan]:
     ]
 
 
-def asumsi_default(kapasitas_t: float = 500_000, air_m3: float = 0.0, harga_garam: float = 1_500_000,
-                   harga_air: float = 12_000) -> AsumsiFS:
-    """Asumsi umum (tanpa Excel). Versi 1 memakai EPC manual; isi dari aplikasi sebelum dipakai."""
-    produk = [Produk("Garam industri", "Garam", "ton", kapasitas_t, harga_garam, 0.0, 0.0, True,
-                     "Garam Industri Kimia", "ASUMSI aplikasi")]
-    if air_m3 > 0:
-        produk.append(Produk("Air tawar", "Air", "m3", air_m3, harga_air, 0.0, 0.0, True, "", "ASUMSI aplikasi"))
+def asumsi_default() -> AsumsiFS:
+    """Asumsi umum (tanpa Excel): katalog produk ilustrasi; Versi 1 memakai EPC manual — isi dari aplikasi."""
+    from core.fs_produk import katalog
+
+    produk = katalog()
     return AsumsiFS(
         nama="Asumsi umum",
         produk=produk,
@@ -118,13 +137,24 @@ def asumsi_v2_bom(dasar: AsumsiFS, hb, nama: str = "Versi 2 – BOM") -> AsumsiF
 
     # ---------------- CAPEX: ganti procurement & instalasi teknologi dengan BOM
     bom_rows = [
-        PosRincian(KELOMPOK_BOM, f"{b.tahap} · {b.item}", b.total_rp / 1e6, f"BOM · {b.kategori}")
+        PosRincian(KELOMPOK_BOM, f"{b.tahap} · {b.item}", b.total_rp / 1e6, f"BOM · {b.kategori}", kode=KODE_BOM)
         for b in hb.capex
         if b.kode != "gudang" or not dasar.rincian_capex
     ]
     teknologi = sum(p.nilai for p in bom_rows)
-    if any(POLA_TEKNOLOGI.search(p.nama) for p in dasar.rincian_capex):
-        lain = [p for p in dasar.rincian_capex if not POLA_TEKNOLOGI.search(p.nama)]
+    a.sesuaikan_capex()  # pos Excel ber-referensi diskalakan ke kapasitas FS
+    if any(kode_pos(p).startswith("T-") for p in a.rincian_capex):
+        lain = []
+        proc = sum(p.referensi or p.nilai for p in a.rincian_capex if kode_pos(p).startswith("T-P-"))
+        for p in a.rincian_capex:
+            alasan = diganti_bom(p, a.bom_ganti_instalasi)
+            if not alasan:
+                lain.append(p)
+            elif kode_pos(p).startswith("T-E-") and proc > 0:
+                # Engineering MIEP ikut CAPEX BOM dengan rasio engineering/procurement teknologi Excel.
+                rasio = (p.referensi or p.nilai) / proc
+                lain.append(PosRincian(p.kelompok, p.nama, rasio * teknologi, f"BOM × {rasio * 100:.2f} % (rasio Excel)",
+                                       kode=p.kode, catatan=alasan))
     else:
         lain = [PosRincian(k, n, f * teknologi, f"ASUMSI {f * 100:g} % × CAPEX teknologi") for k, n, f in ALOKASI_UMUM]
     a.rincian_capex = lain + bom_rows
@@ -133,7 +163,8 @@ def asumsi_v2_bom(dasar: AsumsiFS, hb, nama: str = "Versi 2 – BOM") -> AsumsiF
     # ---------------- Pra proyek: konsultan (Excel/asumsi) + pra-operasi BOM
     konsultan = [p for p in dasar.rincian_pra if p.kelompok == "Konsultan"]
     a.rincian_pra = konsultan + [
-        PosRincian(b.tahap, b.item, b.total_rp / 1e6, "BOM · pra-operasi") for b in hb.praoperasi
+        PosRincian(b.tahap, b.item, b.total_rp / 1e6, "BOM · pra-operasi", catatan=b.spesifikasi)
+        for b in hb.praoperasi
     ]
     a.pra_proyek = sum(p.nilai for p in a.rincian_pra)
     a.hari_startup = 0.0

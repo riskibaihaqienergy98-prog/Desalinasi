@@ -58,16 +58,25 @@ def kunci_widget() -> str:
 
 
 # ---------------------------------------------------------------- Excel
+def dengan_katalog(a: fm.AsumsiFS, data) -> fm.AsumsiFS:
+    """Salinan asumsi Excel dengan produk digabung ke katalog langkah 2 (produk katalog lain tidak dicentang)."""
+    from core import fs_produk
+
+    b = copy.deepcopy(a)
+    b.produk = fs_produk.gabung(b.produk, data.spesifikasi)
+    return b
+
+
 def pasang_excel(data) -> None:
     """Pakai data Excel sebagai dasar; skenario yang sudah ada ikut diganti nilai Excel-nya."""
     _generasi_baru()
     s = keadaan()
     s["excel"] = data
-    s["dasar"] = {"v1": copy.deepcopy(data.v1), "v2": copy.deepcopy(data.v2)}
+    s["dasar"] = {"v1": dengan_katalog(data.v1, data), "v2": dengan_katalog(data.v2, data)}
     s["versi"] = data.versi_aktif if data.versi_aktif in (1, 2) else 1
     for sk in s["skenario"].values():
-        sk["v1"] = copy.deepcopy(data.v1)
-        sk["v2"] = copy.deepcopy(data.v2)
+        sk["v1"] = dengan_katalog(data.v1, data)
+        sk["v2"] = dengan_katalog(data.v2, data)
     s["hasil"] = {}
 
 
@@ -193,6 +202,8 @@ def asumsi(sk: dict | None, versi: int) -> tuple[fm.AsumsiFS | None, str]:
     if hb is not None:
         return fs_bom.asumsi_v2_bom(dasar, hb, f"{dasar.nama} – V2 BOM"), f"Versi 2 – BOM simulasi ({label})"
     if keadaan()["excel"]:
+        dasar = dasar.salin()
+        dasar.sesuaikan_capex()  # pos CAPEX Excel diskalakan ke kapasitas FS
         return dasar, "Versi 2 – Lampiran Excel (simulasi belum dijalankan, BOM belum tersedia)"
     return None, "Versi 2 butuh hasil simulasi (BOM) — jalankan simulasi di langkah 3"
 

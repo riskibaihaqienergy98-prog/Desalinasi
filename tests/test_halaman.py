@@ -64,6 +64,26 @@ def test_produk_capex_opex_input_lalu_hasil(nama):
     html = " ".join(h.proto.body for h in at.get("html"))
     assert 0 <= html.index(">INPUT<") < html.index(">HASIL<")
 
+def test_produk_katalog_dan_produk_custom():
+    """Langkah 2: katalog A–D tampil; form produk custom menambah produk + kolom offtaker matriks spesifikasi."""
+    at = _masuk_fs("halaman/fs/produk.py")
+    assert not at.exception, at.exception
+    html = " ".join(h.proto.body for h in at.get("html"))
+    for teks in ("A · GARAM EXISTING", "B · GARAM TRENDING", "D · TABEL CUSTOM"):
+        assert teks in html
+    nama = next(t for t in at.text_input if t.label == "Nama produk")
+    nama.input("Garam Uji Offtaker")
+    next(t for t in at.text_input if t.label == "Offtaker").input("Pembeli Uji")
+    next(b for b in at.button if b.label == "+ Kolom matriks").click().run()
+    assert not at.exception, at.exception
+    v1 = at.session_state["fs"]["dasar"]["v1"]
+    p = next(x for x in v1.produk if x.nama == "Garam Uji Offtaker")
+    assert p.kelompok == "D" and p.basis == "Custom" and p.aktif
+    assert v1.spek_offtaker["Pembeli Uji"]["NaCl, adbk (min %)"] == "99"
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "Pembeli Uji" in html and "OFFTAKER" in html
+
+
 def test_alur_fs_jalankan_laporan_asumsi():
     """Langkah 7: Jalankan FS (V1 asumsi umum) → indikator & pivot; langkah 8 laporan + PDF; langkah 9 unduh JSON."""
     at = _masuk_fs("halaman/fs/fs_sensitivitas.py")

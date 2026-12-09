@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "1.8.2"
+VERSI_APLIKASI = "1.8.3"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -44,4 +44,10 @@ PETA_JALAN = [
          "pendapatan per tahun, referensi spesifikasi per kelompok sumber, spesifikasi air & mineral); CAPEX & OPEX "
          "disusun INPUT → HASIL (prediksi EPC, lahan/PPN, commissioning, komponen handling & kemasan, Lampiran V2 "
          "dengan kolom Dipakai) — v1.8.2", "selesai"),
+    (20, "Produk bergaya katalog (kelompok A–D: existing, trending, mineral & air laut, custom; harga lokal/impor/dipakai "
+         "dengan basis harga; matriks spesifikasi standar/trending/offtaker; form produk custom; output harga basis ke "
+         "sensitivitas). CAPEX Versi 2 merinci tabel referensi Excel (kode, biaya referensi, ikut skala, biaya "
+         "disesuaikan); Mechanical/Instrument/Electrical/Piping dari BOM dengan detail teknologi, jumlah, harga & sumber; "
+         "engineering MIEP = rasio Excel × CAPEX BOM; pra proyek BOM dijabarkan; working capital rumus Excel "
+         "(1. ASUMSI B33) — v1.8.3", "selesai"),
 ]

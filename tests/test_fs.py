@@ -185,7 +185,7 @@ def test_v2_bom_mengganti_pos_teknologi():
 def test_asumsi_default_bisa_dihitung():
     r = _rantai_sederhana()
     hb = bom.hitung_bom(r, 500_000, 8000)
-    a = fs_bom.asumsi_v2_bom(fs_bom.asumsi_default(500_000), hb)
+    a = fs_bom.asumsi_v2_bom(fs_bom.asumsi_default(), hb)
     assert any(p.kelompok == "I. General" for p in a.rincian_capex)
     h = fm.hitung_fs(a)
     assert h.total_investasi > 0 and h.baris["Jumlah penjualan"][2] > 0
@@ -272,3 +272,93 @@ def test_laporan_fs_urutan_dan_ekspor():
     assert lf.ke_pdf(bagian, "Laporan uji", "sub")[:5] == b"%PDF-"
     df = lf.tabel_parameter(a, None)
     assert len(df) == len(lf.PARAMETER) and set(df["Versi 2"]) == {"–"}
+
+
+def test_skala_capex_referensi():
+    a = _asumsi()
+    a.produk[0].volume = 500_000
+    a.kapasitas_garam = 500_000
+    a.capex_kap_ref, a.capex_eksponen = 100_000, 1.0
+    a.rincian_capex = [fm.PosRincian("I. General", "PMT", 0, kode="O-G-01", referensi=10_000),
+                       fm.PosRincian("IV. Construction", "Fencing", 0, kode="L-C-04", referensi=2_000, ikut_skala=False)]
+    assert a.faktor_capex == pytest.approx(5.0)
+    a.sesuaikan_capex()
+    assert [p.nilai for p in a.rincian_capex] == pytest.approx([50_000, 2_000])
+    assert a.epc == pytest.approx(52_000)
+    a.capex_eksponen = 0.6
+    assert a.faktor_capex == pytest.approx(5 ** 0.6)
+
+
+def test_working_capital_rumus_excel():
+    a = _asumsi()
+    h = fm.hitung_fs(a)
+    inv = h.investasi
+    mk1 = sum(inv["rincian_mk_th1"].values())
+    assert inv["wc_losses"] == pytest.approx(inv["wc_bahan"] * a.wc_losses)
+    assert inv["working_capital"] == pytest.approx(mk1 + inv["wc_bahan"] * (1 - a.wc_losses))
+    assert inv["total_dengan_wc"] == pytest.approx(h.total_investasi + inv["working_capital"])
+
+
+def test_v2_bom_engineering_rasio_dan_instalasi():
+    r = _rantai_sederhana()
+    hb = bom.hitung_bom(r, 200_000, 8000)
+    dasar = _asumsi()
+    dasar.produk[0].volume = 200_000
+    dasar.rincian_capex = [
+        fm.PosRincian("II. Engineering", "Mechanical, Instrument, Electrical, Piping", 0, kode="T-E-01", referensi=9_000),
+        fm.PosRincian("III. Procurement", "Mechanical Material", 0, kode="T-P-01", referensi=60_000),
+        fm.PosRincian("III. Procurement", "Piping Material", 0, kode="T-P-02", referensi=30_000),
+        fm.PosRincian("IV. Construction", "Site Preparation", 0, kode="L-C-01", referensi=5_000),
+        fm.PosRincian("IV. Construction", "Mechanical & Piping Installation", 0, kode="T-C-01", referensi=20_000),
+    ]
+    teknologi = sum(b.total_rp for b in hb.capex if b.kode != "gudang") / 1e6
+    a = fs_bom.asumsi_v2_bom(dasar, hb)
+    kode = {p.kode: p for p in a.rincian_capex}
+    assert "T-P-01" not in kode and "T-C-01" not in kode
+    assert kode["T-E-01"].nilai == pytest.approx(0.1 * teknologi)  # 9.000 / (60.000 + 30.000)
+    assert kode["L-C-01"].nilai == pytest.approx(5_000 * dasar.faktor_capex)
+    dasar.bom_ganti_instalasi = False
+    b = fs_bom.asumsi_v2_bom(dasar, hb)
+    assert any(p.kode == "T-C-01" for p in b.rincian_capex)
+    assert b.epc - a.epc == pytest.approx(20_000 * dasar.faktor_capex)
+
+
+def test_katalog_produk_gabung_excel():
+    from core import fs_produk as fp
+
+    kat = fp.katalog()
+    assert {p.kelompok for p in kat} == set(fp.KELOMPOK)
+    excel = [fm.Produk("Garam Industri Kimia (CAP)", "Garam", "ton", 100_000, 2_000_000, harga_referensi=2_000_000),
+             fm.Produk("Produk Baru X", "Garam", "ton", 5_000, 1_500_000)]
+    nama_kat = kat[0].nama
+    excel[0].nama = nama_kat + " (Excel)"
+    g = fp.gabung(excel, [])
+    assert len(g) == len(kat) + 1
+    ganti = next(p for p in g if p.nama == nama_kat + " (Excel)")
+    assert ganti.kelompok == kat[0].kelompok and ganti.volume == 100_000 and ganti.basis == "Lokal"
+    baru = next(p for p in g if p.nama == "Produk Baru X")
+    assert baru.kelompok == "D" and baru.basis == "Custom"
+    assert all(not p.aktif and p.volume == 0 for p in g if p.nama not in (ganti.nama, baru.nama))
+    assert [p.kelompok for p in g] == sorted((p.kelompok for p in g), key=list(fp.KELOMPOK).index)
+
+
+@pytest.mark.skipif(not EXCEL.exists(), reason="kertas kerja Excel pengguna tidak tersedia")
+def test_working_capital_dan_capex_v2_cocok_excel():
+    """Working capital = '1. ASUMSI'!B33; EPC V2 terskala = Σ biaya disesuaikan A2 Excel."""
+    import openpyxl
+
+    from core import fs_excel as fx
+    from core.fs_excel import baca_excel
+
+    d = baca_excel(EXCEL)
+    wb = openpyxl.load_workbook(EXCEL, data_only=True)
+    assert fm.hitung_fs(d.v1).investasi["working_capital"] == pytest.approx(wb["1. ASUMSI"]["B33"].value, rel=1e-9)
+    v2 = d.v2.salin()
+    _, _, tetap_lampiran = fx._lampiran(fx._Buku(wb))
+    v2.tetap += [x for x in tetap_lampiran if "Insurance" in x.kelompok]
+    v2.sesuaikan_capex()
+    assert fm.hitung_fs(v2).investasi["working_capital"] == pytest.approx(wb["1. ASUMSI V2"]["B33"].value, rel=1e-9)
+    assert v2.faktor_capex == pytest.approx(next(
+        r[1] for r in wb["1. ASUMSI V2"].iter_rows(values_only=True) if r[0] and "Faktor skala" in str(r[0])), rel=1e-9)
+    assert v2.epc == pytest.approx(sum(p.nilai for p in d.v2.rincian_capex), rel=1e-9)
+    assert all(p.kode for p in d.v2.rincian_capex)

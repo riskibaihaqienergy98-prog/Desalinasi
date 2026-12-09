@@ -52,7 +52,13 @@ class Produk:
     aktif: bool = True
     standar: str = ""
     sumber: str = ""  # sumber harga referensi
-    harga_referensi: float = 0.0  # Rp/satuan (informasi; perhitungan memakai `harga` = harga dipakai)
+    harga_referensi: float = 0.0  # harga lokal / referensi, Rp/satuan (perhitungan memakai `harga` = harga dipakai)
+    harga_impor: float = 0.0  # Rp/satuan
+    basis: str = "Lokal"  # Lokal | Impor | Custom — asal `harga` dipakai
+    kelompok: str = ""  # A existing · B trending · C mineral & air laut · D custom
+    segmen: str = ""
+    spek_kunci: str = ""  # ringkasan spesifikasi (mis. "NaCl ≥97 %")
+    offtaker: str = ""
 
 
 @dataclass
@@ -131,8 +137,12 @@ class PosRincian:
 
     kelompok: str
     nama: str
-    nilai: float  # Rp juta
+    nilai: float  # Rp juta (biaya disesuaikan / dipakai)
     sumber: str = ""
+    kode: str = ""  # kode Excel (O-G-01, T-P-01, …)
+    referensi: float = 0.0  # Rp juta pada kapasitas referensi Excel (0 = tidak diskalakan)
+    ikut_skala: bool = True
+    catatan: str = ""  # remarks Excel
 
 
 @dataclass
@@ -162,6 +172,7 @@ class AsumsiFS:
     kapasitas_air: float = 0.0  # m3/tahun
     spek_air: list = field(default_factory=list)  # baris dict spesifikasi air (sheet PRODUK bagian F)
     spek_mineral: list = field(default_factory=list)  # baris dict spesifikasi mineral (bagian G)
+    spek_offtaker: dict = field(default_factory=dict)  # kolom offtaker matriks spesifikasi: nama → {parameter: nilai}
 
     # Investasi (Rp juta)
     epc: float = 0.0
@@ -180,6 +191,15 @@ class AsumsiFS:
     epc_tahun_bangun: int = 2027
     epc_eskalasi: float = 0.05  # per tahun
     epc_eksponen: float = 0.6  # six-tenths rule
+    # Skala rincian CAPEX V2 (Excel 1. ASUMSI V2 A2): nilai = referensi × faktor, faktor pada kondisi Excel
+    capex_kap_ref: float = 0.0  # kapasitas referensi tabel (t/tahun)
+    capex_kondisi: float = 0.0  # kondisi kapasitas Excel (t/tahun) tempat `capex_faktor_kondisi` berlaku
+    capex_faktor_kondisi: float = 1.0
+    capex_eksponen: float = 1.0
+    bom_ganti_instalasi: bool = True  # V2-BOM: harga BOM sudah terpasang → pos instalasi T-C ikut digantikan
+    # Working capital (rumus Excel 1. ASUMSI B33): modal kerja th-1 + bahan & utilitas N hari × (1 − losses)
+    wc_hari_bahan: float = 30.0
+    wc_losses: float = 0.4
 
     # Biaya operasi
     konsumsi: list[ItemKonsumsi] = field(default_factory=list)
@@ -268,6 +288,28 @@ class AsumsiFS:
         if not self.komponen_kemasan:
             return self.kemasan_rp_ton
         return sum(k.nilai for k in self.komponen_kemasan)
+
+    @property
+    def faktor_capex(self) -> float:
+        """Faktor skala rincian CAPEX pada kapasitas FS (= faktor Excel bila kapasitas sama dengan kondisi Excel)."""
+        kap = self.kapasitas_garam_efektif
+        if kap <= 0:
+            return self.capex_faktor_kondisi
+        if self.capex_kap_ref > 0:  # Excel: (kapasitas ÷ kapasitas referensi)^eksponen
+            return (kap / self.capex_kap_ref) ** self.capex_eksponen
+        if self.capex_kondisi > 0:
+            return self.capex_faktor_kondisi * (kap / self.capex_kondisi) ** self.capex_eksponen
+        return 1.0
+
+    def sesuaikan_capex(self) -> None:
+        """Hitung ulang nilai rincian CAPEX ber-referensi pada kapasitas FS, lalu EPC = Σ rincian."""
+        if not any(p.referensi for p in self.rincian_capex):
+            return
+        f = self.faktor_capex
+        for p in self.rincian_capex:
+            if p.referensi or p.kode:
+                p.nilai = p.referensi * (f if p.ikut_skala else 1.0)
+        self.epc = sum(p.nilai for p in self.rincian_capex)
 
     @property
     def prediksi_epc(self) -> tuple[float, float]:
@@ -765,6 +807,14 @@ def hitung_fs(a: AsumsiFS) -> HasilFS:
         "kredit": investasi_total * a.porsi_debt,
         "modal_kerja_th1": d_mk[1],
     }
+    # Working capital gaya Excel (1. ASUMSI B33 = modal kerja th-1 + bahan & utilitas N hari − losses material)
+    f_wc = a.volume_garam * a.wc_hari_bahan / (a.hari_operasi or 1.0) / 1e6
+    bahan_wc = sum(it.per_ton * it.harga * (pg.listrik if it.listrik else 1.0) * f_wc for it in a.konsumsi)
+    investasi["rincian_mk_th1"] = {k: v[1] for k, v in delta.items()}
+    investasi["wc_bahan"] = bahan_wc
+    investasi["wc_losses"] = bahan_wc * a.wc_losses
+    investasi["working_capital"] = d_mk[1] + bahan_wc - bahan_wc * a.wc_losses
+    investasi["total_dengan_wc"] = investasi_total + investasi["working_capital"]
     kredit = {
         "pokok_ki": pokok_ki + pokok_idc,
         "pokok_kmk": pokok_kmk,

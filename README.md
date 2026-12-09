@@ -4,7 +4,7 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **1.8.2**
+> Versi **1.8.3**
 
 ## Fitur
 
@@ -18,7 +18,11 @@ sesi — tidak disimpan di repo/server; tanpa Excel dipakai asumsi umum. Mesin `
 (laba rugi, HPP dengan persediaan, kredit investasi & KMK triwulanan, modal kerja, depresiasi/amortisasi, FCF, NPV
 pada WACC, IRR, payback) dan tervalidasi terhadap sheet OUTPUT & SENSITIVITAS. **Versi 1** memakai CAPEX/OPEX Excel;
 **Versi 2** mengganti pos teknologi (Mechanical, Instrument, Electrical, Piping) dan utilitas/kimia dengan BOM hasil
-simulasi, sedangkan pos non-BOM (PMT, sipil, gudang, kemasan, bagging, transport) tetap dari Excel. Langkah 7 berisi
+simulasi, sedangkan pos non-BOM (PMT, sipil, gudang, kemasan, bagging, transport) tetap dari Excel dan diskalakan dari tabel
+referensi (kapasitas referensi × eksponen). Engineering MIEP mengikuti rasio Excel terhadap CAPEX BOM; working capital
+mengikuti rumus Excel (modal kerja tahun 1 + bahan baku & utilitas N hari − losses). Langkah 2 · Produk berupa katalog
+(existing, trending, mineral & air laut, custom) dengan harga lokal/impor, matriks spesifikasi standar & offtaker,
+dan produk custom; harga katalog bawaan adalah ilustrasi. Langkah 7 berisi
 pivot sensitivitas dua arah (harga produk A × B, atau produktivitas × harga) dan perbandingan skenario × versi;
 langkah 8 menyusun laporan FS (PDF/Markdown) dengan kesimpulan LAYAK/TIDAK LAYAK. Tampilan memakai design tokens di `core/ui.py` (lihat `docs/DESIGN_REFERENCE.md`).
 

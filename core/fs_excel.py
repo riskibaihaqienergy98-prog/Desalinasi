@@ -535,7 +535,7 @@ def baca_excel(sumber, nama_berkas: str = "") -> DataExcelFS:
         if r_cap:
             for r in range(r_cap + 1, r_cap + 40):
                 a = ws_a2[f"A{r}"].value
-                kode = ws_a2[f"B{r}"].value
+                kode = str(ws_a2[f"B{r}"].value or "").strip()
                 if a and str(a).startswith("GRAND TOTAL"):
                     break
                 if not a:
@@ -543,13 +543,27 @@ def baca_excel(sumber, nama_berkas: str = "") -> DataExcelFS:
                 if not str(a).startswith(" "):
                     grup = str(a).strip()
                     continue
-                capex.append(
-                    PosRincian(grup, f"{str(a).strip()} [{kode}]", _num(ws_a2[f"E{r}"].value) / 1e6, "Excel 1. ASUMSI V2")
-                )
+                capex.append(PosRincian(
+                    grup, str(a).strip(), _num(ws_a2[f"E{r}"].value) / 1e6, "Excel 1. ASUMSI V2", kode=kode,
+                    referensi=_num(ws_a2[f"C{r}"].value) / 1e6, ikut_skala=_num(ws_a2[f"D{r}"].value, 1) == 1,
+                    catatan=str(ws_a2[f"F{r}"].value or "").strip()))
+        # Skala kapasitas tabel A2 (kapasitas referensi, kondisi, eksponen, faktor dipakai)
+        def _nilai_label(pola, default):
+            rr = _cari_baris(ws_a2, "A", pola, 250, 330)
+            return _num(ws_a2[f"B{rr}"].value, default) if rr else default
+        v2.capex_kap_ref = _nilai_label(r"^Kapasitas referensi", 0.0)
+        v2.capex_kondisi = _nilai_label(r"^Kondisi kapasitas", 0.0)
+        v2.capex_eksponen = _nilai_label(r"^Eksponen skala", 1.0)
+        v2.capex_faktor_kondisi = _nilai_label(r"^Faktor skala", 1.0)
     v2.rincian_capex = capex
     v2.epc = sum(p.nilai for p in capex) if capex else bk.f("out_CapexDetail")
     v2.hari_startup = hari_su
     v2.startup_per_ton = True
+    for v, ws in ((v1, ws_a), (v2, ws_a2)):
+        v.wc_hari_bahan = hari_su
+        r_loss = _cari_baris(ws, "D", r"^Losses Material", 30, 120)
+        if r_loss:
+            v.wc_losses = _num(ws[f"G{r_loss}"].value, 0.4)
     v2.rincian_pra = [
         PosRincian("Konsultan", "Biaya konsultan (FS, perizinan, sertifikasi)", konsultan, "Excel INPUT"),
     ] + komisi
