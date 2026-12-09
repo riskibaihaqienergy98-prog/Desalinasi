@@ -121,6 +121,36 @@ def test_simpan_muat_dict():
     assert fm.hitung_fs(b).npv == pytest.approx(fm.hitung_fs(a).npv)
 
 
+
+def test_komponen_handling_kemasan_dan_item_dipakai():
+    a = _asumsi(jam_operasi=8000, handling_rp_ton=999, kemasan_rp_ton=999)
+    a.komponen_handling = [fm.KomponenBiaya("BBM", 1, 10_000, "Rp/jam"), fm.KomponenBiaya("Forklift", 1, 30_000, "Rp/jam", False)]
+    a.komponen_kemasan = [fm.KomponenBiaya("Karung", 20, 3_000, "pcs"), fm.KomponenBiaya("Palet", 0.5, 100_000, "pcs", False)]
+    assert a.handling_efektif == pytest.approx(10_000 / (100_000 / 8000))  # Rp/jam ÷ t/jam
+    assert a.kemasan_efektif == pytest.approx(60_000)
+    a.kapasitas_garam = 200_000  # kapasitas pabrik > volume → t/jam lebih besar, Rp/t lebih kecil
+    assert a.handling_efektif == pytest.approx(10_000 / 25)
+    h = fm.hitung_fs(a)
+    assert h.baris["Biaya kemasan"][1] == pytest.approx(60_000 * h.baris["Produksi garam (ton)"][1] / 1e6)
+    b = fm.AsumsiFS.dari_dict(a.ke_dict())
+    assert b.komponen_kemasan == a.komponen_kemasan and b.handling_efektif == a.handling_efektif
+    # Kolom "Dipakai" Lampiran: item non aktif tidak dihitung.
+    mati = _asumsi()
+    mati.per_ton[0].aktif = False
+    mati.tetap[0].aktif = False
+    h0, h1 = fm.hitung_fs(_asumsi()), fm.hitung_fs(mati)
+    assert h0.baris["Biaya transport & distribusi"][1] > 0 and h1.baris["Biaya transport & distribusi"][1] == 0
+    assert h1.baris["Biaya tetap (lampiran)"][1] == 0 and h1.npv > h0.npv
+
+
+def test_prediksi_epc_six_tenths():
+    a = _asumsi(epc_ref_usd=100e6, kurs_usd=16_000, epc_kap_acuan=50_000, epc_eksponen=0.6,
+                epc_tahun_dasar=2025, epc_tahun_bangun=2027, epc_eskalasi=0.05)
+    usd, idr = a.prediksi_epc
+    assert usd == pytest.approx(100e6 * 2 ** 0.6 * 1.05 ** 2)
+    assert idr == pytest.approx(usd * 16_000 / 1e6)
+    assert fm.hitung_fs(a).npv == fm.hitung_fs(_asumsi()).npv  # informasi saja
+
 def test_v2_bom_mengganti_pos_teknologi():
     r = _rantai_sederhana()
     hb = bom.hitung_bom(r, 200_000, 8000)
@@ -192,6 +222,34 @@ def test_cocok_dengan_excel_pengguna():
         assert h.baris["EAT"][1] == pytest.approx(acuan["Laba bersih (EAT) – tahun 1"][kunci], rel=1e-7)
         assert h.status == acuan["Kesimpulan kelayakan"][kunci]
 
+
+
+@pytest.mark.skipif(not EXCEL.exists(), reason="kertas kerja Excel pengguna tidak tersedia")
+def test_excel_input_produk_capex_opex_lengkap():
+    """Input rinci sheet INPUT/PRODUK terbaca: komponen handling/kemasan, prediksi EPC, spesifikasi + kelompok sumber."""
+    import openpyxl
+
+    from core.fs_excel import baca_excel
+
+    d = baca_excel(EXCEL)
+    wb = openpyxl.load_workbook(EXCEL, data_only=True)
+    nama = {n: v.attr_text.replace("$", "").split("!") for n, v in wb.defined_names.items()}
+
+    def sel(n):
+        sh, ref = nama[n]
+        return wb[sh.strip("'")][ref].value
+
+    a = d.v1
+    assert len(a.komponen_handling) == 3 and len(a.komponen_kemasan) == 3
+    assert a.handling_efektif == pytest.approx(a.handling_rp_ton) and a.kemasan_efektif == pytest.approx(a.kemasan_rp_ton)
+    assert a.prediksi_epc[0] == pytest.approx(sel("out_PrediksiEPC_USD"), rel=1e-9)
+    assert a.prediksi_epc[1] == pytest.approx(sel("out_PrediksiEPC_IDR"), rel=1e-9)
+    assert a.kapasitas_garam == sel("inp_Kapasitas")
+    assert any(p.harga_referensi > 0 for p in a.produk)
+    assert list(d.spesifikasi[0])[:4] == ["Kelompok", "Syarat", "Parameter", "Satuan"]
+    assert d.spesifikasi[0]["Syarat"] in ("min", "maks") and d.spesifikasi_grup and d.catatan_produk
+    assert all(p.standar in d.spesifikasi[0] for p in a.produk if p.standar)
+    assert all(i.aktif for i in d.v2.per_ton + d.v2.tetap)
 
 def test_pengali_harga_per_produk():
     a = _asumsi()

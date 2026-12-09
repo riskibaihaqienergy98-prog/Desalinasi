@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import io
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from core.fs_model import (
     AsumsiFS,
@@ -19,6 +19,7 @@ from core.fs_model import (
     ItemPerTon,
     ItemTetap,
     Jabatan,
+    KomponenBiaya,
     PosRincian,
     Produk,
 )
@@ -66,8 +67,10 @@ class DataExcelFS:
     versi_aktif: int
     rute: list[RuteTransport]
     acuan: dict  # nilai keluaran Excel (cache) untuk pembanding
-    spesifikasi: list[dict]  # tabel standar spesifikasi produk
+    spesifikasi: list[dict]  # tabel standar spesifikasi produk (Kelompok, Syarat, Parameter, Satuan, <standar>…)
     nama_berkas: str = ""
+    spesifikasi_grup: dict = field(default_factory=dict)  # nama kolom standar → kelompok sumber (SNI, CODEX, …)
+    catatan_produk: list = field(default_factory=list)  # catatan sheet PRODUK
 
 
 def _num(v, default: float = 0.0) -> float:
@@ -150,26 +153,79 @@ def _produk(bk: _Buku) -> list[Produk]:
                 aktif=_num(ws[f"B{r}"].value) == 1,
                 standar=str(ws[f"L{r}"].value or ""),
                 sumber=str(ws[f"H{r}"].value or "Excel PRODUK"),
+                harga_referensi=_num(ws[f"G{r}"].value),
             )
         )
     return out
 
 
-def _spesifikasi(bk: _Buku) -> list[dict]:
+KOLOM_SPEK = ("Kelompok", "Syarat", "Parameter", "Satuan")
+
+
+def _spesifikasi(bk: _Buku) -> tuple[list[dict], dict, list[str]]:
+    """Tabel E sheet PRODUK: baris parameter × kolom standar/pelanggan/internal, peta kolom → kelompok sumber, catatan."""
     ws = bk.wb[SHEET_PRODUK]
-    kepala = [ws.cell(37, c).value for c in range(5, 64)]
-    baris = []
-    for r in range(38, 55):
-        param = ws[f"C{r}"].value
+    r_kpl = _cari_baris(ws, "C", r"^Parameter", 20, 120)
+    if not r_kpl:
+        return [], {}, []
+    akhir_kol = ws.max_column
+    kepala = {c: str(ws.cell(r_kpl, c).value).strip() for c in range(5, akhir_kol + 1) if ws.cell(r_kpl, c).value}
+    grup, kini = {}, ""
+    for c in range(5, akhir_kol + 1):
+        g = ws.cell(r_kpl - 1, c).value
+        if g:
+            kini = re.sub(r"^\d+\.\s*", "", str(g).strip())
+        if c in kepala:
+            grup[kepala[c]] = kini
+    baris, kel = [], ""
+    for r in range(r_kpl + 1, r_kpl + 40):
+        a, param = ws[f"A{r}"].value, ws[f"C{r}"].value
+        if a and str(a).strip().upper().startswith("CATATAN"):
+            break
+        if a:
+            kel = str(a).strip()
         if not param:
+            if not a:
+                break
             continue
-        rec = {"Parameter": str(param), "Satuan": str(ws[f"B{r}"].value or ""), "Batas": str(ws[f"D{r}"].value or "")}
-        for i, k in enumerate(kepala):
-            if k:
-                v = ws.cell(r, 5 + i).value
-                rec[str(k)] = "" if v is None else v
+        rec = {"Kelompok": kel, "Syarat": str(ws[f"B{r}"].value or ""), "Parameter": str(param).strip(),
+               "Satuan": str(ws[f"D{r}"].value or "")}
+        for c, k in kepala.items():
+            v = ws.cell(r, c).value
+            rec[k] = "" if v is None else v
         baris.append(rec)
-    return baris
+    catatan = []
+    r_cat = _cari_baris(ws, "A", r"^CATATAN", r_kpl, r_kpl + 60)
+    if r_cat:
+        for r in range(r_cat + 1, r_cat + 30):
+            t = ws[f"B{r}"].value
+            if not t:
+                break
+            catatan.append(str(t).strip())
+    return baris, grup, catatan
+
+
+SPEK_KOLOM = ("Parameter", "Satuan", "Syarat", "Batas standar", "Standar / sumber", "Kualitas rencana")
+
+
+def _spek_tambahan(bk: _Buku, pola: str) -> list[dict]:
+    """Tabel F (air) / G (mineral) sheet PRODUK: No, Parameter, Satuan, Syarat, Batas, Standar, Kualitas rencana."""
+    ws = bk.wb[SHEET_PRODUK]
+    r0 = _cari_baris(ws, "A", pola, 30, ws.max_row)
+    if not r0:
+        return []
+    r_kpl = _cari_baris(ws, "A", r"^No$", r0, r0 + 5)
+    if not r_kpl:
+        return []
+    out = []
+    for r in range(r_kpl + 1, r_kpl + 30):
+        if ws[f"A{r}"].value is None or not str(ws[f"A{r}"].value).strip().isdigit():
+            break
+        nilai = [ws.cell(r, c).value for c in range(2, 8)]
+        if not nilai[0]:
+            continue
+        out.append({k: ("" if v is None else v) for k, v in zip(SPEK_KOLOM, nilai)})
+    return out
 
 
 def _status_aktif(bk: _Buku, n: int) -> list[bool]:
@@ -277,7 +333,7 @@ def _lampiran(bk: _Buku):
             nm = str(ws[f"B{rr}"].value or "").strip()
             pakai = _num(ws[f"F{rr}"].value, 1.0)
             if bagian == "B":
-                rp_t = _num(ws[f"E{rr}"].value) * pakai
+                rp_t = _num(ws[f"E{rr}"].value)
                 pos = "distribusi" if re.search(r"transport", nama, re.I) else "hpp"
                 variabel.append(
                     ItemPerTon(
@@ -288,6 +344,7 @@ def _lampiran(bk: _Buku):
                         ikut_persediaan=bool(re.search(r"chemical", nama, re.I)),
                         kelompok=f"{kode} {nama}",
                         sumber="Excel Lampiran 1",
+                        aktif=pakai == 1,
                     )
                 )
             elif bagian == "C":
@@ -298,6 +355,7 @@ def _lampiran(bk: _Buku):
                         eskalasi=grup_esk,
                         kelompok=f"{kode} {nama}",
                         sumber="Excel Lampiran 2",
+                        aktif=pakai == 1,
                     )
                 )
         grup = None
@@ -357,6 +415,7 @@ def _umum(bk: _Buku, nama: str, versi: int) -> AsumsiFS:
             tenor = sum(1 for c in range(5, 25) if _num(ws_h.cell(r_ang, c).value) > 0) or 6
     except KeyError:
         pass
+    aktif_kms = bk.f("inp_AktifPengemasan") == 1
     return AsumsiFS(
         nama=nama,
         versi=versi,
@@ -364,8 +423,29 @@ def _umum(bk: _Buku, nama: str, versi: int) -> AsumsiFS:
         hari_operasi=bk.f("inp_HariOperasi", 330),
         jam_operasi=jam,
         umur_proyek=int(bk.f("inp_UmurProyek", 15)),
+        kapasitas_garam=kap,
+        kapasitas_air=bk.f("inp_KapasitasAir"),
+        spek_air=_spek_tambahan(bk, r"^F\. SPESIFIKASI"),
+        spek_mineral=_spek_tambahan(bk, r"^G\. SPESIFIKASI"),
+        epc_ref_usd=bk.f("inp_InvestasiUSD"),
+        kurs_usd=bk.f("inp_KursUSD", 16_000),
+        epc_kap_acuan=bk.f("inp_KapasitasAcuan"),
+        epc_tahun_dasar=int(bk.f("inp_EPC_TahunDasar", 2026)),
+        epc_tahun_bangun=int(bk.f("inp_EPC_TahunBangun", 2027)),
+        epc_eskalasi=bk.f("inp_EPC_Eskalasi"),
+        epc_eksponen=bk.f("inp_EPC_Eksponen", 0.6),
         handling_rp_ton=handling,
         kemasan_rp_ton=kemasan,
+        komponen_handling=[
+            KomponenBiaya("Bahan bakar", 1.0, bk.f("inp_HandlingBBM"), "Rp/jam"),
+            KomponenBiaya("Wheel loader", 1.0, bk.f("inp_HandlingWheelLoader"), "Rp/jam"),
+            KomponenBiaya("Forklift", 1.0, bk.f("inp_HandlingForklift"), "Rp/jam", bk.f("inp_AktifForklift") == 1),
+        ],
+        komponen_kemasan=[
+            KomponenBiaya("Karung", bk.f("inp_KarungQty"), bk.f("inp_KarungHarga"), "pcs", aktif_kms),
+            KomponenBiaya("Benang", bk.f("inp_BenangQty"), bk.f("inp_BenangHarga"), "unit", aktif_kms),
+            KomponenBiaya("Palet", bk.f("inp_PaletQty"), bk.f("inp_PaletHarga"), "pcs", aktif_kms),
+        ],
         organisasi=_organisasi(bk),
         eskalasi_gaji=esk_gaji,
         overhead_tk=bk.f("inp_OverheadTK"),
@@ -483,9 +563,9 @@ def baca_excel(sumber, nama_berkas: str = "") -> DataExcelFS:
             if k:
                 acuan[str(k)] = {"V1": wo[f"C{r}"].value, "V2": wo[f"D{r}"].value}
     try:
-        spes = _spesifikasi(bk)
+        spes, grup_spes, catatan = _spesifikasi(bk)
     except Exception:  # noqa: BLE001
-        spes = []
+        spes, grup_spes, catatan = [], {}, []
     return DataExcelFS(
         v1=v1,
         v2=v2,
@@ -494,4 +574,6 @@ def baca_excel(sumber, nama_berkas: str = "") -> DataExcelFS:
         acuan=acuan,
         spesifikasi=spes,
         nama_berkas=nama_berkas,
+        spesifikasi_grup=grup_spes,
+        catatan_produk=catatan,
     )

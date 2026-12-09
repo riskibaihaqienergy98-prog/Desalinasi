@@ -57,6 +57,11 @@ def kepala(no: int, judul: str, sub: str) -> None:
     ui.kepala(judul, sub, jejak=f"Proyek / Studi kelayakan desalinasi → NaCl / Langkah {no} dari {JUMLAH_LANGKAH}")
 
 
+def bagian(jenis: str, judul: str, ket: str = "") -> None:
+    """Pembatas bagian halaman: INPUT (isian pengguna) atau HASIL (dihitung otomatis)."""
+    ui.spanduk("sim" if jenis == "INPUT" else "ok", jenis, judul, ket)
+
+
 def bar_skenario(versi: bool = True) -> int:
     """Baris pemilih skenario aktif + versi (V1/V2). Mengembalikan versi terpilih."""
     s = sf.keadaan()

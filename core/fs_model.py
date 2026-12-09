@@ -51,7 +51,8 @@ class Produk:
     biaya_proses: float = 0.0  # Rp per satuan
     aktif: bool = True
     standar: str = ""
-    sumber: str = ""
+    sumber: str = ""  # sumber harga referensi
+    harga_referensi: float = 0.0  # Rp/satuan (informasi; perhitungan memakai `harga` = harga dipakai)
 
 
 @dataclass
@@ -80,6 +81,7 @@ class ItemPerTon:
     ikut_persediaan: bool = False
     kelompok: str = ""
     sumber: str = ""
+    aktif: bool = True  # kolom "Dipakai? (1/0)" Lampiran Excel
 
 
 @dataclass
@@ -91,6 +93,7 @@ class ItemTetap:
     eskalasi: float = 0.0
     kelompok: str = ""
     sumber: str = ""
+    aktif: bool = True  # kolom "Dipakai? (1/0)" Lampiran Excel
 
 
 @dataclass
@@ -105,6 +108,21 @@ class Jabatan:
     @property
     def gaji_tahun_juta(self) -> float:
         return self.jumlah * self.gaji_bulan * self.kali_gaji / 1e6
+
+
+@dataclass
+class KomponenBiaya:
+    """Komponen input biaya handling (Rp/jam) atau kemasan (jumlah/ton × Rp/satuan)."""
+
+    nama: str
+    jumlah: float  # handling: 1 · kemasan: satuan per ton garam
+    harga: float  # handling: Rp/jam · kemasan: Rp/satuan
+    satuan: str = ""
+    aktif: bool = True
+
+    @property
+    def nilai(self) -> float:
+        return self.jumlah * self.harga if self.aktif else 0.0
 
 
 @dataclass
@@ -140,6 +158,10 @@ class AsumsiFS:
     hari_operasi: float = 330.0
     jam_operasi: float = 8000.0
     umur_proyek: int = 15
+    kapasitas_garam: float = 0.0  # t/tahun, kapasitas pabrik untuk cek volume (0 = sama dengan volume garam)
+    kapasitas_air: float = 0.0  # m3/tahun
+    spek_air: list = field(default_factory=list)  # baris dict spesifikasi air (sheet PRODUK bagian F)
+    spek_mineral: list = field(default_factory=list)  # baris dict spesifikasi mineral (bagian G)
 
     # Investasi (Rp juta)
     epc: float = 0.0
@@ -150,13 +172,23 @@ class AsumsiFS:
     startup_per_ton: bool = False  # start-up ikut biaya variabel per ton (Lampiran 1)
     rincian_capex: list[PosRincian] = field(default_factory=list)
     rincian_pra: list[PosRincian] = field(default_factory=list)
+    # Prediksi nilai EPC (informasi, tidak masuk perhitungan — sama dengan Excel INPUT)
+    epc_ref_usd: float = 0.0  # nilai investasi EPC referensi (USD)
+    kurs_usd: float = 16_000.0  # Rp/USD
+    epc_kap_acuan: float = 0.0  # kapasitas pabrik acuan (t/tahun); 0 = kapasitas model
+    epc_tahun_dasar: int = 2026
+    epc_tahun_bangun: int = 2027
+    epc_eskalasi: float = 0.05  # per tahun
+    epc_eksponen: float = 0.6  # six-tenths rule
 
     # Biaya operasi
     konsumsi: list[ItemKonsumsi] = field(default_factory=list)
     per_ton: list[ItemPerTon] = field(default_factory=list)
     tetap: list[ItemTetap] = field(default_factory=list)
-    handling_rp_ton: float = 0.0
-    kemasan_rp_ton: float = 0.0
+    handling_rp_ton: float = 0.0  # dipakai bila komponen_handling kosong
+    kemasan_rp_ton: float = 0.0  # dipakai bila komponen_kemasan kosong
+    komponen_handling: list[KomponenBiaya] = field(default_factory=list)  # Rp/jam → Rp/t = Σ ÷ (t/jam)
+    komponen_kemasan: list[KomponenBiaya] = field(default_factory=list)  # Σ jumlah/ton × harga
     organisasi: list[Jabatan] = field(default_factory=list)
     eskalasi_gaji: float = 0.05
     overhead_tk: float = 0.20  # × biaya tenaga kerja
@@ -218,6 +250,34 @@ class AsumsiFS:
     def volume_garam(self) -> float:
         return sum(p.volume for p in self.produk if p.aktif and p.kategori == "Garam")
 
+    @property
+    def kapasitas_garam_efektif(self) -> float:
+        return self.kapasitas_garam or self.volume_garam
+
+    @property
+    def handling_efektif(self) -> float:
+        """Rp/ton garam: komponen Rp/jam ÷ (kapasitas ÷ jam efektif); tanpa komponen = `handling_rp_ton`."""
+        if not self.komponen_handling:
+            return self.handling_rp_ton
+        ton_jam = self.kapasitas_garam_efektif / self.jam_operasi if self.jam_operasi else 0.0
+        return sum(k.nilai for k in self.komponen_handling) / ton_jam if ton_jam else 0.0
+
+    @property
+    def kemasan_efektif(self) -> float:
+        """Rp/ton garam: Σ jumlah per ton × harga komponen aktif; tanpa komponen = `kemasan_rp_ton`."""
+        if not self.komponen_kemasan:
+            return self.kemasan_rp_ton
+        return sum(k.nilai for k in self.komponen_kemasan)
+
+    @property
+    def prediksi_epc(self) -> tuple[float, float]:
+        """(USD, Rp juta) — six-tenths rule × eskalasi ke tahun bangun (informasi, seperti Excel)."""
+        kap = self.kapasitas_garam_efektif
+        acuan = self.epc_kap_acuan or kap
+        skala = (kap / acuan) ** self.epc_eksponen if acuan > 0 and kap > 0 else 1.0
+        usd = self.epc_ref_usd * skala * (1 + self.epc_eskalasi) ** (self.epc_tahun_bangun - self.epc_tahun_dasar)
+        return usd, usd * self.kurs_usd / 1e6
+
     def salin(self, **ubah) -> "AsumsiFS":
         baru = copy.deepcopy(self)
         for k, v in ubah.items():
@@ -238,6 +298,8 @@ class AsumsiFS:
             "organisasi": Jabatan,
             "rincian_capex": PosRincian,
             "rincian_pra": PosRincian,
+            "komponen_handling": KomponenBiaya,
+            "komponen_kemasan": KomponenBiaya,
         }
         for k, kls in sub.items():
             if k in d:
@@ -403,9 +465,10 @@ def _item_transport(it: ItemPerTon) -> bool:
 
 def per_ton_dipakai(a: AsumsiFS) -> list[ItemPerTon]:
     """Item biaya per ton yang dihitung (item transport Lampiran gugur bila rute aktif & menggantikan)."""
+    pakai = [i for i in a.per_ton if i.aktif]
     if a.rute_transport and a.transport_ganti_lampiran:
-        return [i for i in a.per_ton if not _item_transport(i)]
-    return list(a.per_ton)
+        return [i for i in pakai if not _item_transport(i)]
+    return pakai
 
 
 def rincian_startup(a: AsumsiFS) -> dict[str, float]:
@@ -515,15 +578,17 @@ def hitung_fs(a: AsumsiFS) -> HasilFS:
     distribusi = [sum(v[t] for v in var_dist.values()) for t in T]
     beli = [sum(v[t] for v in beli_item.values()) for t in T]
 
-    handling = [a.handling_rp_ton / 1e6 * produksi[t] for t in T]
-    kemasan = [a.kemasan_rp_ton / 1e6 * produksi[t] for t in T]
+    handling = [a.handling_efektif / 1e6 * produksi[t] for t in T]
+    kemasan = [a.kemasan_efektif / 1e6 * produksi[t] for t in T]
 
     gaji0 = a.total_gaji
     tk = [gaji0 * _idx(a.eskalasi_gaji, t) if aktif[t] else 0.0 for t in T]
     overhead = [tk[t] * a.overhead_tk for t in T]
     rm = [a.rm_pct * epc if aktif[t] else 0.0 for t in T]
     tetap_item = {
-        _kunci_unik(it, kunci_tetap): [it.rp_juta * _idx(it.eskalasi, t) if aktif[t] else 0.0 for t in T] for it in a.tetap
+        _kunci_unik(it, kunci_tetap): [it.rp_juta * _idx(it.eskalasi, t) if aktif[t] else 0.0 for t in T]
+        for it in a.tetap
+        if it.aktif
     }
     tetap = [sum(v[t] for v in tetap_item.values()) for t in T]
     proses = [biaya_proses * pg.utilisasi if aktif[t] else 0.0 for t in T]

@@ -20,6 +20,8 @@ from core.fs_model import AsumsiFS, ItemKonsumsi, ItemPerTon, ItemTetap, Jabatan
 KELOMPOK_BOM = "Mechanical, Instrument, Electrical, Piping (BOM aplikasi)"
 # Kode Excel yang digantikan BOM: procurement & instalasi teknologi (T-P-xx, T-C-xx).
 POLA_TEKNOLOGI = re.compile(r"\[T-[PC]-\d+\]")
+# Item variabel Lampiran 1 yang tetap dipakai V2-BOM (tidak ada di BOM).
+POLA_NON_BOM = re.compile(r"bagging|transport", re.I)
 # Alokasi biaya non-teknologi bila tidak ada Excel (× CAPEX teknologi BOM) — ASUMSI kelas studi.
 ALOKASI_UMUM = (
     ("I. General", "Project Management Team (PMT)", 0.05),
@@ -164,7 +166,7 @@ def asumsi_v2_bom(dasar: AsumsiFS, hb, nama: str = "Versi 2 – BOM") -> AsumsiF
     a.konsumsi = konsumsi
 
     # Lampiran Excel yang tidak ada di BOM: bagging & warehousing, transport ke pelanggan.
-    a.per_ton = [copy.deepcopy(i) for i in dasar.per_ton if re.search(r"bagging|transport", i.kelompok or i.nama, re.I)]
+    a.per_ton = [copy.deepcopy(i) for i in dasar.per_ton if POLA_NON_BOM.search(i.kelompok or i.nama)]
 
     # ---------------- Biaya tetap teknologi dari BOM
     peta_esk = {

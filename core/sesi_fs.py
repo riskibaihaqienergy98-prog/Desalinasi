@@ -164,6 +164,11 @@ def _rantai_hasil(sk: dict | None):
     return label, r, rantai["skenario"].ekonomi.jam_operasi
 
 
+def v2_pakai_bom() -> bool:
+    """True bila skenario aktif punya hasil simulasi sukses (Versi 2 memakai BOM)."""
+    return _rantai_hasil(skenario_aktif())[1] is not None
+
+
 def hasil_bom(sk: dict | None, kapasitas_t: float):
     """HasilBOM pada kapasitas FS dari hasil simulasi skenario (parameter & harga BOM dari tab BOM)."""
     label, r, jam = _rantai_hasil(sk)

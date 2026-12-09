@@ -55,6 +55,15 @@ def test_langkah_fs_terbuka_dengan_asumsi_umum(nama):
     assert not any("Belum diisi" in h.proto.body for h in at.get("html"))
 
 
+
+@pytest.mark.parametrize("nama", ["produk", "capex", "opex"])
+def test_produk_capex_opex_input_lalu_hasil(nama):
+    """Halaman Produk/CAPEX/OPEX tersusun: bagian INPUT di atas, bagian HASIL di bawah."""
+    at = _masuk_fs(f"halaman/fs/{nama}.py")
+    assert not at.exception, at.exception
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert 0 <= html.index(">INPUT<") < html.index(">HASIL<")
+
 def test_alur_fs_jalankan_laporan_asumsi():
     """Langkah 7: Jalankan FS (V1 asumsi umum) → indikator & pivot; langkah 8 laporan + PDF; langkah 9 unduh JSON."""
     at = _masuk_fs("halaman/fs/fs_sensitivitas.py")
