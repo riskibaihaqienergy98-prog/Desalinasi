@@ -1,0 +1,605 @@
+{
+ "sumber": "Desember 26-kertas kerja ACWA manyar NBO.xlsx — sheet Panduan NPV-IRR-PP",
+ "umum": {
+  "umur": 25,
+  "metode_wacc": 1,
+  "f_harga_salt": 1.0,
+  "f_harga_air": 1.0,
+  "f_pendapatan": 1.0,
+  "f_utilisasi": 1.0,
+  "f_listrik": 1.0,
+  "f_investasi": 1.0
+ },
+ "investasi": {
+  "referensi_usd": 475000000.0,
+  "kurs": 17500.0,
+  "kurs_rmb": 2679.7,
+  "epc": [
+   {
+    "nama": "Machinery & Equipment",
+    "kelompok": "I. Project cost",
+    "konstruksi": 78769069.4224178,
+    "peralatan": 310584744.462066,
+    "instalasi": 77646186.1155164,
+    "masuk": 0
+   },
+   {
+    "nama": "Electrical & Instrumentation",
+    "kelompok": "I. Project cost",
+    "konstruksi": 84866896.5517241,
+    "peralatan": 33379310.3448276,
+    "instalasi": 2753793.1034482,
+    "masuk": 0
+   },
+   {
+    "nama": "Utilities & Support Systems",
+    "kelompok": "I. Project cost",
+    "konstruksi": 6215538.84711779,
+    "peralatan": 25203007.518797,
+    "instalasi": 16581453.6340852,
+    "masuk": 0
+   },
+   {
+    "nama": "Heavy Equipment Required",
+    "kelompok": "I. Project cost",
+    "konstruksi": 0.0,
+    "peralatan": 34000000.0,
+    "instalasi": 0.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Pre-Construction Costs",
+    "kelompok": "II. Other work & cost",
+    "konstruksi": 0.0,
+    "peralatan": 0.0,
+    "instalasi": 32000000.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Construction: Civil Works Component",
+    "kelompok": "II. Other work & cost",
+    "konstruksi": 0.0,
+    "peralatan": 0.0,
+    "instalasi": 237000000.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Construction: Engineering Component",
+    "kelompok": "II. Other work & cost",
+    "konstruksi": 0.0,
+    "peralatan": 0.0,
+    "instalasi": 10000000.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Contingency sum / engineering component",
+    "kelompok": "III. Contingency",
+    "konstruksi": 0.0,
+    "peralatan": 0.0,
+    "instalasi": 10000000.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Spare part 2 tahun",
+    "kelompok": "Tambahan",
+    "konstruksi": 0.0,
+    "peralatan": 0.0,
+    "instalasi": 23000000.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Penggantian membran (per 3 tahun)",
+    "kelompok": "Tambahan",
+    "konstruksi": 0.0,
+    "peralatan": 0.0,
+    "instalasi": 20000000.0,
+    "masuk": 0
+   }
+  ],
+  "lahan": 0.0,
+  "konsultan": [
+   {
+    "nama": "Feasibility Study (FS)",
+    "nilai": 0.0
+   },
+   {
+    "nama": "IPR",
+    "nilai": 0.0
+   },
+   {
+    "nama": "UKL-UPL",
+    "nilai": 0.0
+   },
+   {
+    "nama": "IMB & TDG",
+    "nilai": 0.0
+   },
+   {
+    "nama": "Andalalin",
+    "nilai": 0.0
+   },
+   {
+    "nama": "Marka lalu lintas",
+    "nilai": 0.0
+   },
+   {
+    "nama": "IUI",
+    "nilai": 0.0
+   },
+   {
+    "nama": "ISO 9001:2018",
+    "nilai": 0.0
+   },
+   {
+    "nama": "ISO 22000:2015",
+    "nilai": 0.0
+   },
+   {
+    "nama": "MD BPOM",
+    "nilai": 0.0
+   },
+   {
+    "nama": "SNI Baristan",
+    "nilai": 0.0
+   },
+   {
+    "nama": "Halal",
+    "nilai": 0.0
+   },
+   {
+    "nama": "Biaya lingkungan dll",
+    "nilai": 0.0
+   },
+   {
+    "nama": "Jasa konsultan (lump sum)",
+    "nilai": 100000.0
+   }
+  ],
+  "hari_startup": 30.0,
+  "occ": [
+   {
+    "nama": "Project Manager",
+    "orang": 1.0,
+    "honor": 2000000.0,
+    "bulan": 18.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Wakil PM",
+    "orang": 1.0,
+    "honor": 1500000.0,
+    "bulan": 18.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Admin",
+    "orang": 1.0,
+    "honor": 1000000.0,
+    "bulan": 18.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Mechanical Engineer",
+    "orang": 2.0,
+    "honor": 1000000.0,
+    "bulan": 18.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Process Engineer",
+    "orang": 2.0,
+    "honor": 1000000.0,
+    "bulan": 18.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Civil Engineer",
+    "orang": 2.0,
+    "honor": 1000000.0,
+    "bulan": 18.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Electrical Engineer",
+    "orang": 2.0,
+    "honor": 1000000.0,
+    "bulan": 18.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Quality Engineer",
+    "orang": 1.0,
+    "honor": 1000000.0,
+    "bulan": 18.0,
+    "masuk": 0
+   },
+   {
+    "nama": "Driver",
+    "orang": 1.0,
+    "honor": 500000.0,
+    "bulan": 18.0,
+    "masuk": 0
+   }
+  ],
+  "biaya_dinas": 148000000.0,
+  "biaya_dinas_masuk": 0,
+  "ppn": 0.0,
+  "idc": 0.0,
+  "porsi_ki": 0.8,
+  "bunga_ki": 0.06,
+  "tenor_ki": 6,
+  "porsi_kmk": 0.3,
+  "bunga_kmk": 0.085,
+  "tenor_kmk": 6
+ },
+ "produksi": {
+  "hari_setahun": 365.0,
+  "libur": 0.0,
+  "minggu": 0.0,
+  "sabtu": 0.0,
+  "downtime_jam": 2.0,
+  "laju_salt": 62.5,
+  "jam_per_hari": 24.0,
+  "tambahan_jam": 80.0,
+  "oee": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "laju_air": 3200.0,
+  "hari_operasi": 330.0,
+  "utilisasi": 1.0,
+  "harga_salt": 3.2375,
+  "eskalasi_salt": 0.0,
+  "harga_air": 0.014175,
+  "eskalasi_air": 0.0,
+  "hari_persediaan_produk": 10.0,
+  "hari_piutang_salt": 0.0,
+  "hari_piutang_air": 0.0,
+  "hari_kas_minimum": 15.0
+ },
+ "bahan": [
+  {
+   "nama": "Air laut",
+   "satuan": "m3",
+   "konsumsi": 55.0,
+   "harga": 0.0005,
+   "eskalasi": 0.001,
+   "eskalasi_sd": 25,
+   "hari_persediaan": 0.0,
+   "hari_uang_muka": 0.0,
+   "hari_utang": 0.0,
+   "rumus_konsumsi": null,
+   "rumus_harga": null
+  },
+  {
+   "nama": "Vapour / steam",
+   "satuan": "ton",
+   "konsumsi": 0.11,
+   "harga": 0.005,
+   "eskalasi": 0.007,
+   "eskalasi_sd": 2,
+   "hari_persediaan": 0.0,
+   "hari_uang_muka": 0.0,
+   "hari_utang": 0.0,
+   "rumus_konsumsi": null,
+   "rumus_harga": null
+  },
+  {
+   "nama": "CNG",
+   "satuan": "mmbtu",
+   "konsumsi": 0.2,
+   "harga": 0.175,
+   "eskalasi": 0.002,
+   "eskalasi_sd": 25,
+   "hari_persediaan": 0.0,
+   "hari_uang_muka": 0.0,
+   "hari_utang": 0.0,
+   "rumus_konsumsi": null,
+   "rumus_harga": "=E203"
+  },
+  {
+   "nama": "Listrik",
+   "satuan": "kWh",
+   "konsumsi": 176.0,
+   "harga": 0.001467,
+   "eskalasi": 0.001,
+   "eskalasi_sd": 25,
+   "hari_persediaan": 0.0,
+   "hari_uang_muka": 0.0,
+   "hari_utang": 0.0,
+   "rumus_konsumsi": "=E197",
+   "rumus_harga": null
+  },
+  {
+   "nama": "Make up water",
+   "satuan": "m3",
+   "konsumsi": 0.03,
+   "harga": 0.0001005,
+   "eskalasi": 0.007,
+   "eskalasi_sd": 25,
+   "hari_persediaan": 0.0,
+   "hari_uang_muka": 0.0,
+   "hari_utang": 0.0,
+   "rumus_konsumsi": null,
+   "rumus_harga": null
+  },
+  {
+   "nama": "Packing bag",
+   "satuan": "pcs",
+   "konsumsi": 25.0,
+   "harga": 0.0038,
+   "eskalasi": 0.005,
+   "eskalasi_sd": 25,
+   "hari_persediaan": 15.0,
+   "hari_uang_muka": 0.0,
+   "hari_utang": 0.0,
+   "rumus_konsumsi": null,
+   "rumus_harga": null
+  },
+  {
+   "nama": "Na2SO4",
+   "satuan": "kg",
+   "konsumsi": 16.0,
+   "harga": 0.007,
+   "eskalasi": 0.005,
+   "eskalasi_sd": 2,
+   "hari_persediaan": 15.0,
+   "hari_uang_muka": 0.0,
+   "hari_utang": 0.0,
+   "rumus_konsumsi": null,
+   "rumus_harga": null
+  },
+  {
+   "nama": "32% NaOH",
+   "satuan": "kg",
+   "konsumsi": 0.5,
+   "harga": 0.02,
+   "eskalasi": 0.005,
+   "eskalasi_sd": 2,
+   "hari_persediaan": 15.0,
+   "hari_uang_muka": 0.0,
+   "hari_utang": 0.0,
+   "rumus_konsumsi": null,
+   "rumus_harga": null
+  },
+  {
+   "nama": "30% HCl",
+   "satuan": "kg",
+   "konsumsi": 0.5,
+   "harga": 0.025,
+   "eskalasi": 0.005,
+   "eskalasi_sd": 2,
+   "hari_persediaan": 15.0,
+   "hari_uang_muka": 0.0,
+   "hari_utang": 0.0,
+   "rumus_konsumsi": null,
+   "rumus_harga": null
+  }
+ ],
+ "energi": {
+  "gas_m3_jam": 115.0,
+  "konversi_gas": 27.0,
+  "daya_kw": 11000.0,
+  "steam_ref": 30000.0,
+  "produksi_ref": 500000.0,
+  "harga_gas_usd": 10.0
+ },
+ "biaya_lain": {
+  "organisasi": [
+   {
+    "jabatan": "Direksi",
+    "status": "Organik",
+    "orang": 2.0,
+    "gaji": 50000000.0,
+    "kali": 15.5,
+    "dihitung": 0
+   },
+   {
+    "jabatan": "Kepala divisi",
+    "status": "Organik",
+    "orang": 4.0,
+    "gaji": 25000000.0,
+    "kali": 15.5,
+    "dihitung": 0
+   },
+   {
+    "jabatan": "Manager",
+    "status": "Organik",
+    "orang": 8.0,
+    "gaji": 16000000.0,
+    "kali": 15.5,
+    "dihitung": 1
+   },
+   {
+    "jabatan": "Supervisor (SPV)",
+    "status": "Organik",
+    "orang": 16.0,
+    "gaji": 10000000.0,
+    "kali": 15.5,
+    "dihitung": 1
+   },
+   {
+    "jabatan": "Staff II",
+    "status": "Organik",
+    "orang": 0.0,
+    "gaji": 8019247.0,
+    "kali": 15.5,
+    "dihitung": 1
+   },
+   {
+    "jabatan": "Staff I",
+    "status": "Organik",
+    "orang": 0.0,
+    "gaji": 7151927.0,
+    "kali": 15.5,
+    "dihitung": 1
+   },
+   {
+    "jabatan": "Staff",
+    "status": "PKWT",
+    "orang": 40.0,
+    "gaji": 5500000.0,
+    "kali": 15.5,
+    "dihitung": 1
+   },
+   {
+    "jabatan": "Helper",
+    "status": "Harian",
+    "orang": 116.0,
+    "gaji": 5000000.0,
+    "kali": 13.0,
+    "dihitung": 1
+   }
+  ],
+  "handling": [
+   {
+    "nama": "Wheel loader",
+    "liter_jam": 7.0,
+    "harga": 13000.0,
+    "dipakai": 1
+   },
+   {
+    "nama": "Forklift",
+    "liter_jam": 3.0,
+    "harga": 13000.0,
+    "dipakai": 1
+   },
+   {
+    "nama": "Biaya perawatan alat",
+    "liter_jam": 1.0,
+    "harga": 30000.0,
+    "dipakai": 0
+   }
+  ],
+  "kemasan": [
+   {
+    "nama": "Karung",
+    "jumlah": 20.0,
+    "harga": 3350.0
+   },
+   {
+    "nama": "Benang",
+    "jumlah": 1.0,
+    "harga": 2500.0
+   },
+   {
+    "nama": "Palet",
+    "jumlah": 0.6666667,
+    "harga": 100000.0
+   }
+  ],
+  "kemasan_dipakai": 0,
+  "eskalasi_gaji": 0.05,
+  "overhead_tk": 0.2,
+  "rm_pct": 0.04,
+  "asuransi_pct": 0.002,
+  "pemasaran_pct": 0.03,
+  "admin_pct": 0.1
+ },
+ "pajak_wacc": {
+  "pajak": 0.22,
+  "umur_depresiasi": 25,
+  "umur_amortisasi": 25,
+  "wacc_ketik": 0.0973,
+  "kd": 0.1,
+  "porsi_utang": 0.8,
+  "rf": 0.05,
+  "beta": 1.1,
+  "mrp": 0.06
+ },
+ "pil2": {
+  "alur": 1,
+  "kapasitas_salt": null,
+  "eksponen_sipil": 0.65,
+  "eksponen_tk": 0.25,
+  "kurs_usd": null,
+  "kurs_rmb": null,
+  "pos_tetap": {
+   "Project Management Team": 50000000000,
+   "Civil, Structure, Architectural (Building)": 16750000000,
+   "Site Preparation": 101680000000,
+   "Civil Pond & Foundation Work": 242346650000,
+   "Structure & Architectural Work (Building)": 162925000000,
+   "Fencing Work": 5609000000,
+   "Road & Pavement Work": 124358000000,
+   "Drainage Work": 20033000000
+  },
+  "konsultan": [
+   {
+    "nama": "Feasibility Study (FS)",
+    "nilai": 0.0
+   },
+   {
+    "nama": "IPR",
+    "nilai": 0.0
+   },
+   {
+    "nama": "UKL-UPL",
+    "nilai": 0.0
+   },
+   {
+    "nama": "IMB & TDG",
+    "nilai": 0.0
+   },
+   {
+    "nama": "Andalalin",
+    "nilai": 0.0
+   },
+   {
+    "nama": "Marka lalu lintas",
+    "nilai": 0.0
+   },
+   {
+    "nama": "IUI",
+    "nilai": 0.0
+   },
+   {
+    "nama": "ISO 9001:2018",
+    "nilai": 0.0
+   },
+   {
+    "nama": "ISO 22000:2015",
+    "nilai": 0.0
+   },
+   {
+    "nama": "MD BPOM",
+    "nilai": 0.0
+   },
+   {
+    "nama": "SNI Baristan",
+    "nilai": 0.0
+   },
+   {
+    "nama": "Halal",
+    "nilai": 0.0
+   },
+   {
+    "nama": "Biaya lingkungan dll",
+    "nilai": 0.0
+   },
+   {
+    "nama": "Jasa konsultan (lump sum)",
+    "nilai": 100000.0
+   }
+  ],
+  "bahan_bom": {
+   "eskalasi": 0.005,
+   "eskalasi_sd": 2,
+   "hari_persediaan": 15.0,
+   "hari_uang_muka": 0.0,
+   "hari_utang": 0.0
+  },
+  "konversi_gas": 27.0,
+  "rm_manual": 0.016,
+  "pilihan_rm": 1,
+  "pola_membran": 1,
+  "umur_membran": [
+   5,
+   5,
+   7
+  ],
+  "pilihan_instalasi": 1,
+  "faktor_instalasi_manual": 2.0
+ }
+}

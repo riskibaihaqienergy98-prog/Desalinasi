@@ -250,7 +250,7 @@ class ParameterBOM:
     pemeliharaan: float = 0.02        # × CAPEX equipment per tahun
     asuransi: float = 0.005           # × CAPEX total per tahun
     lab_lain: float = 0.001           # × CAPEX total per tahun
-    overhead: float = 0.10            # × pemeliharaan (overhead tenaga kerja dihitung di FS)
+    overhead: float = 0.10            # × pemeliharaan (overhead tenaga kerja di luar BOM)
     siklus_cip_thn: float = 4.0
     ganti_cartridge_thn: float = 4.0
     umur_uf_thn: float = 7.0
@@ -772,13 +772,13 @@ def hitung_bom(r: rn.HasilRantai, kapasitas_t: float, jam: float, p: ParameterBO
         hb.opex.append(BarisOpex("Tetap", "Cartridge filter", "Penggantian cartridge filter",
                                  n_cart * p.ganti_cartridge_thn * b.rp("cartridge"),
                                  f"{n_cart:,} cartridge × {p.ganti_cartridge_thn:g}×/tahun (ASUMSI)".replace(",", "."), "cartridge"))
-    # Tenaga kerja (operator & staf) TIDAK dihitung di BOM: biaya pegawai memakai struktur organisasi FS (langkah 5).
+    # Tenaga kerja (operator & staf) TIDAK dihitung di BOM: biaya pegawai dihitung di luar BOM.
     hb.opex.append(BarisOpex("Tetap", "Lain-lain", "Uji laboratorium & lain-lain", p.lab_lain * capex_total,
                              f"{_pct(p.lab_lain)} × CAPEX (ASUMSI)", None))
     hb.opex.append(BarisOpex("Tetap", "Asuransi", "Asuransi aset", p.asuransi * capex_total, f"{_pct(p.asuransi)} × CAPEX (ASUMSI)",
                              None))
     hb.opex.append(BarisOpex("Tetap", "Overhead", "Overhead pabrik", p.overhead * pemeliharaan,
-                             f"{_pct(p.overhead, 0)} × pemeliharaan (ASUMSI; overhead tenaga kerja di FS langkah 5)", None))
+                             f"{_pct(p.overhead, 0)} × pemeliharaan (ASUMSI; overhead tenaga kerja di luar BOM)", None))
     hb.crf = suku_bunga * (1 + suku_bunga) ** umur / ((1 + suku_bunga) ** umur - 1) if suku_bunga > 0 else 1 / umur
     hb.validasi = validasi(r, hb, jam)
     return hb

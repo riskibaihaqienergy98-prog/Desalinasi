@@ -20,6 +20,6 @@ hasil/
 .DS_Store
 Thumbs.db
 
-# Kertas kerja Excel FS milik pengguna (data perusahaan): diunggah di aplikasi, jangan di-commit
-Kertas*Kerja*.xlsx
+# Kertas kerja Excel milik pengguna (data perusahaan): jangan di-commit
+*[Kk]ertas*[Kk]erja*.xlsx
 *.xlsm

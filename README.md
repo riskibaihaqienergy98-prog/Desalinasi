@@ -4,33 +4,26 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **1.8.3**
+> Versi **2.0.0**
 
 ## Fitur
 
-Navigasi mengikuti alur **Feasibility Study 9 langkah** di sidebar (Pasar · Produk · Teknologi & Kapasitas · CAPEX ·
-OPEX · Modal kerja & Pendanaan · FS & Sensitivitas · Laporan · Asumsi) dengan titik status tiap langkah. Sistem
-simulasi berada di **langkah 3 · Teknologi & Kapasitas** (wajib membuat skenario FS bernama sebelum simulasi);
-langkah 1 · Pasar masih kosong.
-
-**Modul studi kelayakan (v1.8.0).** Kertas kerja Excel FS diunggah di aplikasi (langkah 2 atau 9) dan hanya dibaca di
-sesi — tidak disimpan di repo/server; tanpa Excel dipakai asumsi umum. Mesin `core/fs_model.py` mereplikasi rumus Excel
-(laba rugi, HPP dengan persediaan, kredit investasi & KMK triwulanan, modal kerja, depresiasi/amortisasi, FCF, NPV
-pada WACC, IRR, payback) dan tervalidasi terhadap sheet OUTPUT & SENSITIVITAS. **Versi 1** memakai CAPEX/OPEX Excel;
-**Versi 2** mengganti pos teknologi (Mechanical, Instrument, Electrical, Piping) dan utilitas/kimia dengan BOM hasil
-simulasi, sedangkan pos non-BOM (PMT, sipil, gudang, kemasan, bagging, transport) tetap dari Excel dan diskalakan dari tabel
-referensi (kapasitas referensi × eksponen). Engineering MIEP mengikuti rasio Excel terhadap CAPEX BOM; working capital
-mengikuti rumus Excel (modal kerja tahun 1 + bahan baku & utilitas N hari − losses). Langkah 2 · Produk berupa katalog
-(existing, trending, mineral & air laut, custom) dengan harga lokal/impor, matriks spesifikasi standar & offtaker,
-dan produk custom; harga katalog bawaan adalah ilustrasi. Langkah 7 berisi
-pivot sensitivitas dua arah (harga produk A × B, atau produktivitas × harga) dan perbandingan skenario × versi;
-langkah 8 menyusun laporan FS (PDF/Markdown) dengan kesimpulan LAYAK/TIDAK LAYAK. Tampilan memakai design tokens di `core/ui.py` (lihat `docs/DESIGN_REFERENCE.md`).
+Navigasi mengikuti alur **Feasibility Study 9 langkah** di sidebar. Langkah 3 · Teknologi & Kapasitas menjalankan
+simulasi WaterTAP (buat skenario bernama sebelum simulasi). Langkah 1–2 dan 4–9 (Pasar, Produk, CAPEX, OPEX,
+Pendanaan, FS, Laporan, Asumsi) memakai mesin kertas kerja **Desember 26** yang tervalidasi sama dengan Excel
+(selisih relatif ≤ 1e-9). CAPEX, OPEX, dan Pendanaan punya **Versi 1 · Referensi** dan **Versi 2 · WaterTAP BOM**
+(alur 1 LSRRO atau alur 2 OARO). Isian bawaan = nilai Excel; tombol *Reset ke nilai Excel* mengembalikannya. Tampilan memakai design tokens di `core/ui.py` (lihat
+`docs/DESIGN_REFERENCE.md`).
 
 | Halaman | Isi |
 |---|---|
 | **Panduan & status sistem** | Cara memakai, status solver, versi komponen, peta jalan. |
 | **Simulasi rantai proses** (langkah 3) | Rantai air laut → … → NaCl dengan **urutan tahap bebas**: setiap posisi boleh diisi model apa pun, tahap bisa ditambah, dihapus, dan digeser (maks. 15). Bawaan 9 tahap: koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge → NF → SWRO → LSRRO → MVC → kristalisasi. Satu posisi boleh berisi lebih dari satu model untuk dibandingkan (maks. 8 skenario); pilih satu skenario untuk detail, laporan PDF, dan Excel. |
 | **BOM — Estimasi CAPEX dan OPEX Resmi** (tab di Simulasi) | Dari hasil simulasi: bahan kimia yang dibutuhkan (dosis model WaterTAP atau ASUMSI manual DuPont), pemakaian bahan baku, utilitas & consumable per teknologi, daftar equipment & membran (elemen, vessel, modul UF, cartridge), fasilitas plant (intake, outfall, tangki, gudang, pengantongan), dan tabel OPEX format referensi (commissioning tahun pertama, biaya variabel, biaya tetap, Rp/t & Rp/kg). Kapasitas 100–500 ribu t/tahun dihitung bersamaan (train dibulatkan ke atas, skala ekonomi fasilitas). Setiap harga punya sumber & tautan; harga dapat diganti penawaran vendor dan diunduh sebagai Excel. |
+| **Pasar · Produk** (langkah 1–2) | Ukuran pasar, eskalasi harga, utilisasi, offtaker; katalog produk (garam NaCl & air tawar dari kertas kerja, produk lain sebagai ilustrasi) dengan cek kapasitas dan pendapatan per tahun. |
+| **CAPEX · OPEX · Pendanaan** (langkah 4–6) | Versi 1 · Referensi dan Versi 2 · WaterTAP BOM (Detail BOM Desember 26, alur 1 LSRRO / alur 2 OARO, 6 opsi faktor instalasi, 3 opsi R&M, pola umur membran per jenis / rata-rata); kolom Custom untuk timpa pos; pinjaman, WACC, modal kerja, tabel 25 tahun, DSCR. |
+| **FS & Sensitivitas** (langkah 7) | NPV, IRR, payback Versi 1 vs Versi 2, arus kas kumulatif, tornado, titik impas harga garam, heatmap dua arah, slider WACC. |
+| **Laporan · Asumsi** (langkah 8–9) | Unduh Excel/JSON FS, pratinjau laporan; simpan/muat skenario JSON, asumsi global, faktor sensitivitas, audit koreksi model. |
 | **Sensitivitas proses** (langkah 3) | Parameter sweep 1D/2D dan grafik tornado untuk skenario terpilih. |
 | **Model tunggal** (langkah 3) | Menjalankan satu flowsheet WaterTAP (12 flowsheet resmi + Crystallizer + MD) dengan input yang sama seperti aplikasi resmi WaterTAP; termasuk parameter sweep. |
 | **Metodologi** | Model, asumsi, rumus, validasi, batasan, dan referensi — siap dikutip untuk laporan. |
@@ -65,7 +58,7 @@ jumlah, harga model WaterTAP vs harga pasar) dan sumber harga bertautan.
 ## Cara memakai (singkat)
 
 1. Masuk dengan password.
-2. Halaman awal = langkah **3 · Teknologi & Kapasitas → Simulasi rantai proses** (buat skenario FS dulu); preset **Skema 3 · 9 tahap dengan pretreatment (default)** sudah termuat (data ion air
+2. Halaman awal = langkah **3 · Teknologi & Kapasitas → Simulasi rantai proses** (buat skenario dulu); preset **Skema 3 · 9 tahap dengan pretreatment (default)** sudah termuat (data ion air
    laut lokasi; TSS 20 mg/L ASUMSI). Preset *5 tahap tanpa pretreatment* (susunan v1.0–v1.2) juga tersedia.
 3. Atur urutan di tab **Susunan & parameter** (ganti model, ↑/↓ geser, ✕ hapus, *Tambah tahap* di posisi tertentu;
    pilih tahap di bagian *Parameter tahap* untuk mengisi inputnya, tampilan *Ringkas* atau *Lengkap*), lalu periksa
@@ -117,7 +110,7 @@ dibuka — buka beberapa menit sebelum presentasi.
 ```
 app.py                 file utama Streamlit (login + navigasi)
 halaman/               halaman aplikasi (beranda, rantai, analisis, model_tunggal, metodologi, uji_ro)
-halaman/fs/            langkah FS yang belum aktif (produk & pasar, CAPEX, OPEX, pendanaan, hasil FS, sensitivitas, laporan)
+halaman/fs/            halaman langkah studi kelayakan (pembungkus tipis core/fs_hal_*.py)
 docs/DESIGN_REFERENCE.md  referensi UI (tokens, tipografi, komponen)
 core/
   ui.py                design system: tokens, CSS, kartu, KPI tile, badge, banner, sidebar stepper
@@ -126,6 +119,10 @@ core/
   sweep.py             skenario, warm start, parameter sweep, tornado
   laporan.py           laporan PDF "Desalination Plant Result"
   excel_perhitungan.py Excel perhitungan equipment (rumus hidup + pembanding WaterTAP)
+  fs_lini.py, fs_desember.py  mesin FS kertas kerja Desember 26 (lini masa, langkah 1–6, pil 1 & pil 2)
+  bom_desember.py      Detail BOM CAPEX/OPEX Desember 26 (alur 1 LSRRO, alur 2 OARO)
+  fs_hitung.py         hitung FS + override, tornado, titik impas, dua arah, DSCR
+  fs_sesi.py, fs_hal_a/b/c.py, fs_produk_katalog.py  status sesi & halaman langkah FS
   bom.py               BOM: daftar harga bersumber, kebutuhan kimia/utilitas, CAPEX & OPEX per kapasitas
   bom_ui.py            tab "BOM (Estimasi CAPEX dan OPEX Resmi)"
   detail_model.py      nilai model WaterTAP per tahap untuk Excel

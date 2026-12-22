@@ -16,8 +16,8 @@ import streamlit as st
 
 from core import flowsheet_ui as fu
 from core import rantai as rn
-from core import sesi_fs as sfs
 from core import sesi_rantai as sr
+from core import skenario as skn
 from core import ui
 from core.ekonomi import ParameterEkonomi, hitung_plant
 from core.form_input import form_input, form_opsi
@@ -82,34 +82,33 @@ if not status_solver().tersedia:
     st.error("Solver IPOPT belum tersedia. Buka **Panduan & status sistem** untuk melihat log.")
     st.stop()
 
-# ------------------------------------------------------------------ skenario FS (wajib sebelum simulasi)
-fs = sfs.keadaan()
-with ui.kartu("skenario-fs"):
-    ui.judul_kartu("Skenario FS", f"aktif: {fs['aktif']}" if fs["aktif"] else "belum ada skenario",
-                   "Beri nama skenario sebelum menjalankan simulasi. Setiap skenario menyimpan konfigurasi rantai, hasil "
-                   "simulasi (BOM untuk Versi 2), dan input FS langkah 2 & 4–6, sehingga dapat dibuka kembali dan "
-                   "dibandingkan di langkah 7. Skenario baru menyalin konfigurasi skenario aktif.")
+# ------------------------------------------------------------------ skenario (wajib sebelum simulasi)
+sken = skn.keadaan()
+with ui.kartu("skenario"):
+    ui.judul_kartu("Skenario", f"aktif: {sken['aktif']}" if sken["aktif"] else "belum ada skenario",
+                   "Beri nama skenario sebelum menjalankan simulasi. Setiap skenario menyimpan konfigurasi rantai dan "
+                   "hasil simulasinya, sehingga dapat dibuka kembali. Skenario baru menyalin konfigurasi skenario aktif.")
     c1, c2, c3, c4, c5 = st.columns([1.5, 0.9, 1.5, 0.6, 0.6], vertical_alignment="bottom")
-    usul = f"Skenario {len(fs['skenario']) + 1}"
-    nama_baru = c1.text_input("Nama skenario baru", key="fs_nama_baru", placeholder=usul)
-    if c2.button("Buat skenario", icon=":material/add:", width="stretch", key="fs_buat",
-                 type="secondary" if fs["skenario"] else "primary"):
+    usul = f"Skenario {len(sken['skenario']) + 1}"
+    nama_baru = c1.text_input("Nama skenario baru", key="sken_nama_baru", placeholder=usul)
+    if c2.button("Buat skenario", icon=":material/add:", width="stretch", key="sken_buat",
+                 type="secondary" if sken["skenario"] else "primary"):
         try:
-            sfs.buat_skenario(nama_baru or usul)
+            skn.buat_skenario(nama_baru or usul)
         except ValueError as exc:
             st.error(str(exc))
         else:
             st.rerun()
-    if fs["skenario"]:
-        daftar = list(fs["skenario"])
-        pilih = c3.selectbox("Skenario tersimpan", daftar, index=daftar.index(fs["aktif"]) if fs["aktif"] in daftar else 0,
-                             key="fs_pilih_skenario",
-                             format_func=lambda n: f"{n} · {fs['skenario'][n]['dibuat']}")
-        if c4.button("Buka", key="fs_buka", width="stretch", disabled=pilih == fs["aktif"]):
-            sfs.buka_skenario(pilih)
+    if sken["skenario"]:
+        daftar = list(sken["skenario"])
+        pilih = c3.selectbox("Skenario tersimpan", daftar, index=daftar.index(sken["aktif"]) if sken["aktif"] in daftar else 0,
+                             key="sken_pilih",
+                             format_func=lambda n: f"{n} · {sken['skenario'][n]['dibuat']}")
+        if c4.button("Buka", key="sken_buka", width="stretch", disabled=pilih == sken["aktif"]):
+            skn.buka_skenario(pilih)
             st.rerun()
-        if c5.button("Hapus", key="fs_hapus", width="stretch", help="Hapus skenario terpilih dari sesi"):
-            sfs.hapus_skenario(pilih)
+        if c5.button("Hapus", key="sken_hapus", width="stretch", help="Hapus skenario terpilih dari sesi"):
+            skn.hapus_skenario(pilih)
             st.rerun()
     else:
         c3.html(ui.badge("Simulasi terkunci sampai skenario dibuat", "warn"))
@@ -131,9 +130,9 @@ with aksi:
         if sk.deskripsi:
             st.caption(sk.deskripsi)
     jalan = a2.button("Jalankan simulasi" if len(kombinasi) == 1 else f"Jalankan {len(kombinasi)} skenario",
-                      type="primary", icon=":material/play_arrow:", disabled=terlalu_banyak or kosong or not fs["skenario"],
+                      type="primary", icon=":material/play_arrow:", disabled=terlalu_banyak or kosong or not sken["skenario"],
                       width="stretch",
-                      help=("Buat skenario FS terlebih dahulu. " if not fs["skenario"] else "") + f"{len(s['tahap'])} tahap, {len(kombinasi)} skenario. Run pertama ±3–5 menit; run berikutnya "
+                      help=("Buat skenario terlebih dahulu. " if not sken["skenario"] else "") + f"{len(s['tahap'])} tahap, {len(kombinasi)} skenario. Run pertama ±3–5 menit; run berikutnya "
                            "lebih cepat (warm start).")
 
 area_run = st.container()

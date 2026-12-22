@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "1.8.3"
+VERSI_APLIKASI = "2.0.0"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -50,4 +50,10 @@ PETA_JALAN = [
          "disesuaikan); Mechanical/Instrument/Electrical/Piping dari BOM dengan detail teknologi, jumlah, harga & sumber; "
          "engineering MIEP = rasio Excel × CAPEX BOM; pra proyek BOM dijabarkan; working capital rumus Excel "
          "(1. ASUMSI B33) — v1.8.3", "selesai"),
+    (21, "Mesin studi kelayakan lama (replika rumus Excel, pembaca Excel, halaman produk/CAPEX/OPEX/pendanaan/FS/laporan/"
+         "asumsi) dilepas; simulasi, flowchart, BOM, dan laporan simulasi tetap — v1.9.0", "selesai"),
+    (22, "Studi kelayakan baru: mesin FS & BOM kertas kerja Desember 26 (tervalidasi sama dengan Excel, rel 1e-9, "
+         "termasuk 8 skenario what-if BOM); langkah 1–9 mengikuti mock-up (Pasar, Produk, CAPEX/OPEX/Pendanaan "
+         "Versi 1 Referensi & Versi 2 WaterTAP BOM, FS & sensitivitas, Laporan, Asumsi & audit); alur 1 LSRRO & "
+         "alur 2 OARO; isian bawaan = nilai Excel, tombol reset — v2.0.0", "selesai"),
 ]

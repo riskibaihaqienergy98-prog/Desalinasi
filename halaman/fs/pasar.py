@@ -1,4 +1,4 @@
-"""Langkah 1 · Pasar — belum aktif (isi analisis pasar akan ditambahkan kemudian)."""
-from core.ui import halaman_kosong
+"""Langkah 1 · Pasar."""
+from core import fs_hal_a
 
-halaman_kosong(1, "Pasar")
+fs_hal_a.pasar()

@@ -19,11 +19,10 @@ ui.kepala(
 )
 
 with ui.kartu("cara"):
-    ui.judul_kartu("Cara memakai", "alur Feasibility Study 9 langkah di sidebar")
+    ui.judul_kartu("Cara memakai", "yang aktif saat ini: langkah 3 · Teknologi & Kapasitas")
     st.markdown(
         """
-1. (Opsional) Unggah kertas kerja Excel FS di langkah **2 · Produk** atau **9 · Asumsi**; tanpa Excel dipakai asumsi umum.
-   Buka langkah **3 · Teknologi & Kapasitas → Simulasi rantai proses**, lalu **beri nama skenario FS** (wajib sebelum
+1. Buka langkah **3 · Teknologi & Kapasitas → Simulasi rantai proses**, lalu **beri nama skenario** (wajib sebelum
    simulasi). Preset 9 tahap sudah termuat. Atur urutan
    dan model di tab **Susunan & parameter**, lalu periksa umpan dan parameter ekonomi (nilai bertanda ASUMSI perlu
    diganti data terbaru).
@@ -34,9 +33,9 @@ with ui.kartu("cara"):
    OPEX per kapasitas (100–500 ribu t/tahun) lengkap dengan sumber harga.
 5. Unduh laporan PDF dan Excel perhitungan dari tab **Laporan & ekspor**.
 
-6. Lanjutkan langkah **4 CAPEX → 5 OPEX → 6 Modal kerja & Pendanaan** (Versi 1 = Excel, Versi 2 = BOM simulasi),
-   klik **Jalankan FS** di langkah **7** (NPV, IRR, payback, pivot sensitivitas, banding skenario), lalu unduh
-   laporan di langkah **8**; asumsi lengkap & simpan/muat skenario di langkah **9**. Langkah 1 · Pasar belum aktif.
+6. Langkah studi kelayakan di sidebar (Pasar, Produk, CAPEX, OPEX, Pendanaan, FS, Laporan, Asumsi) memakai kertas
+   kerja Desember 26. Isian bawaan = nilai Excel; ubah isian untuk uji skenario, tombol **Reset ke nilai Excel**
+   mengembalikannya. Versi 1 = referensi, Versi 2 = BOM WaterTAP.
 Untuk menjalankan satu model WaterTAP secara mandiri, gunakan **Model tunggal WaterTAP**; penjelasan model dan
 asumsi ada di **Metodologi**.
 """

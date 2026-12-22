@@ -42,7 +42,7 @@ def _mg_L(x):
 def detail_tahap(model_id: str, fs) -> dict[str, Any] | None:
     if model_id in ZO:
         return _zo(fs)
-    fungsi = {"NF_LAUT": _nf, "RO_PX": _ro, "LSRRO": _lsrro, "MVC": _mvc, "KRISTAL_WT": _kristal}.get(model_id)
+    fungsi = {"NF_LAUT": _nf, "RO_PX": _ro, "LSRRO": _lsrro, "OARO": _oaro, "MVC": _mvc, "KRISTAL_WT": _kristal}.get(model_id)
     return fungsi(fs) if fungsi else None
 
 
@@ -256,6 +256,46 @@ def _lsrro(fs) -> dict:
         "Qf": _prop(fp, "flow_vol_phase", "Liq"), "Qprod": _prop(fs.product.properties[0], "flow_vol_phase", "Liq"),
         "frep": _val(c.reverse_osmosis.factor_membrane_replacement), "herd": _val(c.energy_recovery_device.unit_cost),
         "hp": _val(c.high_pressure_pump.cost), "TIC": _val(c.TIC), "MLC": _val(c.maintenance_labor_chemical_factor),
+        "W": _val(c.aggregate_flow_electricity) * 1000,
+    }
+
+
+def _oaro(fs) -> dict:
+    """OARO per tahap (unit OARO + RO akhir), dipakai BOM pil 2 alur 2 (core.bom_desember)."""
+    c = fs.costing
+    n = int(_val(fs.NumberOfStages))
+    stage = []
+    for i in range(1, n + 1):
+        akhir = i == n
+        u, pp = (fs.RO if akhir else fs.OAROUnits[i]), fs.PrimaryPumps[i]
+        if akhir:
+            pin, pret = u.inlet, u.retentate
+            Wp = _val(u.permeate.flow_mass_phase_comp[0, "Liq", "H2O"])
+        else:
+            pin, pret = u.feed_inlet, u.feed_outlet
+            Wp = _val(u.permeate_outlet.flow_mass_phase_comp[0, "Liq", "H2O"])
+        s = {
+            "jenis": "RO" if akhir else "OARO",
+            "r": _val(u.recovery_mass_phase_comp[0, "Liq", "H2O"]), "area": _val(u.area),
+            "P": _val(pin.pressure[0]) / 1e5, "Pret": _val(pret.pressure[0]) / 1e5,
+            "Wf": _val(pin.flow_mass_phase_comp[0, "Liq", "H2O"]), "Sf": _val(pin.flow_mass_phase_comp[0, "Liq", "NaCl"]),
+            "Wp": Wp, "J": _val(u.flux_mass_phase_comp_avg[0, "Liq", "H2O"]),
+            "pp_W": _val(pp.work_mechanical[0]), "pp_C": _val(pp.costing.capital_cost), "C_mem": _val(u.costing.capital_cost),
+        }
+        if not akhir:
+            s["Psweep"] = _val(u.permeate_inlet.pressure[0]) / 1e5
+        if i >= 2:
+            rp = fs.RecyclePumps[i]
+            s.update({"rp_W": _val(rp.work_mechanical[0]), "rp_C": _val(rp.costing.capital_cost)})
+        e = fs.EnergyRecoveryDevices[i]
+        s.update({"erd_W": _val(e.work_mechanical[0]), "erd_C": _val(e.costing.capital_cost)})
+        stage.append(s)
+    fp = fs.feed.properties[0]
+    return {
+        "n": n, "stage": stage, "T": _val(fp.temperature) - 273.15,
+        "Qf": _prop(fp, "flow_vol_phase", "Liq"), "Qprod": _prop(fs.product.properties[0], "flow_vol_phase", "Liq"),
+        "frep": _val(c.reverse_osmosis.factor_membrane_replacement), "TIC": _val(c.TIC),
+        "hm": _val(c.reverse_osmosis.membrane_cost), "hm_hp": _val(c.reverse_osmosis.high_pressure_membrane_cost),
         "W": _val(c.aggregate_flow_electricity) * 1000,
     }
 
