@@ -80,7 +80,7 @@ def test_tambah_produk_custom():
 
 def test_laporan_fs_pdf_a4_24_halaman():
     """Laporan FS A4: 24 halaman bila semua bagian dipilih; bagian yang tidak dipilih ikut hilang dari PDF."""
-    import fitz
+    import re
 
     from core import fs_desember as fd
     from core import fs_hitung as fh
@@ -93,10 +93,13 @@ def test_laporan_fs_pdf_a4_24_halaman():
     semua = la.susun(h, d, meta, sens)
     assert len(semua) == sum(j for _, _, j in la.BAGIAN) == 24
     pdf = la.buat_pdf(semua, "Uji laporan")
-    dok = fitz.open(stream=pdf, filetype="pdf")
-    assert dok.page_count == 24
-    w, t = dok[0].rect.width, dok[0].rect.height
-    assert abs(w - 595.3) < 1 and abs(t - 841.9) < 1                      # A4 potret (pt)
+
+    def jumlah_halaman(b: bytes) -> int:
+        return len(re.findall(rb"/Type\s*/Page(?![s\w])", b))
+
+    assert pdf[:5] == b"%PDF-" and jumlah_halaman(pdf) == 24
+    kotak = [list(map(float, m.split())) for m in re.findall(rb"/MediaBox\s*\[([^\]]+)\]", pdf)]
+    assert kotak and all(abs(k[2] - 595.28) < 1 and abs(k[3] - 841.89) < 1 for k in kotak)   # A4 potret (pt)
     sebagian = la.susun(h, d, meta, sens, ["sampul", "ringkasan", "b10"])
-    assert fitz.open(stream=la.buat_pdf(sebagian, "Uji"), filetype="pdf").page_count == 5
+    assert jumlah_halaman(la.buat_pdf(sebagian, "Uji")) == 5
     assert "<div" in la.html_pratinjau(sebagian, "Uji")
