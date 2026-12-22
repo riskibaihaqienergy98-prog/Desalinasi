@@ -8,6 +8,7 @@ import streamlit as st
 
 from core import fs_desember as fd
 from core import fs_hitung as fh
+from core import fs_komponen as fk
 from core import ui
 
 KUNCI, CACHE, AWAL = "fs_data", "fs_cache", "fsi-"
@@ -56,7 +57,7 @@ def _daftar(k: str, jalur: tuple, persen: bool = False, bulat: bool = False) -> 
 def ganti_data(d: dict) -> None:
     """Ganti seluruh data (muat skenario .json / reset). Isian widget lama dibuang agar membaca nilai baru."""
     st.session_state[KUNCI] = d
-    for k in [k for k in st.session_state if str(k).startswith(AWAL)]:
+    for k in [k for k in st.session_state if str(k).startswith((AWAL, "fs-"))]:     # isian & tabel editor (fs-…) ikut dibuang
         del st.session_state[k]
     st.session_state.pop(CACHE, None)
 
@@ -135,6 +136,7 @@ def thn(x) -> str:
 
 # ---------------------------------------------------------------- kepala halaman & isian
 def kepala(no: int, judul: str, sub: str, versi: int | None = None) -> None:
+    fk.pasang()
     ui.kepala(judul + (f" · {VERSI[versi]}" if versi else ""), sub, jejak=f"{JEJAK} / Langkah {no} dari 9")
     k = jumlah_ubahan()
     kiri, kanan = st.columns([3, 1], vertical_alignment="center")

@@ -158,7 +158,7 @@ def test_rantai_susunan_tahap_bisa_diubah():
     awal = urutan()
     assert awal == ["KOAG_ZO", "CLARIFIER_ZO", "UF_ZO", "ANTISKALAN_ZO", "NF_LAUT", "RO_PX", "LSRRO", "MVC", "KRISTAL_WT"]
     assert [tb.label for tb in at.tabs][:7] == ["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil",
-                                                "Flowchart", "BOM (Estimasi CAPEX dan OPEX Resmi)", "Laporan & ekspor"]
+                                                "Flowchart", "BOM (CAPEX & OPEX resmi)", "Laporan & ekspor"]
     # geser tahap 1 ke bawah
     next(b for b in at.button if b.label == "↓").click().run()
     assert not at.exception, at.exception
@@ -178,7 +178,16 @@ def test_rantai_susunan_tahap_bisa_diubah():
     [b for b in at.button if b.label == "✕"][1].click().run()
     assert not at.exception, at.exception
     assert len(urutan()) == 9 and urutan()[1] == "KOAG_ZO"
-    assert any("Diagram alir" in m.value for m in at.markdown)
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "Diagram alir" in html and "Porsi ion terhadap TDS" in html and "Skenario FS" in html
+    # tombol Lewati: tahap 2 jadi pass-through, Pulihkan mengembalikan model semula
+    next(b for b in at.button if (b.key or "").startswith("lewati_") and b.label == "Lewati" and not b.disabled
+         and b.key.split("_")[1] == str(at.session_state["rantai"]["tahap"][1]["uid"])).click().run()
+    assert not at.exception, at.exception
+    assert urutan()[1] == "LEWATI" and len(urutan()) == 9
+    next(b for b in at.button if b.label == "Pulihkan").click().run()
+    assert not at.exception, at.exception
+    assert urutan()[1] == "KOAG_ZO"
     # tab Flowchart sebelum run: alur plant dari susunan sekarang
     assert any(tb.label == "Flowchart" for tb in at.tabs)
     assert at.radio(key="fc_tampilan").value == "Gambar proses (PFD)"     # tampilan baru = bawaan

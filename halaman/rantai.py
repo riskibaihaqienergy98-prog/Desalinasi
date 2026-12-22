@@ -18,6 +18,7 @@ from core import flowsheet_ui as fu
 from core import rantai as rn
 from core import sesi_rantai as sr
 from core import skenario as skn
+from core import fs_komponen as fk
 from core import ui
 from core.ekonomi import ParameterEkonomi, hitung_plant
 from core.form_input import form_input, form_opsi
@@ -32,6 +33,94 @@ OPSI_OTOMATIS = {"FeedNaClConcentration", "FeedFlowRate"}
 ID_PILIH = [m.id for k, _ in rn.KELOMPOK for m in rn.model_untuk_kelompok(k)]
 ID_TAMBAH = [x for x in ID_PILIH if not rn.lewati(x)]
 TERUSKAN = {"produk": "air terolah / permeat", "konsentrat": "konsentrat / brine"}
+
+WARNA_ION = {"Na_+": "#0B6E7F", "K_+": "#7DBAC6", "Ca_2+": "#E8892B", "Mg_2+": "#8A5200", "SO4_2-": "#1FA2B8",
+             "HCO3_-": "#A7B3BA", "Cl_-": "#1E6B45"}
+CHIP_KELOMPOK = {"pretreatment": ("Pretreatment", "netral"), "softening": ("Softening (NF)", "sim"),
+                 "desal": ("Desalinasi RO", "sim"), "pemekatan": ("Pemekatan brine", "sim"),
+                 "termal": ("Evaporasi termal", "warn"), "kristal": ("Kristalisasi NaCl", "warn"), "lewati": ("Lewati", "netral")}
+CSS_RANTAI = """
+.st-key-hero-rantai{background:radial-gradient(circle at 88% 0%,rgba(255,255,255,.10),transparent 38%),
+  linear-gradient(120deg,#0F2A35 0%,#0C4A58 48%,#0E8494 100%);border-radius:18px;padding:22px 26px 24px;
+  box-shadow:0 10px 28px rgba(11,74,88,.22);gap:12px}
+.hr-jejak{font-size:12.5px;color:rgba(230,244,247,.82)}
+.st-key-hero-rantai h1{color:#fff!important;font-size:28px!important;margin:-6px 0 -10px!important}
+.hr-sub{font-size:13.5px;color:rgba(230,244,247,.9);line-height:1.5;max-width:820px;margin-top:6px}
+.st-key-hero-rantai [data-testid="stPopoverButton"]{background:rgba(255,255,255,.07)!important;color:#fff!important;
+  border:1px solid rgba(255,255,255,.35)!important}
+.st-key-hero-rantai [data-testid="stPopoverButton"] *{color:#fff!important}
+.st-key-hero-rantai .stButton button[kind="primary"]{background:#fff!important;color:#0F2A35!important;border:none!important}
+.st-key-hero-rantai .stButton button[kind="primary"] *{color:#0F2A35!important}
+.st-key-hero-rantai .stButton button:disabled{opacity:.6}
+.hr-strip{display:grid;grid-template-columns:150px repeat(5,minmax(0,1fr));gap:10px;align-items:stretch;margin-top:4px}
+.hr-strip .jd{display:flex;flex-direction:column;justify-content:center;gap:6px;font-size:11px;font-weight:700;
+  letter-spacing:.08em;text-transform:uppercase;color:#BFE6EC}
+.hr-tile{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px 14px}
+.hr-tile .l{font-size:12px;color:rgba(230,244,247,.85)}
+.hr-tile .v{font-size:24px;font-weight:700;color:#fff;line-height:1.25}
+.hr-tile .v span{font-size:12px;font-weight:500;color:rgba(230,244,247,.8);margin-left:5px}
+@media (max-width:1100px){.hr-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.hr-garis{display:inline-flex;align-items:center;gap:10px;border-left:4px solid var(--accent);padding-left:10px}
+.hr-chip{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;background:var(--source-sim-bg);
+  color:var(--source-sim-fg)}
+.hr-chip.warn{background:var(--warn-bg);color:var(--warn-fg)}
+/* tab bernomor (hanya tab utama; tab di dalamnya tidak ikut) */
+.st-key-tab-rantai [role="tablist"]:not(.st-key-tab-rantai [data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"]){counter-reset:tabno;background:#fff;border:1px solid var(--border)!important;border-radius:14px;padding:6px;gap:6px;
+  box-shadow:0 1px 2px rgba(20,33,43,.04);margin-bottom:6px}
+.st-key-tab-rantai [role="tablist"]:not(.st-key-tab-rantai [data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"]) > [data-testid="stTab"]{counter-increment:tabno;flex:1 1 0;display:flex;align-items:center;justify-content:flex-start;
+  gap:8px;border-radius:10px;padding:9px 12px!important;text-align:left}
+.st-key-tab-rantai [role="tablist"]:not(.st-key-tab-rantai [data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"]) > [data-testid="stTab"] p{font-size:13.5px!important;line-height:1.25}
+.st-key-tab-rantai [role="tablist"]:not(.st-key-tab-rantai [data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"]) > [data-testid="stTab"]::before{content:counter(tabno);flex:none;width:22px;height:22px;border-radius:50%;
+  background:var(--neutral-bg);color:var(--slate);font-size:12px;font-weight:700;display:inline-flex;align-items:center;
+  justify-content:center}
+.st-key-tab-rantai [role="tablist"]:not(.st-key-tab-rantai [data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"]) > [data-testid="stTab"][aria-selected="true"]{background:linear-gradient(120deg,#0B6E7F,#1497A8);
+  box-shadow:0 4px 12px rgba(11,110,127,.25)}
+.st-key-tab-rantai [role="tablist"]:not(.st-key-tab-rantai [data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"]) > [data-testid="stTab"][aria-selected="true"] p{color:#fff!important}
+.st-key-tab-rantai [role="tablist"]:not(.st-key-tab-rantai [data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"]) > [data-testid="stTab"][aria-selected="true"]::before{background:rgba(255,255,255,.22);color:#fff}
+.st-key-tab-rantai [role="tablist"]:not(.st-key-tab-rantai [data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"]) .react-aria-SelectionIndicator{display:none}
+/* KPI hasil: garis atas berwarna */
+.st-key-tab-rantai .ui-kpi{border-top:4px solid var(--accent)}
+.st-key-tab-rantai .ui-kpi:nth-child(2){border-top-color:#E8892B}
+.st-key-tab-rantai .ui-kpi:nth-child(3){border-top-color:#1FA2B8}
+.st-key-tab-rantai .ui-kpi:nth-child(4){border-top-color:#1E8A6E}
+/* baris susunan tahap */
+[class*="st-key-baris-tahap-"]{border:1px solid var(--border);border-radius:12px;padding:6px 10px;background:#fff}
+[class*="st-key-baris-tahap-"]:hover{border-color:#B6DAE1}
+.hr-no{width:28px;height:28px;border-radius:50%;background:#0B5566;color:#fff;font-weight:700;font-size:13px;
+  display:inline-flex;align-items:center;justify-content:center}
+.hr-alir{background:var(--canvas);border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:13.5px}
+/* porsi ion */
+.hr-ion{display:flex;height:12px;border-radius:999px;overflow:hidden;gap:2px;background:#fff;margin:6px 0 8px}
+.hr-ion i{display:block;height:100%}
+.hr-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--slate)}
+.hr-leg b{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+/* kotak train */
+.hr-train{background:var(--accent-tint);border:1px solid #D3E8EC;border-radius:12px;padding:12px 14px;margin-top:6px}
+.hr-train .r{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:var(--slate);padding:4px 0}
+.hr-train .r b{color:var(--ink);font-size:13.5px}
+.hr-train .r b.besar{font-size:28px;color:#0B5566}
+.hr-bar{height:8px;border-radius:999px;background:#fff;overflow:hidden;margin:2px 0 6px}
+.hr-bar i{display:block;height:100%;background:#0B5566;border-radius:999px}
+/* kartu kecil (dampak, neraca) */
+.hr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.hr-mini{border:1px solid var(--border);border-radius:12px;padding:10px 14px;background:linear-gradient(180deg,#fff,#FAFCFD)}
+.hr-mini .l{font-size:12.5px;color:var(--slate)}
+.hr-mini .v{font-size:20px;font-weight:700;color:var(--ink);margin-top:2px}
+.hr-mini .k{font-size:12px;color:var(--slate);margin-top:2px}
+.hr-mini .pil{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 8px;margin:3px 4px 0 0}
+"""
+
+
+def _strip_hero(item: list[tuple[str, str, str]], teks_badge: str, status: str) -> None:
+    isi = "".join(f'<div class="hr-tile"><div class="l">{ui.esc(lb)}</div><div class="v">{ui.esc(nl)}'
+                  f'<span>{ui.esc(sat)}</span></div></div>' for lb, nl, sat in item)
+    st.html(f'<div class="hr-strip"><div class="jd"><div>Hasil simulasi</div>{ui.badge(teks_badge, status, kecil=True)}</div>'
+            f'{isi}</div>')
+
+
+def _mini(label: str, nilai: str, ket: str = "", pil: str = "") -> str:
+    return (f'<div class="hr-mini"><div class="l">{ui.esc(label)}</div><div class="v">{ui.esc(nilai)}</div>'
+            + (f'<div class="k">{ui.esc(ket)}</div>' if ket else "") + pil + "</div>")
 
 
 def rp(x: float) -> str:
@@ -62,6 +151,30 @@ def judul_slot(i: int, slot: dict) -> str:
     return f"{i + 1} · {m.singkat if not rn.lewati(m.id) else 'Lewati'}{tambahan}"
 
 
+def _ringkas_bom_fs() -> None:
+    """Kartu penghubung: angka BOM yang dipakai halaman CAPEX & OPEX Versi 2 (mesin FS tidak berubah)."""
+    from core import fs_sesi as ss
+
+    d = ss.data()
+    h = ss.hasil()
+    inp, L = h.masukan(2), h.versi(2)
+    b = L.baris
+    opex = b["hpp"][2] + b["pemasaran"][2] + b["admin"][2]
+    with ui.kartu("bom-fs"):
+        st.html('<div class="ui-kartu-judul"><span class="h hr-garis">BOM · estimasi CAPEX dan OPEX resmi</span>'
+                '<span class="hr-chip">dasar Versi 2</span></div><div class="ui-ket" style="margin:2px 0 8px">Daftar biaya hasil '
+                'simulasi per tahap dibawa ke halaman CAPEX dan OPEX Versi 2. Sumber yang dipakai FS saat ini: '
+                f'{ui.esc(ss.sumber_sim(d)[1])} (ganti di halaman CAPEX Versi 2).</div><div class="hr-grid">'
+                + _mini("CAPEX Versi 2 dipakai FS", ss.n(inp.capex), "Rp juta")
+                + _mini("Total investasi Th0 Versi 2", ss.n(L.investasi), "Rp juta · CAPEX + pra-proyek")
+                + _mini("Biaya operasi Th2", ss.n(opex), "Rp juta · HPP + pemasaran + administrasi")
+                + _mini("Kapasitas garam", ss.n(inp.kapasitas_salt), "ton/tahun")
+                + "</div>")
+        c1, c2, _ = st.columns([1, 1, 2])
+        c1.page_link("halaman/fs/capex_v2.py", label="Buka CAPEX Versi 2", icon=":material/arrow_forward:")
+        c2.page_link("halaman/fs/opex_v2.py", label="Buka OPEX Versi 2", icon=":material/arrow_forward:")
+
+
 s = sr.keadaan()
 sk: Skenario = s["skenario"]
 k = sk.konfig
@@ -70,14 +183,18 @@ kombinasi = sr.daftar_kombinasi(s)
 terlalu_banyak = len(kombinasi) > sr.BATAS_SKENARIO
 kosong = not s["tahap"]
 
-# ------------------------------------------------------------------ header
-aksi = ui.kepala(
-    "Simulasi Teknologi & Kapasitas",
-    "Pilih teknologi tiap tahap, atur parameter, jalankan model WaterTAP, lalu tinjau hasil teknis, biaya, dan "
-    "gambar proses. Umpan tiap tahap diisi otomatis dari tahap sebelumnya.",
-    jejak=f"Proyek / Desalinasi air laut → NaCl {format_angka(sk.target_nacl_t_thn, 0)} ton per tahun / Langkah 3 dari 9",
-    aksi=True,
-)
+# ------------------------------------------------------------------ header (hero mock-up)
+fk.pasang()
+st.html(f"<style>{CSS_RANTAI}</style>")
+hero = st.container(key="hero-rantai")
+with hero:
+    st.html(f'<div class="hr-jejak">Proyek / Desalinasi air laut → NaCl {format_angka(sk.target_nacl_t_thn, 0)} ton per tahun '
+            '/ Langkah 3 dari 9</div>')
+    st.title("Simulasi Teknologi & Kapasitas", anchor=False)
+    st.html('<div class="hr-sub">Pilih teknologi tiap tahap, atur parameter, jalankan model WaterTAP, lalu tinjau hasil teknis, '
+            'biaya, dan gambar proses. Umpan tiap tahap diisi otomatis dari tahap sebelumnya.</div>')
+    aksi = st.container(horizontal=True, gap="small")
+    area_strip = st.container()
 if not status_solver().tersedia:
     st.error("Solver IPOPT belum tersedia. Buka **Panduan & status sistem** untuk melihat log.")
     st.stop()
@@ -85,14 +202,15 @@ if not status_solver().tersedia:
 # ------------------------------------------------------------------ skenario (wajib sebelum simulasi)
 sken = skn.keadaan()
 with ui.kartu("skenario"):
-    ui.judul_kartu("Skenario", f"aktif: {sken['aktif']}" if sken["aktif"] else "belum ada skenario",
-                   "Beri nama skenario sebelum menjalankan simulasi. Setiap skenario menyimpan konfigurasi rantai dan "
-                   "hasil simulasinya, sehingga dapat dibuka kembali. Skenario baru menyalin konfigurasi skenario aktif.")
-    c1, c2, c3, c4, c5 = st.columns([1.5, 0.9, 1.5, 0.6, 0.6], vertical_alignment="bottom")
+    st.html('<div class="ui-kartu-judul"><span class="h hr-garis">Skenario FS '
+            + (f'<span class="hr-chip">aktif: {ui.esc(sken["aktif"])}</span>' if sken["aktif"] else
+               '<span class="hr-chip warn">belum ada skenario</span>')
+            + '</span><span class="k">Menyimpan susunan rantai &amp; hasil simulasinya agar bisa dibuka kembali; hasil '
+              'skenario aktif dapat dipakai sebagai sumber BOM Versi 2 (langkah 4–5).</span></div>')
+    c1, c2, c3, _, c4, c5 = st.columns([1.5, 0.95, 1.2, 0.6, 0.45, 0.45], vertical_alignment="bottom")
     usul = f"Skenario {len(sken['skenario']) + 1}"
     nama_baru = c1.text_input("Nama skenario baru", key="sken_nama_baru", placeholder=usul)
-    if c2.button("Buat skenario", icon=":material/add:", width="stretch", key="sken_buat",
-                 type="secondary" if sken["skenario"] else "primary"):
+    if c2.button("Buat skenario", icon=":material/add:", width="stretch", key="sken_buat", type="primary"):
         try:
             skn.buat_skenario(nama_baru or usul)
         except ValueError as exc:
@@ -114,8 +232,7 @@ with ui.kartu("skenario"):
         c3.html(ui.badge("Simulasi terkunci sampai skenario dibuat", "warn"))
 
 with aksi:
-    a1, a2 = st.columns([1, 1.3])
-    with a1.popover("Preset & file", icon=":material/folder_open:", width="stretch"):
+    with st.popover("Preset & file", icon=":material/folder_open:"):
         nama_preset = st.selectbox("Preset skenario", list(daftar_preset()), key=f"preset_{v}")
         if st.button("Muat preset", icon=":material/restart_alt:", width="stretch"):
             st.session_state["rantai"] = sr.dari_skenario(muat_preset(nama_preset))
@@ -129,14 +246,12 @@ with aksi:
                 st.error(f"File tidak valid: {exc}")
         if sk.deskripsi:
             st.caption(sk.deskripsi)
-    jalan = a2.button("Jalankan simulasi" if len(kombinasi) == 1 else f"Jalankan {len(kombinasi)} skenario",
+    jalan = st.button("Jalankan simulasi" if len(kombinasi) == 1 else f"Jalankan {len(kombinasi)} skenario",
                       type="primary", icon=":material/play_arrow:", disabled=terlalu_banyak or kosong or not sken["skenario"],
-                      width="stretch",
                       help=("Buat skenario terlebih dahulu. " if not sken["skenario"] else "") + f"{len(s['tahap'])} tahap, {len(kombinasi)} skenario. Run pertama ±3–5 menit; run berikutnya "
                            "lebih cepat (warm start).")
 
 area_run = st.container()
-area_strip = st.container()
 if terlalu_banyak:
     area_run.error(f"{len(kombinasi)} kombinasi melebihi batas {sr.BATAS_SKENARIO}. Kurangi pilihan model pembanding.")
 
@@ -164,6 +279,19 @@ def _hapus(i: int) -> None:
     s["tahap"].pop(i)
 
 
+def _lewati(slot: dict, kunci: str) -> None:
+    """Tombol Lewati: ganti model utama dengan pass-through; Pulihkan mengembalikan model sebelumnya."""
+    if rn.lewati(slot["pilihan"][0]):
+        baru = slot.pop("_sebelum", None)
+        if not baru:
+            return
+    else:
+        slot["_sebelum"], baru = slot["pilihan"][0], "LEWATI"
+    slot["pilihan"] = [baru] + [x for x in slot["pilihan"][1:] if x != baru]
+    sr.pastikan_input(slot, baru)
+    st.session_state[kunci] = baru
+
+
 def _tambah(kunci_model: str, kunci_posisi: str) -> None:
     posisi = int(st.session_state[kunci_posisi])
     baru = sr.slot_baru(s, st.session_state[kunci_model])
@@ -171,8 +299,9 @@ def _tambah(kunci_model: str, kunci_posisi: str) -> None:
     s["tahap_aktif"] = baru["uid"]
 
 
-TAB = st.tabs(["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil", "Flowchart",
-               "BOM (Estimasi CAPEX dan OPEX Resmi)", "Laporan & ekspor"])
+with st.container(key="tab-rantai"):
+    TAB = st.tabs(["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil", "Flowchart",
+                   "BOM (CAPEX & OPEX resmi)", "Laporan & ekspor"])
 TAB_UMPAN, TAB_SUSUN, TAB_EKONOMI, TAB_HASIL, TAB_FLOWCHART, TAB_BOM, TAB_LAPORAN = TAB
 
 # ------------------------------------------------------------------ tab umpan & target
@@ -195,12 +324,25 @@ with TAB_UMPAN:
             k.ion_mg_L["Cl_-"] = round(cl_seimbang, 1)
             s["versi"] += 1
 
+        if total > 0:
+            porsi = [(ion, 100 * k.ion_mg_L.get(ion, 0.0) / total) for ion in rn.ION_NF]
+            st.html('<div class="ui-label" style="color:var(--accent)">Porsi ion terhadap TDS</div><div class="hr-ion">'
+                    + "".join(f'<i style="width:{x:.3f}%;background:{WARNA_ION[ion]}" title="{ION_LABEL[ion]} '
+                              f'{format_angka(x, 1)} %"></i>' for ion, x in porsi if x > 0)
+                    + '</div><div class="hr-leg">'
+                    + "".join(f'<span><b style="background:{WARNA_ION[ion]}"></b>{ION_LABEL[ion]} {format_angka(x, 1)}%</span>'
+                              for ion, x in porsi) + "</div>")
+        cl = k.ion_mg_L.get("Cl_-", 0.0)
+        selisih = 100 * (cl - cl_seimbang) / cl_seimbang if cl_seimbang else 0.0
+        st_sel = "ok" if abs(selisih) < 1 else "warn" if abs(selisih) < 5 else "bad"
         c1, c2 = st.columns([1.5, 1], vertical_alignment="center")
-        c1.caption(
-            f"TDS dari ion: **{format_angka(total, 0)} mg/L**"
+        c1.html(
+            f'<div class="ui-ket" style="border-top:1px solid var(--border);padding-top:8px">TDS dari ion: '
+            f'<b>{format_angka(total, 0)} mg/L</b>'
             + (f" · TDS terukur: {format_angka(sk.tds_terukur_mg_L, 0)} mg/L (model hanya memakai ion di atas)"
                if sk.tds_terukur_mg_L else "")
-            + f" · Cl⁻ dari neraca muatan: {format_angka(cl_seimbang, 0)} mg/L"
+            + f" · Cl⁻ dari neraca muatan: <b>{format_angka(cl_seimbang, 0)} mg/L</b> · selisih muatan "
+            + f'<span class="ui-pil ui-{st_sel}" style="margin-top:0">{format_angka(selisih, 2)} %</span></div>'
         )
         c2.button("Hitung Cl⁻ dari neraca muatan", on_click=_seimbangkan, width="stretch")
     with kanan, ui.kartu("target"):
@@ -210,6 +352,7 @@ with TAB_UMPAN:
                                                value=float(sk.target_nacl_t_thn), step=10_000.0, key=f"target_{v}")
         k.debit_basis_m3_jam = st.number_input("Kapasitas satu train (m³/jam air laut)", min_value=10.0,
                                                value=float(k.debit_basis_m3_jam), step=50.0, key=f"train_{v}")
+        ruang_train = st.empty()          # diisi setelah hasil terpilih diketahui (lihat bawah)
 
 # ------------------------------------------------------------------ tab susunan & parameter
 sudah_tampil: set[str] = set()   # parameter rantai global hanya dirender sekali per run
@@ -300,31 +443,44 @@ with TAB_SUSUN:
         n_tahap = len(s["tahap"])
         for i, slot in enumerate(s["tahap"]):
             uid = slot["uid"]
-            tampil = "visible" if i == 0 else "collapsed"
-            c = st.columns([0.35, 3.6, 3.0, 0.5, 0.5, 0.5], vertical_alignment="bottom")
-            c[0].markdown(f"**{i + 1}**")
-            ku = f"slot_{uid}_{v}"
-            c[1].selectbox("Model", ID_PILIH, index=ID_PILIH.index(slot["pilihan"][0]), key=ku, format_func=label_model,
-                           on_change=_ubah_utama, args=(slot, ku), label_visibility=tampil)
-            ka = f"alt_{uid}_{v}"
-            c[2].multiselect("Bandingkan dengan (opsional)", ID_PILIH, default=slot["pilihan"][1:], key=ka,
-                             format_func=label_model, on_change=_ubah_alternatif, args=(slot, ka), placeholder="—",
-                             label_visibility=tampil)
-            c[3].button("↑", key=f"naik_{uid}_{v}", on_click=_geser, args=(i, -1), disabled=i == 0, help="Geser ke atas")
-            c[4].button("↓", key=f"turun_{uid}_{v}", on_click=_geser, args=(i, 1), disabled=i == n_tahap - 1,
-                        help="Geser ke bawah")
-            c[5].button("✕", key=f"hapus_{uid}_{v}", on_click=_hapus, args=(i,), disabled=n_tahap == 1, help="Hapus tahap")
+            mid0 = slot["pilihan"][0]
+            nama_chip, st_chip = CHIP_KELOMPOK.get(rn.MODEL[mid0].kelompok, ("–", "netral"))
+            with st.container(key=f"baris-tahap-{uid}"):
+                c = st.columns([0.32, 1.05, 3.1, 1.25, 0.62, 0.36, 0.36, 0.36], vertical_alignment="center")
+                c[0].html(f'<span class="hr-no">{i + 1}</span>')
+                c[1].html(f'<span class="ui-pil ui-{st_chip}" style="margin-top:0">{ui.esc(nama_chip)}</span>')
+                ku = f"slot_{uid}_{v}"
+                c[2].selectbox("Model", ID_PILIH, index=ID_PILIH.index(mid0), key=ku,
+                               format_func=lambda x: rn.MODEL[x].nama, on_change=_ubah_utama, args=(slot, ku),
+                               label_visibility="collapsed")
+                ka = f"alt_{uid}_{v}"
+                n_alt = len(slot["pilihan"]) - 1
+                with c[3].popover(f"Bandingkan: {n_alt if n_alt else '—'}", width="stretch"):
+                    st.multiselect("Bandingkan dengan (opsional)", ID_PILIH, default=slot["pilihan"][1:], key=ka,
+                                   format_func=label_model, on_change=_ubah_alternatif, args=(slot, ka), placeholder="—")
+                    st.caption("Tiap model pembanding menambah skenario untuk posisi ini.")
+                dilewati = rn.lewati(mid0)
+                c[4].button("Pulihkan" if dilewati else "Lewati", key=f"lewati_{uid}_{v}", on_click=_lewati,
+                            args=(slot, ku), disabled=dilewati and not slot.get("_sebelum"), width="stretch",
+                            help="Kembalikan model sebelum dilewati" if dilewati else
+                                 "Teruskan aliran tanpa proses (pembanding dengan vs tanpa tahap ini)")
+                c[5].button("↑", key=f"naik_{uid}_{v}", on_click=_geser, args=(i, -1), disabled=i == 0, help="Geser ke atas")
+                c[6].button("↓", key=f"turun_{uid}_{v}", on_click=_geser, args=(i, 1), disabled=i == n_tahap - 1,
+                            help="Geser ke bawah")
+                c[7].button("✕", key=f"hapus_{uid}_{v}", on_click=_hapus, args=(i,), disabled=n_tahap == 1,
+                            help="Hapus tahap")
 
         c = st.columns([3.6, 1.2, 1.4], vertical_alignment="bottom")
         km, kp = f"tambah_model_{v}", f"tambah_posisi_{v}_{n_tahap}"
         c[0].selectbox("Tambah tahap", ID_TAMBAH, key=km, format_func=label_model)
         c[1].number_input("di posisi", 1, n_tahap + 1, n_tahap + 1, key=kp)
-        c[2].button("Tambah tahap", icon=":material/add:", on_click=_tambah, args=(km, kp),
+        c[2].button("Tambah tahap", icon=":material/add:", on_click=_tambah, args=(km, kp), type="primary",
                     disabled=n_tahap >= sr.BATAS_TAHAP, width="stretch")
 
         utama = sr.model_utama(s)
-        st.markdown("**Diagram alir (model utama):** Air laut → " + " → ".join(
-            f"{i + 1}. {rn.MODEL[mid].singkat}" for i, mid in enumerate(utama) if not rn.lewati(mid)) + " → NaCl")
+        st.html('<div class="hr-alir"><b>Diagram alir (model utama):</b> Air laut → ' + " → ".join(
+            f"{i + 1}. {ui.esc(rn.MODEL[mid].singkat)}" for i, mid in enumerate(utama) if not rn.lewati(mid))
+            + " → NaCl</div>")
         for tingkat, pesan in rn.periksa_urutan(utama):
             {"error": st.error, "warning": st.warning, "info": st.info}[tingkat](pesan)
 
@@ -372,6 +528,8 @@ with TAB_EKONOMI, ui.kartu("ekonomi"):
                                                     value=float(e.faktor_emisi_panas_kg_kwh), step=0.01, key=f"fep_{v}",
                                                     help="Untuk uap kristalisator. Contoh: boiler gas alam ±0,2–0,25."),
     )
+with TAB_EKONOMI:
+    ruang_dampak = st.container()
 
 # ---------------------------------------------------------- jalankan
 if jalan:
@@ -602,14 +760,16 @@ def tampil_hasil():
         energi["Jenis"] = energi["Jenis"].map({"Energi (kWh/t NaCl)": "Listrik", "Panas (kWh_th/t NaCl)": "Panas (termal)"})
         with g1:
             ui.label_bagian("Energi per ton NaCl")
-            st.plotly_chart(ui.grafik(px.bar(energi, x="Tahap", y="kWh/t NaCl", color="Jenis", barmode="group"), 340)
+            st.plotly_chart(ui.grafik(px.bar(energi, x="Tahap", y="kWh/t NaCl", color="Jenis", barmode="group",
+                                             color_discrete_map={"Listrik": "#0B6E7F", "Panas (termal)": "#E8892B"}), 340)
                             .update_layout(margin={"t": 30}), width="stretch")
         biaya = grafik_rinci.melt(id_vars="Tahap", value_vars=["Modal tahunan (Rp/t NaCl)", "Listrik (Rp/t NaCl)",
                                                         "OPEX lain (Rp/t NaCl)"], var_name="Komponen", value_name="Rp/t NaCl")
         biaya["Komponen"] = biaya["Komponen"].str.replace(" (Rp/t NaCl)", "", regex=False)
         with g2:
             ui.label_bagian("Biaya per ton NaCl")
-            st.plotly_chart(ui.grafik(px.bar(biaya, x="Tahap", y="Rp/t NaCl", color="Komponen"), 340)
+            st.plotly_chart(ui.grafik(px.bar(biaya, x="Tahap", y="Rp/t NaCl", color="Komponen", color_discrete_map={
+                "Modal tahunan": "#0B6E7F", "Listrik": "#1FA2B8", "OPEX lain": "#A9CED6"}), 340)
                             .update_layout(margin={"t": 30}), width="stretch")
         with st.expander("Tabel energi & biaya per tahap"):
             st.dataframe(rinci.style.format(precision=2, thousands=".", decimal=","), hide_index=True, width="stretch")
@@ -637,20 +797,27 @@ def tampil_hasil():
                        icon=":material/warning:")
         else:
             st.success(f"Neraca massa tertutup: galat maksimum {format_angka(maks, 3)} %.", icon=":material/balance:")
-        st.dataframe(neraca.style.format(precision=3, decimal=","), hide_index=True, width="stretch")
+        def _pil_galat(nama, x):
+            s_ = "ok" if abs(x) < 0.1 else "warn" if abs(x) < 1 else "bad"
+            return f'<span class="pil ui-{s_}">{nama} {format_angka(x, 3)}</span>'
+
+        st.html('<div class="hr-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">' + "".join(
+            f'<div class="hr-mini"><div class="l">{ui.esc(pendek.get(b_["Tahap"], b_["Tahap"]))}</div>'
+            + _pil_galat("air", b_["Galat air (%)"]) + _pil_galat("TDS", b_["Galat TDS (%)"]) + "</div>"
+            for b_ in neraca.to_dict("records")) + "</div>")
+        with st.expander("Tabel galat neraca massa"):
+            st.dataframe(neraca.style.format(precision=3, decimal=","), hide_index=True, width="stretch")
 
     # ---- detail tiap tahap
     with ui.kartu("detail"):
         ui.judul_kartu("Detail model per tahap", "nilai WaterTAP basis 1 train")
-        st.dataframe(pd.DataFrame([
-            {"Tahap": h.posisi or i + 1, "Model": h.nama_model, "Status": "Berhasil" if h.sukses else "Gagal",
-             "Waktu (detik)": format_angka(h.waktu_detik, 1), "Pesan": h.pesan}
-            for i, h in enumerate(r.tahap)
-        ]), hide_index=True, width="stretch")
-        for h in r.tahap:
+        for i, h in enumerate(r.tahap):
             if rn.lewati(h.model_id):
                 continue
-            with st.expander(rn.label_tahap(h)):
+            status_h = ":green-badge[Berhasil]" if h.sukses else ":red-badge[Gagal]"
+            with st.expander(f"{rn.label_tahap(h)}  {status_h}  :gray[{format_angka(h.waktu_detik, 1)} detik]"):
+                if h.pesan:
+                    st.caption(h.pesan)
                 c = st.columns(4)
                 c[0].metric("SEC (WaterTAP)", "–" if h.sec_kwh_m3 is None else f"{format_angka(h.sec_kwh_m3, 2)} kWh/m³")
                 c[1].metric("LCOW (WaterTAP)", "–" if h.lcow_usd_m3 is None else f"{format_angka(h.lcow_usd_m3, 3)} USD/m³",
@@ -680,11 +847,43 @@ with TAB_HASIL:
     if not s.get("hasil"):
         kosong_hasil("Atur input lalu klik Jalankan simulasi. Hasil teknis, biaya, dan neraca massa tampil di sini.", "hasil")
 
+# ---------------------------------------------------------- isi kotak train & dampak parameter (butuh hasil terpilih)
+with ruang_train.container():
+    if terpilih:
+        p_ = terpilih[3]
+        beban_ = 100 * p_.faktor / p_.jumlah_train
+        st.html(f'<div class="hr-train"><div class="r"><span>Jumlah train paralel</span><b class="besar">{p_.jumlah_train}</b></div>'
+                f'<div class="r"><span>Setara train-basis (F)</span><b>{format_angka(p_.faktor, 2)}</b></div>'
+                f'<div class="r"><span>Beban tiap train</span><b>{format_angka(beban_, 1)}%</b></div>'
+                f'<div class="hr-bar"><i style="width:{min(beban_, 100):.1f}%"></i></div>'
+                f'<div class="r"><span>Air laut total</span><b>{format_angka(p_.debit_air_laut_m3_jam, 0)} m³/jam</b></div></div>')
+    else:
+        st.html('<div class="hr-train"><div class="r"><span>Jumlah train paralel</span><b class="besar">–</b></div>'
+                '<div class="ui-ket">Dihitung setelah simulasi dijalankan.</div></div>')
+with ruang_dampak, ui.kartu("dampak"):
+    ui.judul_kartu("Dampak langsung parameter", "dari hasil simulasi terpilih" if terpilih else "")
+    if terpilih:
+        p_ = terpilih[3]
+        e_ = sk.ekonomi
+        hari = e_.jam_operasi / 24
+        st.html('<div class="hr-grid">'
+                + _mini("Biaya listrik per ton NaCl", rp(p_.energi_kwh_per_t * e_.tarif_listrik_rp_kwh),
+                        f"{format_angka(p_.energi_kwh_per_t, 0)} kWh/t × tarif")
+                + _mini("Emisi per ton NaCl", f"{format_angka(1000 * p_.co2_t_thn / p_.garam_t_thn, 0)} kg CO₂",
+                        "listrik + panas termal")
+                + _mini("Pendapatan garam", rp(e_.harga_garam_rp_t * p_.garam_t_thn) + "/th", "harga × produksi")
+                + _mini("Pendapatan air tawar", rp(e_.harga_air_rp_m3 * p_.air_tawar_m3_thn) + "/th",
+                        f"air tawar × harga ({format_angka(hari, 0)} hari operasi)")
+                + "</div>")
+    else:
+        st.html('<div class="ui-ket">Jalankan simulasi untuk melihat dampak parameter terhadap biaya listrik, emisi, dan '
+                'pendapatan.</div>')
+
 # ---------------------------------------------------------- strip KPI (pratinjau di atas halaman)
 with area_strip:
     if terpilih:
         _, _, _, p_ = terpilih
-        ui.strip_kpi("Hasil simulasi", [
+        _strip_hero([
             ("Produksi NaCl", format_angka(p_.garam_t_thn / 1000, 1), "ribu t/thn"),
             ("Biaya bersih", rp_tile(p_.biaya_bersih_per_t_rp)[0], rp_tile(p_.biaya_bersih_per_t_rp)[1] + "/t"),
             ("Energi", format_angka(p_.energi_kwh_per_t, 0), "kWh/t"),
@@ -692,10 +891,10 @@ with area_strip:
             ("Train", f"{p_.jumlah_train}", "paralel"),
         ], "Perlu dijalankan ulang" if berubah else "Hasil terbaru", "warn" if berubah else "ok")
     elif s.get("hasil"):
-        ui.strip_kpi("Hasil simulasi", [("Status", "Gagal", "lihat tab Hasil")], "Gagal", "bad")
+        _strip_hero([("Status", "Gagal", "lihat tab Hasil")], "Gagal", "bad")
     else:
-        ui.strip_kpi("Hasil simulasi", [("Produksi NaCl", "–", ""), ("Biaya bersih", "–", ""), ("Energi", "–", ""),
-                                        ("Air tawar", "–", "")], "Belum dijalankan", "netral")
+        _strip_hero([("Produksi NaCl", "–", ""), ("Biaya bersih", "–", ""), ("Energi", "–", ""),
+                     ("Air tawar", "–", ""), ("Train", "–", "")], "Belum dijalankan", "netral")
 
 # ---------------------------------------------------------- tab flowchart
 with TAB_FLOWCHART:
@@ -725,6 +924,7 @@ with TAB_BOM:
         label_bom, _, r_bom, _ = terpilih
         if berubah:
             st.warning("Input berubah sejak run terakhir — BOM memakai hasil run terakhir.", icon=":material/sync_problem:")
+        _ringkas_bom_fs()
         bom_ui.tampilkan(r_bom, label_bom, sk.ekonomi.jam_operasi, sk.ekonomi.suku_bunga, sk.ekonomi.umur_tahun,
                          sk.target_nacl_t_thn)
 

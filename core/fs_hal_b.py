@@ -6,9 +6,10 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from core import fs_hitung as fh
+from core import fs_komponen as fk
 from core import fs_sesi as ss
 from core import ui
-from core.fs_hal_a import _alur, _tag
+from core.fs_hal_a import _alur, _jk, _tag
 
 n, pct, thn = ss.n, ss.pct, ss.thn
 WARNA = ui.SERI
@@ -47,6 +48,55 @@ def _rm_pola(prefix: str) -> None:
 
 
 # ================================================================ 5. OPEX
+def _struktur_opex(versi: int, L, inp, d: dict) -> None:
+    """Rekap komponen pembentuk total biaya operasi (Th2) + komposisi biaya produksi dan biaya per ton."""
+    b = L.baris
+    t = 2
+    total = b["hpp"][t] + b["pemasaran"][t] + b["admin"][t]
+    rm_label = "R&M" + (" + ganti membran" if versi == 2 else "")
+    komp = [("Bahan baku & utilitas", b["bahan_baku"][t], WARNA[0]), ("Handling", b["handling"][t], "#5B6B76"),
+            ("Gaji", b["gaji"][t], WARNA[1]), ("Overhead", b["overhead"][t], "#7DBAC6"), (rm_label, b["rm"][t], "#E8892B"),
+            ("Asuransi", b["asuransi"][t], "#8A5200")]
+    dpers = b["hpp"][t] - b["biaya_produksi"][t]
+    a, c = st.columns([1.25, 1])
+    with a, ui.kartu("opex-struktur"):
+        _jk("HASIL", "Struktur biaya operasi", kanan=f"{ss.VERSI[versi]} · Th2")
+        baris = [[k, n(v), v / total if total else 0] for k, v, _ in komp]
+        warna = [w for _, _, w in komp]
+        baris.append(["Biaya produksi", n(b["biaya_produksi"][t]), b["biaya_produksi"][t] / total if total else 0])
+        warna.append("#14212B")
+        if abs(dpers) > 1e-9:
+            baris.append([("Koreksi persediaan produk", "HPP − biaya produksi"), n(dpers), dpers / total if total else 0])
+            warna.append("#A7B3BA")
+        baris += [[("Pemasaran", f"{pct(d['biaya_lain']['pemasaran_pct'], 0)} dari penjualan garam"), n(b["pemasaran"][t]),
+                   b["pemasaran"][t] / total if total else 0],
+                  ["Administrasi", n(b["admin"][t]), b["admin"][t] / total if total else 0],
+                  [("Total biaya operasi", "memakai HPP"), n(total), 1.0]]
+        warna += ["#7DBAC6", "#B6DAE1", "#14212B"]
+        idx_prod = len(komp)
+        fk.tabel(["Komponen", "Rp juta/th", "Porsi biaya operasi"], baris, angka={1}, total={idx_prod, len(baris) - 1}, porsi=2,
+                 warna_porsi=warna)
+        st.caption("Total biaya operasi = HPP (biaya produksi dikoreksi selisih persediaan) + pemasaran + administrasi; "
+                   "selisih pendapatan dengan total ini = EBITDA.")
+    with c, ui.kartu("opex-produksi"):
+        bp = b["biaya_produksi"][t]
+        prod = b["produksi_salt"][t] or 1
+        _jk("", "Biaya produksi", kanan=f"{n(bp)} Rp juta/th")
+        isi = [(k, v, w) for k, v, w in komp if v > 0]
+        k1, k2 = st.columns([1, 1.3], vertical_alignment="center")
+        with k1:
+            fig = go.Figure(go.Pie(labels=[k for k, _, _ in isi], values=[v for _, v, _ in isi], hole=0.66, sort=False,
+                                   marker_colors=[w for _, _, w in isi], textinfo="none"))
+            fig.update_layout(showlegend=False, margin={"l": 0, "r": 0, "t": 0, "b": 0},
+                              annotations=[{"text": f"<b>{n(bp / prod, 2)}</b><br>jt/ton", "showarrow": False}])
+            st.plotly_chart(ui.grafik(fig, 190, legenda_atas=False), width="stretch")
+        with k2:
+            fk.legenda([(w, k, "", pct(v / bp if bp else 0)) for k, v, w in isi])
+        harga = b["harga_salt"][t]
+        st.caption(f"Biaya operasi per ton garam (turunan: total biaya operasi ÷ {n(prod)} t) dibanding harga garam "
+                   f"Rp {n(harga, 2)} juta/t.")
+        fk.batang([("Biaya/ton", total / prod, n(total / prod, 2), "#E8892B"), ("Harga garam", harga, n(harga, 2), WARNA[0])])
+
 def opex(versi: int) -> None:
     ss.kepala(5, "OPEX", "Biaya operasi tahunan. Versi 1 memakai angka referensi; Versi 2 memakai BOM utilitas dan bahan kimia "
                          "hasil simulasi WaterTAP.", versi)
@@ -76,6 +126,7 @@ def opex(versi: int) -> None:
         st.plotly_chart(ui.grafik(fig, 360, legenda_atas=False), width="stretch")
         st.dataframe(pd.DataFrame([{"Komponen": k, "Rp juta (Th2)": n(abs(v)), "Porsi pendapatan": pct(abs(v) / b["pendapatan"][2])}
                                    for k, v in zip(nama[1:-1], nilai[1:-1])]), hide_index=True, width="stretch")
+    _struktur_opex(versi, L, inp, d)
     _tag("INPUT", "Bahan baku & utilitas", "Konsumsi per ton × produksi = kebutuhan; × harga × eskalasi = biaya. Ubah kolom biru.")
     with ui.kartu("opex-bahan"):
         if versi == 1:
@@ -160,6 +211,43 @@ def opex(versi: int) -> None:
 
 
 # ================================================================ 6. MODAL KERJA & PENDANAAN
+def _depresiasi(versi: int, h, L, inp) -> None:
+    """Depresiasi aset fisik (CAPEX) dan amortisasi aset non-fisik (pra-proyek & IDC), garis lurus tanpa nilai sisa."""
+    d = ss.data()
+    b = L.baris
+    umur = d["umum"]["umur"]
+    r = fh.rincian_pra(d, versi, inp.bahan, h.p2.kapasitas_salt)
+    with ui.kartu("dana-depr"):
+        _jk("INPUT", "Depresiasi & amortisasi", kanan=f"{ss.VERSI[versi]} · Panduan E246–E247",
+            ket="Kertas kerja memakai satu umur untuk semua aset fisik dan satu umur untuk aset non-fisik (garis lurus, tanpa nilai "
+                "sisa). Depresiasi = nilai aset fisik ÷ umur; amortisasi = nilai non-fisik ÷ umur.")
+        k = st.columns(2)
+        with k[0]:
+            ud = ss.angka("Umur depresiasi aset fisik", ("pajak_wacc", "umur_depresiasi"), bulat=True, satuan="tahun", minimum=1, maksimum=50)
+        with k[1]:
+            ua = ss.angka("Umur amortisasi non-fisik", ("pajak_wacc", "umur_amortisasi"), bulat=True, satuan="tahun", minimum=1, maksimum=50)
+        a, c = st.columns(2)
+        with a:
+            ui.label_bagian("Depresiasi aset fisik (CAPEX)")
+            fk.tabel(["Kelompok aset", "Nilai (Rp juta)", "Masa manfaat (th)", "Depresiasi/th"],
+                     [[f"CAPEX pabrik · {'referensi' if versi == 1 else 'BOM WaterTAP'}", n(inp.capex), str(ud), n(b["depresiasi"][1])],
+                      ["Total depresiasi", n(inp.capex), "", n(b["depresiasi"][1])]], angka={1, 2, 3}, total={1})
+        with c:
+            ui.label_bagian("Amortisasi aset non-fisik (pra-proyek & IDC)")
+            nf = [("Jasa konsultan & perizinan", r["total_konsultan"]), ("Bahan baku start-up", r["total_startup"]),
+                  ("Tim OCC + dinas", r["occ"]), ("IDC (bunga masa konstruksi)", d["investasi"]["idc"])]
+            fk.tabel(["Komponen", "Nilai (Rp juta)", "Masa manfaat (th)", "Amortisasi/th"],
+                     [[k_, n(v), str(ua), n(v / ua if ua else 0)] for k_, v in nf]
+                     + [["Total amortisasi", n(sum(v for _, v in nf)), "", n(b["amortisasi"][1])]], angka={1, 2, 3}, total={len(nf)})
+        ui.label_bagian("Beban depresiasi + amortisasi per tahun operasi · Rp miliar")
+        fig = go.Figure()
+        th = [f"Th{t}" for t in range(1, umur + 1)]
+        fig.add_bar(x=th, y=[b["depresiasi"][t] / 1e3 for t in range(1, umur + 1)], name="Depresiasi", marker_color=WARNA[0])
+        fig.add_bar(x=th, y=[b["amortisasi"][t] / 1e3 for t in range(1, umur + 1)], name="Amortisasi", marker_color="#E8892B")
+        fig.update_layout(barmode="stack", bargap=0.08)
+        st.plotly_chart(ui.grafik(fig, 260), width="stretch")
+
+
 def pendanaan(versi: int, pola: int | None = None) -> None:
     d = ss.data()
     if pola is not None and d["pil2"]["pola_membran"] != pola:      # halaman "membran rata-rata" / "per N tahun" = pilihan pola
@@ -190,13 +278,13 @@ def pendanaan(versi: int, pola: int | None = None) -> None:
                ("Arus kas bersih (FCF)", n(b["arus_kas"][2]), "Rp juta", "NPV · IRR")])
     if versi == 2:
         _rm_pola("dana")
-    _tag("INPUT", "Penyusutan, pinjaman, WACC & modal kerja", "Berlaku untuk Versi 1 dan Versi 2.")
+    _depresiasi(versi, h, L, inp)
+    _tag("INPUT", "Pajak, pinjaman, WACC & modal kerja", "Berlaku untuk Versi 1 dan Versi 2.")
     a, c = st.columns(2)
     with a, ui.kartu("dana-pajak"):
-        ui.judul_kartu("Penyusutan, amortisasi & pajak")
-        ss.angka("Umur depresiasi", ("pajak_wacc", "umur_depresiasi"), bulat=True, satuan="tahun", minimum=1, maksimum=50)
-        ss.angka("Umur amortisasi", ("pajak_wacc", "umur_amortisasi"), bulat=True, satuan="tahun", minimum=1, maksimum=50)
+        ui.judul_kartu("Pajak penghasilan")
         ss.angka("Tarif pajak", ("pajak_wacc", "pajak"), persen=True, satuan="%", minimum=0.0, maksimum=100.0)
+        st.caption(f"Pajak = tarif × EBT (bila positif). Th2: {n(b['pajak'][2])} Rp juta.")
     with c, ui.kartu("dana-pinjam"):
         ui.judul_kartu("Pinjaman")
         k = st.columns(3)

@@ -66,6 +66,37 @@ def _custom(d: dict) -> dict:
     return d.setdefault("custom", {})
 
 
+def produksi_startup(d: dict, versi: int, kap_v2: float | None = None) -> list[float]:
+    """Produksi dasar biaya start-up per baris bahan (meniru Excel: pil 2 baris terakhir memakai M42)."""
+    ds = fd.dasar(d)
+    if versi == 1:
+        return [ds.kapasitas_salt] * len(ds.bahan)
+    return [ds.kapasitas_salt] * len(ds.bahan) + [kap_v2 or ds.kapasitas_salt]
+
+
+def rincian_pra(d: dict, versi: int, bahan: list, kap_v2: float | None = None) -> dict:
+    """Rincian biaya start-up / pra-proyek (Rp juta): model, custom, dan nilai dipakai per baris."""
+    c = d.get("custom", {})
+    kons = d["investasi"]["konsultan"] if versi == 1 else d["pil2"]["konsultan"]
+    gk = c.get(f"konsultan_v{versi}") or {}
+    gs = c.get(f"startup_v{versi}") or {}
+    f = d["investasi"]["hari_startup"] / d["produksi"]["hari_operasi"]
+    k_rows = [(k["nama"], k["nilai"], None if gk.get(str(i)) is None else float(gk[str(i)])) for i, k in enumerate(kons)]
+    b_rows = []
+    for i, (b, q) in enumerate(zip(bahan, produksi_startup(d, versi, kap_v2))):
+        hc = None if gs.get(str(i)) is None else float(gs[str(i)])           # Rp per satuan
+        harga = b.harga if hc is None else hc / 1e6
+        b_rows.append((b, q, hc, b.konsumsi * harga * q * f, b.konsumsi * b.harga * q * f))
+    iv = d["investasi"]
+    occ = (sum(o["orang"] * o["honor"] * o["bulan"] * o["masuk"] for o in iv["occ"]) + iv["biaya_dinas"] * iv["biaya_dinas_masuk"]) / 1e6
+    occ_penuh = (sum(o["orang"] * o["honor"] * o["bulan"] for o in iv["occ"]) + iv["biaya_dinas"]) / 1e6
+    konsultan = sum(m if cu is None else cu for _, m, cu in k_rows)
+    startup = sum(x[3] for x in b_rows)
+    return dict(konsultan=k_rows, bahan=b_rows, total_konsultan=konsultan, total_startup=startup, occ=occ, occ_penuh=occ_penuh,
+                total=konsultan + startup + occ,
+                delta=konsultan - sum(m for _, m, _ in k_rows) + startup - sum(x[4] for x in b_rows))
+
+
 def hitung(d: dict, sim=None) -> HasilFS:
     """Versi 1 dan Versi 2 dari data `d`. `sim` = HasilRantai (None → simulasi acuan sesuai alur pil 2)."""
     c = d.get("custom", {})
@@ -73,6 +104,8 @@ def hitung(d: dict, sim=None) -> HasilFS:
     capex_v1_model = v1_in.capex
     if c.get("capex_v1") is not None:
         v1_in = replace(v1_in, capex=float(c["capex_v1"]) * d["umum"]["f_investasi"])
+    if c.get("konsultan_v1") or c.get("startup_v1"):
+        v1_in = replace(v1_in, pra_proyek=v1_in.pra_proyek + rincian_pra(d, 1, v1_in.bahan)["delta"])
     sim = sim if sim is not None else simulasi_acuan(d["pil2"]["alur"])
     bom = bd.hitung(sim, bd.konteks_dari_data(d))
     p2 = fd.input_pil2(bom.param, d)
@@ -85,6 +118,8 @@ def hitung(d: dict, sim=None) -> HasilFS:
     v2_in = p2.input
     if ganti:
         v2_in = replace(v2_in, capex=sum(x[3] for x in pos_v2) / 1e6 * d["umum"]["f_investasi"])
+    if c.get("konsultan_v2") or c.get("startup_v2"):
+        v2_in = replace(v2_in, pra_proyek=v2_in.pra_proyek + rincian_pra(d, 2, v2_in.bahan, p2.kapasitas_salt)["delta"])
     return HasilFS(d, v1_in, hitung_lini(v1_in), bom, p2, v2_in, hitung_lini(v2_in), capex_v1_model, pos_v2)
 
 

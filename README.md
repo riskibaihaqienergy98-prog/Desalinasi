@@ -4,7 +4,7 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **2.0.0**
+> Versi **2.1.0**
 
 ## Fitur
 
@@ -21,9 +21,9 @@ Pendanaan, FS, Laporan, Asumsi) memakai mesin kertas kerja **Desember 26** yang 
 | **Simulasi rantai proses** (langkah 3) | Rantai air laut → … → NaCl dengan **urutan tahap bebas**: setiap posisi boleh diisi model apa pun, tahap bisa ditambah, dihapus, dan digeser (maks. 15). Bawaan 9 tahap: koagulasi-flokulasi → clarifier → UF → antiscalant + cartridge → NF → SWRO → LSRRO → MVC → kristalisasi. Satu posisi boleh berisi lebih dari satu model untuk dibandingkan (maks. 8 skenario); pilih satu skenario untuk detail, laporan PDF, dan Excel. |
 | **BOM — Estimasi CAPEX dan OPEX Resmi** (tab di Simulasi) | Dari hasil simulasi: bahan kimia yang dibutuhkan (dosis model WaterTAP atau ASUMSI manual DuPont), pemakaian bahan baku, utilitas & consumable per teknologi, daftar equipment & membran (elemen, vessel, modul UF, cartridge), fasilitas plant (intake, outfall, tangki, gudang, pengantongan), dan tabel OPEX format referensi (commissioning tahun pertama, biaya variabel, biaya tetap, Rp/t & Rp/kg). Kapasitas 100–500 ribu t/tahun dihitung bersamaan (train dibulatkan ke atas, skala ekonomi fasilitas). Setiap harga punya sumber & tautan; harga dapat diganti penawaran vendor dan diunduh sebagai Excel. |
 | **Pasar · Produk** (langkah 1–2) | Ukuran pasar, eskalasi harga, utilisasi, offtaker; katalog produk (garam NaCl & air tawar dari kertas kerja, produk lain sebagai ilustrasi) dengan cek kapasitas dan pendapatan per tahun. |
-| **CAPEX · OPEX · Pendanaan** (langkah 4–6) | Versi 1 · Referensi dan Versi 2 · WaterTAP BOM (Detail BOM Desember 26, alur 1 LSRRO / alur 2 OARO, 6 opsi faktor instalasi, 3 opsi R&M, pola umur membran per jenis / rata-rata); kolom Custom untuk timpa pos; pinjaman, WACC, modal kerja, tabel 25 tahun, DSCR. |
+| **CAPEX · OPEX · Pendanaan** (langkah 4–6) | Tabel pra-proyek/start-up (konsultan, bahan start-up, tim OCC) yang masuk ke CAPEX; struktur biaya operasi; depresiasi & amortisasi di Pendanaan. Versi 1 · Referensi dan Versi 2 · WaterTAP BOM (Detail BOM Desember 26, alur 1 LSRRO / alur 2 OARO, 6 opsi faktor instalasi, 3 opsi R&M, pola umur membran per jenis / rata-rata); kolom Custom untuk timpa pos; pinjaman, WACC, modal kerja, tabel 25 tahun, DSCR. |
 | **FS & Sensitivitas** (langkah 7) | NPV, IRR, payback Versi 1 vs Versi 2, arus kas kumulatif, tornado, titik impas harga garam, heatmap dua arah, slider WACC. |
-| **Laporan · Asumsi** (langkah 8–9) | Unduh Excel/JSON FS, pratinjau laporan; simpan/muat skenario JSON, asumsi global, faktor sensitivitas, audit koreksi model. |
+| **Laporan · Asumsi** (langkah 8–9) | Laporan FS format A4 (24 halaman, pilih bagian, pratinjau di layar, unduh PDF/Excel/JSON); Laporan Teknis = PDF hasil simulasi langkah 3; simpan/muat skenario JSON, asumsi global, faktor sensitivitas, audit koreksi model. |
 | **Sensitivitas proses** (langkah 3) | Parameter sweep 1D/2D dan grafik tornado untuk skenario terpilih. |
 | **Model tunggal** (langkah 3) | Menjalankan satu flowsheet WaterTAP (12 flowsheet resmi + Crystallizer + MD) dengan input yang sama seperti aplikasi resmi WaterTAP; termasuk parameter sweep. |
 | **Metodologi** | Model, asumsi, rumus, validasi, batasan, dan referensi — siap dikutip untuk laporan. |
@@ -123,6 +123,8 @@ core/
   bom_desember.py      Detail BOM CAPEX/OPEX Desember 26 (alur 1 LSRRO, alur 2 OARO)
   fs_hitung.py         hitung FS + override, tornado, titik impas, dua arah, DSCR
   fs_sesi.py, fs_hal_a/b/c.py, fs_produk_katalog.py  status sesi & halaman langkah FS
+  fs_komponen.py       komponen HTML gaya mock-up (pita kelompok, batang, tabel porsi, strip, legenda)
+  laporan_fs_a4.py     isi & PDF laporan FS A4 (24 halaman) + pratinjau HTML
   bom.py               BOM: daftar harga bersumber, kebutuhan kimia/utilitas, CAPEX & OPEX per kapasitas
   bom_ui.py            tab "BOM (Estimasi CAPEX dan OPEX Resmi)"
   detail_model.py      nilai model WaterTAP per tahap untuk Excel

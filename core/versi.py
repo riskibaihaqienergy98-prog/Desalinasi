@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "2.0.0"
+VERSI_APLIKASI = "2.1.0"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -56,4 +56,9 @@ PETA_JALAN = [
          "termasuk 8 skenario what-if BOM); langkah 1–9 mengikuti mock-up (Pasar, Produk, CAPEX/OPEX/Pendanaan "
          "Versi 1 Referensi & Versi 2 WaterTAP BOM, FS & sensitivitas, Laporan, Asumsi & audit); alur 1 LSRRO & "
          "alur 2 OARO; isian bawaan = nilai Excel, tombol reset — v2.0.0", "selesai"),
+    (23, "Isi mock-up dengan mesin Desember 26: Produk bergaya katalog (sumber Excel, kapasitas, ringkasan, form produk "
+         "custom, spesifikasi, output ke sensitivitas); CAPEX dengan tabel pra-proyek/start-up (konsultan, bahan "
+         "start-up, tim OCC) yang masuk ke CAPEX; struktur biaya operasi (rekap komponen total OPEX); depresiasi & "
+         "amortisasi di Pendanaan; Laporan FS A4 24 halaman (pratinjau + PDF); tampilan Simulasi langkah 3 mengikuti "
+         "mock-up (hero, skenario FS, tab bernomor) dengan mesin simulasi tetap — v2.1.0", "selesai"),
 ]
