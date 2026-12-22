@@ -30,8 +30,13 @@ def test_halaman_fs_terbuka_tanpa_error(nama):
     at = _masuk(nama)
     assert not at.exception, at.exception
     assert len(at.title) == 1
-    if nama != "pendanaan_v2n":                                   # halaman pola 2 sengaja mengubah pola membran
-        assert "NILAI KERTAS KERJA" in _teks(at)
+    teks = _teks(at)
+    if nama in ("pasar", "produk"):                                # hero langkah 1–2: chip skenario (mock-up)
+        assert "NILAI DASAR" in teks
+    if nama.startswith("capex"):                                   # bar status hijau di bawah KPI (mock-up CAPEX)
+        assert "Semua nilai sama dengan model Excel" in teks
+    if nama != "pendanaan_v2n":                                    # pola 2 mengubah pola membran (bukan nilai Excel)
+        assert all(b.disabled for b in at.button if b.label == "Reset ke nilai model")
 
 
 def test_fs_versi_sama_dengan_excel():
@@ -39,18 +44,17 @@ def test_fs_versi_sama_dengan_excel():
     teks = _teks(at)
     npv2 = f"{ACUAN['pil2']['hasil']['npv']:,.0f}".replace(",", ".")
     assert npv2 in teks
-    df = at.dataframe[0].value
     npv1 = f"{ACUAN['pil1']['hasil']['npv']:,.0f}".replace(",", ".")
-    assert npv1 in df.iloc[0].tolist()
+    assert npv1 in teks
 
 
 def test_isian_diubah_lalu_reset():
     at = _masuk("pendanaan")
     at.number_input(key="fsi-investasi-bunga_ki").set_value(7.0).run()
     assert not at.exception
-    assert "ISIAN DIUBAH" in _teks(at)
+    assert not at.button(key="reset-6-1").disabled
     at.button(key="reset-6-1").click().run()
-    assert "NILAI KERTAS KERJA" in _teks(at)
+    assert at.button(key="reset-6-1").disabled
     assert at.number_input(key="fsi-investasi-bunga_ki").value == pytest.approx(6.0)
 
 
@@ -59,10 +63,10 @@ def test_tim_occ_masuk_capex_lalu_reset():
     at.toggle(key="fs-occ-1").set_value(True).run()
     assert not at.exception, at.exception
     teks = _teks(at)
-    assert "ISIAN DIUBAH" in teks
+    assert "isian berbeda dari model Excel" in teks
     assert "125.434" in teks                       # pra-proyek Excel 125.034 + tim OCC & dinas 400 (Rp juta)
     at.button(key="reset-4-1").click().run()
-    assert "NILAI KERTAS KERJA" in _teks(at)
+    assert "Semua nilai sama dengan model Excel" in _teks(at)
     assert at.toggle(key="fs-occ-1").value is False
 
 
@@ -103,3 +107,23 @@ def test_laporan_fs_pdf_a4_24_halaman():
     sebagian = la.susun(h, d, meta, sens, ["sampul", "ringkasan", "b10"])
     assert jumlah_halaman(la.buat_pdf(sebagian, "Uji")) == 5
     assert "<div" in la.html_pratinjau(sebagian, "Uji")
+
+
+def test_fs_dua_arah_klik_sel_dan_titik_impas():
+    """Grid sensitivitas dua arah: klik sel memperbarui rincian; titik impas & vonis dihitung ulang dengan mesin."""
+    at = _masuk("fs_sensitivitas")
+    teks = _teks(at)
+    assert "LAYAK" in teks and "Rp ≈ 2.780/kg" in teks and "+16,1%" in teks
+    assert "Harga garam 0%, Utilisasi 0%, total investasi 0%: IRR 12,15%" in teks
+    at.button(key="dua-sel-0-0").click().run()
+    assert not at.exception
+    assert "Harga garam −30%, Utilisasi −30%, total investasi 0%" in _teks(at)
+
+
+def test_pendanaan_v2_angka_mockup():
+    """Alur Pendanaan Versi 2 (membran rata-rata) memakai angka kertas kerja: investasi, KI, EAT Th2, NPV."""
+    at = _masuk("pendanaan_v2")
+    assert not at.exception
+    teks = _teks(at)
+    for x in ("8.202.656", "6.562.125", "358.560", "432.610", "1.671.286"):
+        assert x in teks, x

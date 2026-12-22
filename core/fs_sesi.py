@@ -135,20 +135,55 @@ def thn(x) -> str:
 
 
 # ---------------------------------------------------------------- kepala halaman & isian
-def kepala(no: int, judul: str, sub: str, versi: int | None = None) -> None:
+HAL_VERSI = {  # langkah -> [(halaman, label segmen versi)]
+    4: [("halaman/fs/capex.py", "Versi 1 · Referensi"), ("halaman/fs/capex_v2.py", "Versi 2 · WaterTAP BOM")],
+    5: [("halaman/fs/opex.py", "Versi 1 · Referensi"), ("halaman/fs/opex_v2.py", "Versi 2 · WaterTAP BOM")],
+    6: [("halaman/fs/pendanaan.py", "Versi 1 · Referensi"), ("halaman/fs/pendanaan_v2.py", "Versi 2 · membran rata-rata"),
+        ("halaman/fs/pendanaan_v2n.py", "Versi 2 · membran per N tahun")],
+    7: [("halaman/fs/fs_sensitivitas.py", "Versi 1 · Referensi"), ("halaman/fs/fs_sensitivitas_v2.py", "Versi 2 · WaterTAP BOM")],
+}
+
+
+def kepala(no: int, judul: str, sub: str, versi: int | None = None, *, pola: int | None = None, tombol_reset: bool = True,
+           skenario: bool = False):
+    """Header hero langkah FS (mock-up): breadcrumb, judul (+ versi), keterangan, segmen versi, tombol Reset.
+    `skenario` (langkah 1–2): chip skenario aktif + tombol Simpan skenario. Kembalikan baris aksi di dalam hero."""
     fk.pasang()
-    ui.kepala(judul + (f" · {VERSI[versi]}" if versi else ""), sub, jejak=f"{JEJAK} / Langkah {no} dari 9")
     k = jumlah_ubahan()
-    kiri, kanan = st.columns([3, 1], vertical_alignment="center")
-    with kiri:
-        ui.spanduk("ok" if k == 0 else "warn", "NILAI KERTAS KERJA" if k == 0 else f"{k} ISIAN DIUBAH",
-                   "Desember 26-kertas kerja ACWA manyar NBO" if k == 0 else "Berbeda dari kertas kerja Excel Desember 26",
-                   "Semua angka sama dengan Excel." if k == 0 else "Angka mengikuti isian Anda; tekan Reset untuk kembali ke Excel.")
-    with kanan:
-        if st.button("Reset ke nilai Excel", key=f"reset-{no}-{versi}", icon=":material/restart_alt:", disabled=k == 0,
-                     width="stretch"):
-            reset()
-            st.rerun()
+    akhiran = ""
+    if versi and no != 7:
+        akhiran = f" · {VERSI[versi]}"
+    aksi = ui.kepala(judul + akhiran, sub, jejak=f"{JEJAK} / Langkah {no} dari 9", aksi=True, kunci=f"fs{no}")
+    with aksi:
+        if skenario:
+            aktif = (st.session_state.get("skenario") or {}).get("aktif")
+            teks = (f"SKENARIO {aktif}" if aktif else "BELUM ADA SKENARIO") + " · " + ("NILAI DASAR" if k == 0 else f"{k} ISIAN DIUBAH")
+            st.html(f'<span class="hr-status ui-warn">{ui.esc(teks)}</span>')
+            st.download_button("Simpan skenario", json.dumps(data(), ensure_ascii=False, indent=1, default=str),
+                               file_name="skenario FS.json", mime="application/json", key=f"simpan-skenario-{no}",
+                               help="Unduh seluruh isian FS (.json); muat kembali di langkah 9 · Asumsi.")
+        if no in HAL_VERSI and versi:
+            aktif_v = 0 if versi == 1 else (pola or 1)
+            with st.container(horizontal=True, gap=None, key=f"versi-{no}", width="content"):
+                for i, (hal, lab) in enumerate(HAL_VERSI[no]):
+                    with st.container(key=f"va-{no}-{i}" if i == aktif_v else f"vn-{no}-{i}", width="content"):
+                        st.page_link(hal, label=lab)
+        if tombol_reset:
+            if st.button("Reset ke nilai model", key=f"reset-{no}-{versi}", disabled=k == 0,
+                         help="Kembalikan semua isian ke nilai kertas kerja Excel Desember 26"):
+                reset()
+                st.rerun()
+    return aksi
+
+
+def catatan_status(teks_sama: str = "", teks_beda: str | None = None) -> None:
+    """Bar status selebar halaman di bawah KPI (mock-up CAPEX): hijau bila semua nilai = Excel, kuning bila ada isian diubah."""
+    k = jumlah_ubahan()
+    if k == 0:
+        ui.status("Semua nilai sama dengan model Excel." + (f" {teks_sama}" if teks_sama else ""), "ok")
+    else:
+        ui.status(teks_beda or f"{k} isian berbeda dari model Excel (kertas kerja Desember 26); angka di halaman ini mengikuti isian Anda. "
+                               "Tekan **Reset ke nilai model** untuk kembali.", "warn")
 
 
 def _ambil(d, jalur):
@@ -166,8 +201,9 @@ def _taruh(d, jalur, nilai):
 
 
 def angka(label: str, jalur: tuple, *, persen: bool = False, bulat: bool = False, satuan: str = "", bantuan: str | None = None,
-          minimum: float | None = None, maksimum: float | None = None, langkah: float | None = None, kunci: str = "") -> float:
-    """number_input yang membaca & menulis data FS di `jalur` (persen: tampil %, simpan fraksi)."""
+          minimum: float | None = None, maksimum: float | None = None, langkah: float | None = None, kunci: str = "", **kw) -> float:
+    """number_input yang membaca & menulis data FS di `jalur` (persen: tampil %, simpan fraksi). `kw` diteruskan ke
+    st.number_input (mis. label_visibility, width)."""
     d = data()
     cur = _ambil(d, jalur)
     tampil = (cur or 0) * 100 if persen else (cur or 0)
@@ -176,23 +212,24 @@ def angka(label: str, jalur: tuple, *, persen: bool = False, bulat: bool = False
     if bulat:
         v = st.number_input(f"{label}{f' ({satuan})' if satuan else ''}", value=int(round(tampil)), step=int(langkah or 1),
                             min_value=None if minimum is None else int(minimum),
-                            max_value=None if maksimum is None else int(maksimum), help=bantuan, key=k)
+                            max_value=None if maksimum is None else int(maksimum), help=bantuan, key=k, **kw)
     else:
         v = st.number_input(f"{label}{f' ({satuan})' if satuan else ''}", value=float(tampil), step=langkah,
-                            min_value=minimum, max_value=maksimum, help=bantuan, key=k, format="%.4g" if not persen else "%.3f")
+                            min_value=minimum, max_value=maksimum, help=bantuan, key=k, format=kw.pop("format", "%.4g" if not persen else "%.6g"),
+                            **kw)
     baru = v / 100 if persen else v
     if _beda(cur, baru) and not (cur is None and baru == 0):
         _taruh(d, jalur, int(baru) if bulat else baru)
     return baru
 
 
-def pilih(label: str, jalur: tuple, opsi: dict, *, kunci: str = "", horizontal: bool = True, bantuan: str | None = None):
+def pilih(label: str, jalur: tuple, opsi: dict, *, kunci: str = "", horizontal: bool = True, bantuan: str | None = None, **kw):
     d = data()
     cur = _ambil(d, jalur)
     kunci_opsi = list(opsi)
     _daftar(AWAL + (kunci or "-".join(map(str, jalur))), jalur)
     v = st.radio(label, kunci_opsi, index=kunci_opsi.index(cur) if cur in kunci_opsi else 0, format_func=lambda x: opsi[x],
-                 horizontal=horizontal, key=AWAL + (kunci or "-".join(map(str, jalur))), help=bantuan)
+                 horizontal=horizontal, key=AWAL + (kunci or "-".join(map(str, jalur))), help=bantuan, **kw)
     if v != cur:
         _taruh(d, jalur, v)
     return v

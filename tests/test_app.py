@@ -77,7 +77,9 @@ def test_password_benar_membuka_simulasi_dan_panduan():
     langkah = ["Pasar", "Produk", "Teknologi & Kapasitas", "CAPEX", "OPEX", "Modal kerja & Pendanaan",
                "FS & Sensitivitas", "Laporan", "Asumsi"]
     assert [x for x in tautan if x in langkah] == langkah and "Metodologi" in tautan
-    assert tautan[3:6] == ["Simulasi rantai proses", "Sensitivitas proses", "Model tunggal"]   # sub-halaman langkah 3
+    assert tautan[3:9] == ["1. Umpan & target", "2. Susunan & parameter", "3. Ekonomi & lingkungan", "4. Hasil simulasi",
+                           "5. Flowchart", "6. BOM (CAPEX & OPEX)"]                      # tab simulasi langkah 3 (mock-up)
+    assert "Sensitivitas proses" in tautan and "Model tunggal" in tautan
     at.switch_page("halaman/beranda.py").run()
     assert not at.exception, at.exception
     assert any("Panduan" in t.value for t in at.title)
@@ -157,8 +159,9 @@ def test_rantai_susunan_tahap_bisa_diubah():
 
     awal = urutan()
     assert awal == ["KOAG_ZO", "CLARIFIER_ZO", "UF_ZO", "ANTISKALAN_ZO", "NF_LAUT", "RO_PX", "LSRRO", "MVC", "KRISTAL_WT"]
-    assert [tb.label for tb in at.tabs][:7] == ["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil",
-                                                "Flowchart", "BOM (CAPEX & OPEX resmi)", "Laporan & ekspor"]
+    assert [tb.label for tb in at.tabs][:6] == ["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil",
+                                                "Flowchart", "BOM (CAPEX & OPEX resmi)"]
+    assert "Laporan & ekspor" not in [tb.label for tb in at.tabs]           # pindah ke langkah 8 · Laporan Teknis
     # geser tahap 1 ke bawah
     next(b for b in at.button if b.label == "↓").click().run()
     assert not at.exception, at.exception

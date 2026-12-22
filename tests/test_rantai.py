@@ -630,7 +630,36 @@ def test_laporan_pdf_dengan_analisis(hasil_default):
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") + pdf.count(b"/Type/Page") >= 6
 
 
-def test_tombol_laporan_di_halaman_rantai(hasil_default):
+def test_laporan_teknis_a4_8_halaman(hasil_default):
+    """Laporan Teknis (mock-up langkah 8): 8 bagian = 8 halaman A4; PDF, pratinjau HTML, dan Word dari model isi yang sama."""
+    import io
+    import re
+    import zipfile
+    from xml.dom import minidom
+
+    from core import laporan_fs_a4 as la
+    from core import laporan_teknis as lt
+    from core import word_a4 as wa
+
+    s, r = hasil_default
+    p = hitung_plant(r, s.target_nacl_t_thn, s.konfig.debit_basis_m3_jam, s.ekonomi)
+    hal = lt.susun(s, "9 tahap", r, p, {"penyusun": "Penguji", "tanggal": "1 Januari 2027"})
+    assert [h.bagian for h in hal] == [nama for _, nama, _ in lt.BAGIAN]
+    pdf = la.buat_pdf(hal, "Uji laporan teknis", "Internal")
+    assert pdf[:5] == b"%PDF-" and len(re.findall(rb"/Type\s*/Page(?![s\w])", pdf)) == 8
+    assert len(re.findall(r'<div class="a4[ "]', la.html_pratinjau(hal, "Uji"))) == 8      # tanpa pembungkus .a4w
+    sebagian = lt.susun(s, "9 tahap", r, p, {}, ["sampul", "ringkasan", "ekonomi"])
+    assert len(sebagian) == 3
+    z = zipfile.ZipFile(io.BytesIO(wa.buat_docx(hal, "Uji")))
+    assert {"[Content_Types].xml", "word/document.xml", "word/footer1.xml"} <= set(z.namelist())
+    dok = minidom.parseString(z.read("word/document.xml"))
+    assert len(dok.getElementsByTagName("w:pageBreakBefore")) == 7
+    kn = lt.keuangan(p, s.ekonomi)
+    assert abs(kn["impas_garam"] - p.biaya_bersih_per_t_rp) < 1e-6
+
+
+def test_laporan_teknis_di_halaman_laporan(hasil_default):
+    """Hasil simulasi langkah 3 muncul sebagai Laporan Teknis di langkah 8 (dulu tab Laporan & ekspor di langkah 3)."""
     from streamlit.testing.v1 import AppTest
 
     s, r = hasil_default
@@ -643,11 +672,15 @@ def test_tombol_laporan_di_halaman_rantai(hasil_default):
     keadaan = at.session_state["rantai"]
     keadaan["hasil"] = [("9 tahap", s.konfig.model, r)]
     at.session_state["rantai"] = keadaan
-    at.run()
-    next(b for b in at.button if b.label == "Buat laporan PDF").click().run()
+    at.switch_page("halaman/fs/laporan.py").run()
     assert not at.exception, at.exception
-    pdf, nama, konfig_json = at.session_state["rantai"]["laporan"]
-    assert pdf[:5] == b"%PDF-" and nama.startswith("Desalination_Plant_Result_") and '"ion_mg_L"' in konfig_json
+    at.button(key="fs-lap-pilih-teknis").click().run()
+    assert not at.exception, at.exception
+    teks = " ".join(h.proto.body for h in at.get("html"))
+    assert "LAPORAN TEKNIS" in teks and "Ringkasan eksekutif" in teks and "8 halaman" in teks
+    label = [b.proto.label for b in at.get("download_button")]
+    assert label == ["Ekspor Excel", "Ekspor Word", "Ekspor PDF"]
+    assert not any(b.proto.disabled for b in at.get("download_button"))
 
 
 # ------------------------------------------------- Excel perhitungan equipment
@@ -696,26 +729,6 @@ def test_excel_perhitungan_kasus_default(hasil_default):
         "Petunjuk", "0 Basis", "1-4 Pretreatment", "5 NF", "6 SWRO", "7 LSRRO", "8 MVC", "9 Kristalisasi", "10 Ekonomi",
         "11 Ringkasan", "12 BOM", "13 Sumber harga"]
     _cek_excel(data, r, s, 0.01)
-
-
-def test_tombol_excel_di_halaman_rantai(hasil_default):
-    from streamlit.testing.v1 import AppTest
-
-    s, r = hasil_default
-    at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app.py"), default_timeout=300)
-    at.secrets["APP_PASSWORD"] = "uji"
-    at.run()
-    at.text_input(key="input_password").input("uji")
-    at.button[0].click().run()
-    at.switch_page("halaman/rantai.py").run()
-    keadaan = at.session_state["rantai"]
-    keadaan["hasil"] = [("9 tahap", s.konfig.model, r)]
-    at.session_state["rantai"] = keadaan
-    at.run()
-    next(b for b in at.button if b.label == "Buat Excel perhitungan").click().run()
-    assert not at.exception, at.exception
-    data, nama, _ = at.session_state["rantai"]["excel"]
-    assert data[:2] == b"PK" and nama.startswith("Perhitungan_Equipment_")
 
 
 def test_excel_perhitungan_kasus_berubah(pelari_default):

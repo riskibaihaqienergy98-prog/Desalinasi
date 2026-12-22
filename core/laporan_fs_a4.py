@@ -240,7 +240,7 @@ def susun(h: fh.HasilFS, d: dict, meta: dict, sens: dict, pilih: list[str] | Non
                         ["Tenaga kerja (orang)", n(inp[1].jumlah_tk), n(inp[2].jumlah_tk)]], {1, 2}, set())]))
 
     # ---- 6 investasi
-    pra = {k: fh.rincian_pra(d, k, inp[k].bahan, h.p2.kapasitas_salt) for k in (1, 2)}
+    pra = {k: fh.rincian_pra(d, k, h.p2.input.bahan if k == 2 else inp[k].bahan, h.p2.kapasitas_salt) for k in (1, 2)}
     tambah("b6", Hal("b6", "6 · Investasi", f"Total investasi Th0: Versi 1 Rp {n(v[1].investasi / 1e6, 2)} T, Versi 2 Rp {n(v[2].investasi / 1e6, 2)} T",
                      "Investasi = CAPEX pabrik + biaya start-up / pra-proyek; didanai kredit investasi dan ekuitas.",
                      [("tabel", "Tabel 6.1 · Investasi (Rp juta)", ["Komponen", "Versi 1", "Versi 2"],
@@ -410,9 +410,10 @@ def susun(h: fh.HasilFS, d: dict, meta: dict, sens: dict, pilih: list[str] | Non
 
 # ---------------------------------------------------------------- PDF
 class _PDF(FPDF):
-    def __init__(self, judul: str):
+    def __init__(self, judul: str, kaki: str = "Studi kelayakan · hasil perhitungan model, bukan desain detail"):
         super().__init__(orientation="P", unit="mm", format="A4")
         self.judul_lap = judul
+        self.kaki = kaki
         self.bagian = ""
         self.hal_sampul: set[int] = set()
         self.set_auto_page_break(True, margin=18)
@@ -440,7 +441,7 @@ class _PDF(FPDF):
         self.set_y(-12)
         self.set_font("DejaVu", "", 7.5)
         self.set_text_color(*SLATE)
-        self.cell(0, 6, f"Studi kelayakan · hasil perhitungan model, bukan desain detail · Hal. {self.page_no()}", align="C")
+        self.cell(0, 6, f"{self.kaki} · Hal. {self.page_no()}", align="C")
 
 
 def _rgb(hex_: str) -> tuple[int, int, int]:
@@ -449,6 +450,7 @@ def _rgb(hex_: str) -> tuple[int, int, int]:
 
 
 def _pdf_sampul(pdf: _PDF, s: dict) -> None:
+    pdf.set_auto_page_break(False)                      # sampul penuh satu halaman; teks kaki tidak memicu halaman baru
     pdf.set_fill_color(15, 62, 76)
     pdf.rect(0, 0, pdf.w, pdf.h, "F")
     pdf.set_fill_color(11, 110, 127)
@@ -456,7 +458,7 @@ def _pdf_sampul(pdf: _PDF, s: dict) -> None:
     pdf.set_text_color(255, 255, 255)
     pdf.set_xy(22, 30)
     pdf.set_font("DejaVu", "B", 10)
-    pdf.cell(0, 6, "STUDI KELAYAKAN", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 6, s.get("merek", "STUDI KELAYAKAN"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_xy(22, 70)
     pdf.set_font("DejaVu", "B", 24)
     pdf.multi_cell(pdf.w - 44, 11, s["judul"], align="L", new_x="LMARGIN", new_y="NEXT")
@@ -494,6 +496,7 @@ def _pdf_sampul(pdf: _PDF, s: dict) -> None:
     pdf.set_font("DejaVu", "I", 7.5)
     pdf.multi_cell(pdf.w - 44, 4, s["kaki"], align="L")
     pdf.set_text_color(*INK)
+    pdf.set_auto_page_break(True, margin=18)
 
 
 def _pdf_blok(pdf: _PDF, b) -> None:
@@ -593,8 +596,8 @@ def _pdf_blok(pdf: _PDF, b) -> None:
         pdf.ln(2)
 
 
-def buat_pdf(halaman: list[Hal], judul: str) -> bytes:
-    pdf = _PDF(judul)
+def buat_pdf(halaman: list[Hal], judul: str, kaki: str | None = None) -> bytes:
+    pdf = _PDF(judul, kaki) if kaki else _PDF(judul)
     for h in halaman:
         pdf.bagian = h.bagian
         if h.sampul:
@@ -689,7 +692,7 @@ def html_pratinjau(halaman: list[Hal], judul: str) -> str:
     for i, h in enumerate(halaman, start=1):
         if h.sampul:
             s = h.sampul
-            out.append(f'<div class="a4 cv"><div class="br">STUDI KELAYAKAN</div><h2>{_e(s["judul"])}</h2><div class="s">{_e(s["sub"])}</div>'
+            out.append(f'<div class="a4 cv"><div class="br">{_e(s.get("merek", "STUDI KELAYAKAN"))}</div><h2>{_e(s["judul"])}</h2><div class="s">{_e(s["sub"])}</div>'
                        f'<div class="c">{_e(s["catatan"])}</div><div class="ck">'
                        + "".join(f"<div><b>{_e(v)}</b><span>{_e(l)}</span></div>" for v, l in s["kpi"]) + '</div><div class="mt">'
                        + "".join(f"<div><span>{_e(k.upper())}</span><b>{_e(v)}</b></div>" for k, v in s["meta"])

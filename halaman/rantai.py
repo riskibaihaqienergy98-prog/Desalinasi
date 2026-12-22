@@ -39,19 +39,9 @@ WARNA_ION = {"Na_+": "#0B6E7F", "K_+": "#7DBAC6", "Ca_2+": "#E8892B", "Mg_2+": "
 CHIP_KELOMPOK = {"pretreatment": ("Pretreatment", "netral"), "softening": ("Softening (NF)", "sim"),
                  "desal": ("Desalinasi RO", "sim"), "pemekatan": ("Pemekatan brine", "sim"),
                  "termal": ("Evaporasi termal", "warn"), "kristal": ("Kristalisasi NaCl", "warn"), "lewati": ("Lewati", "netral")}
+TAB_SIM = ["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil", "Flowchart", "BOM (CAPEX & OPEX resmi)"]
+JUDUL_TAB = {"Hasil": "Hasil simulasi"}
 CSS_RANTAI = """
-.st-key-hero-rantai{background:radial-gradient(circle at 88% 0%,rgba(255,255,255,.10),transparent 38%),
-  linear-gradient(120deg,#0F2A35 0%,#0C4A58 48%,#0E8494 100%);border-radius:18px;padding:22px 26px 24px;
-  box-shadow:0 10px 28px rgba(11,74,88,.22);gap:12px}
-.hr-jejak{font-size:12.5px;color:rgba(230,244,247,.82)}
-.st-key-hero-rantai h1{color:#fff!important;font-size:28px!important;margin:-6px 0 -10px!important}
-.hr-sub{font-size:13.5px;color:rgba(230,244,247,.9);line-height:1.5;max-width:820px;margin-top:6px}
-.st-key-hero-rantai [data-testid="stPopoverButton"]{background:rgba(255,255,255,.07)!important;color:#fff!important;
-  border:1px solid rgba(255,255,255,.35)!important}
-.st-key-hero-rantai [data-testid="stPopoverButton"] *{color:#fff!important}
-.st-key-hero-rantai .stButton button[kind="primary"]{background:#fff!important;color:#0F2A35!important;border:none!important}
-.st-key-hero-rantai .stButton button[kind="primary"] *{color:#0F2A35!important}
-.st-key-hero-rantai .stButton button:disabled{opacity:.6}
 .hr-strip{display:grid;grid-template-columns:150px repeat(5,minmax(0,1fr));gap:10px;align-items:stretch;margin-top:4px}
 .hr-strip .jd{display:flex;flex-direction:column;justify-content:center;gap:6px;font-size:11px;font-weight:700;
   letter-spacing:.08em;text-transform:uppercase;color:#BFE6EC}
@@ -60,9 +50,8 @@ CSS_RANTAI = """
 .hr-tile .v{font-size:24px;font-weight:700;color:#fff;line-height:1.25}
 .hr-tile .v span{font-size:12px;font-weight:500;color:rgba(230,244,247,.8);margin-left:5px}
 @media (max-width:1100px){.hr-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.hr-garis{display:inline-flex;align-items:center;gap:10px;border-left:4px solid var(--accent);padding-left:10px}
-.hr-chip{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;background:var(--source-sim-bg);
-  color:var(--source-sim-fg)}
+.hr-chip{display:inline-block;font-size:12.5px;font-weight:600;border-radius:999px;padding:4px 11px;background:#D3EFF4;
+  color:#075A68;box-shadow:inset 0 0 0 1px rgba(15,42,53,.07)}
 .hr-chip.warn{background:var(--warn-bg);color:var(--warn-fg)}
 /* tab bernomor (hanya tab utama; tab di dalamnya tidak ikut) */
 .st-key-tab-rantai [role="tablist"]:not(.st-key-tab-rantai [data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"]){counter-reset:tabno;background:#fff;border:1px solid var(--border)!important;border-radius:14px;padding:6px;gap:6px;
@@ -161,7 +150,7 @@ def _ringkas_bom_fs() -> None:
     b = L.baris
     opex = b["hpp"][2] + b["pemasaran"][2] + b["admin"][2]
     with ui.kartu("bom-fs"):
-        st.html('<div class="ui-kartu-judul"><span class="h hr-garis">BOM · estimasi CAPEX dan OPEX resmi</span>'
+        st.html('<div class="ui-kartu-judul"><span class="h"><span class="t">BOM · estimasi CAPEX dan OPEX resmi</span></span>'
                 '<span class="hr-chip">dasar Versi 2</span></div><div class="ui-ket" style="margin:2px 0 8px">Daftar biaya hasil '
                 'simulasi per tahap dibawa ke halaman CAPEX dan OPEX Versi 2. Sumber yang dipakai FS saat ini: '
                 f'{ui.esc(ss.sumber_sim(d)[1])} (ganti di halaman CAPEX Versi 2).</div><div class="hr-grid">'
@@ -188,8 +177,9 @@ fk.pasang()
 st.html(f"<style>{CSS_RANTAI}</style>")
 hero = st.container(key="hero-rantai")
 with hero:
+    _tab = st.session_state.get("tab") if st.session_state.get("tab") in TAB_SIM else TAB_SIM[0]
     st.html(f'<div class="hr-jejak">Proyek / Desalinasi air laut → NaCl {format_angka(sk.target_nacl_t_thn, 0)} ton per tahun '
-            '/ Langkah 3 dari 9</div>')
+            f'/ Langkah 3 dari 9 / {ui.esc(JUDUL_TAB.get(_tab, _tab))}</div>')
     st.title("Simulasi Teknologi & Kapasitas", anchor=False)
     st.html('<div class="hr-sub">Pilih teknologi tiap tahap, atur parameter, jalankan model WaterTAP, lalu tinjau hasil teknis, '
             'biaya, dan gambar proses. Umpan tiap tahap diisi otomatis dari tahap sebelumnya.</div>')
@@ -202,7 +192,7 @@ if not status_solver().tersedia:
 # ------------------------------------------------------------------ skenario (wajib sebelum simulasi)
 sken = skn.keadaan()
 with ui.kartu("skenario"):
-    st.html('<div class="ui-kartu-judul"><span class="h hr-garis">Skenario FS '
+    st.html('<div class="ui-kartu-judul"><span class="h"><span class="t">Skenario FS</span>'
             + (f'<span class="hr-chip">aktif: {ui.esc(sken["aktif"])}</span>' if sken["aktif"] else
                '<span class="hr-chip warn">belum ada skenario</span>')
             + '</span><span class="k">Menyimpan susunan rantai &amp; hasil simulasinya agar bisa dibuka kembali; hasil '
@@ -244,6 +234,9 @@ with aksi:
                 st.rerun()
             except (ValueError, KeyError, TypeError) as exc:
                 st.error(f"File tidak valid: {exc}")
+        st.download_button("Unduh konfigurasi (.json)", ke_json(replace(sk, konfig=sr.konfigurasi_run(s))),
+                           file_name="konfigurasi_rantai.json", mime="application/json", icon=":material/save:",
+                           width="stretch", help="Simpan susunan tahap dan semua input; muat kembali lewat file di atas.")
         if sk.deskripsi:
             st.caption(sk.deskripsi)
     jalan = st.button("Jalankan simulasi" if len(kombinasi) == 1 else f"Jalankan {len(kombinasi)} skenario",
@@ -300,9 +293,8 @@ def _tambah(kunci_model: str, kunci_posisi: str) -> None:
 
 
 with st.container(key="tab-rantai"):
-    TAB = st.tabs(["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil", "Flowchart",
-                   "BOM (CAPEX & OPEX resmi)", "Laporan & ekspor"])
-TAB_UMPAN, TAB_SUSUN, TAB_EKONOMI, TAB_HASIL, TAB_FLOWCHART, TAB_BOM, TAB_LAPORAN = TAB
+    TAB = st.tabs(TAB_SIM, key="tab", bind="query-params", on_change="rerun")
+TAB_UMPAN, TAB_SUSUN, TAB_EKONOMI, TAB_HASIL, TAB_FLOWCHART, TAB_BOM = TAB
 
 # ------------------------------------------------------------------ tab umpan & target
 with TAB_UMPAN:
@@ -927,79 +919,3 @@ with TAB_BOM:
         _ringkas_bom_fs()
         bom_ui.tampilkan(r_bom, label_bom, sk.ekonomi.jam_operasi, sk.ekonomi.suku_bunga, sk.ekonomi.umur_tahun,
                          sk.target_nacl_t_thn)
-
-# ---------------------------------------------------------- tab laporan & ekspor
-with TAB_LAPORAN:
-    if not terpilih:
-        kosong_hasil("Laporan PDF dan Excel perhitungan tersedia setelah simulasi berhasil dijalankan.", "laporan")
-    else:
-        label, model_terpilih, r, p = terpilih
-        if berubah:
-            st.warning("Input berubah sejak run terakhir — laporan dan Excel memakai hasil run terakhir.",
-                       icon=":material/sync_problem:")
-        kiri, kanan = st.columns(2, gap="medium")
-        with kiri, ui.kartu("pdf"):
-            ui.judul_kartu("Laporan PDF", "Desalination Plant Result",
-                           f"Laporan berbahasa Indonesia untuk skenario {label}. File konfigurasi (.json) ikut "
-                           "diunduh agar hasil dapat dihitung ulang persis.")
-            judul_proyek = st.text_input("Judul proyek (opsional)", value=s.get("judul_proyek", ""), key="lap_judul")
-            penyusun = st.text_input("Disusun oleh (opsional)", value=s.get("penyusun", ""), key="lap_penyusun")
-            s["judul_proyek"], s["penyusun"] = judul_proyek, penyusun
-            analisis = {n: s.get(n) for n in ("sweep", "tornado") if s.get(n) and s[n].get("label") == label}
-            sertakan = False
-            if analisis:
-                sertakan = st.checkbox(f"Sertakan analisis sensitivitas ({', '.join(analisis)})", value=True)
-            if st.button("Buat laporan PDF", type="primary", icon=":material/picture_as_pdf:"):
-                from datetime import datetime
-                from importlib import metadata
-
-                from core.laporan import DataLaporan, buat_pdf
-                from core.versi import VERSI_APLIKASI
-
-                sekarang = datetime.now()
-                with st.spinner("Menyusun laporan…"):
-                    pdf = buat_pdf(DataLaporan(
-                        skenario=sk, label=label, hasil=r, plant=p, versi_aplikasi=VERSI_APLIKASI,
-                        versi_watertap=metadata.version("watertap"), disusun_oleh=penyusun, judul_proyek=judul_proyek,
-                        sweep=analisis.get("sweep") if sertakan else None,
-                        tornado=analisis.get("tornado") if sertakan else None, tanggal=sekarang,
-                    ))
-                nama_file = f"Desalination_Plant_Result_{sekarang:%Y%m%d_%H%M}"
-                s["laporan"] = (pdf, nama_file, ke_json(replace(sk, konfig=sr.konfigurasi_run(s, model_terpilih))))
-            if s.get("laporan"):
-                pdf, nama_file, konfig_json = s["laporan"]
-                d1, d2 = st.columns(2)
-                d1.download_button("Unduh PDF", pdf, file_name=f"{nama_file}.pdf", mime="application/pdf",
-                                   icon=":material/download:", type="primary", width="stretch")
-                d2.download_button("Unduh file input (.json)", konfig_json, file_name=f"{nama_file}.json",
-                                   mime="application/json", icon=":material/data_object:", width="stretch")
-        with kanan, ui.kartu("excel"):
-            ui.judul_kartu("Excel perhitungan equipment", ".xlsx · rumus hidup",
-                           "Input, rumus, dan output tiap tahap, jumlah stage & elemen, ekonomi, BOM, dan sumber harga; "
-                           f"tiap baris dibandingkan dengan hasil WaterTAP. Skenario: {label}.")
-            from core.excel_perhitungan import alasan_tidak_didukung
-
-            alasan_excel = alasan_tidak_didukung(r)
-            if alasan_excel:
-                st.info(alasan_excel, icon=":material/info:")
-            else:
-                if st.button("Buat Excel perhitungan", icon=":material/table_view:"):
-                    from datetime import datetime
-
-                    from core.excel_perhitungan import buat_excel
-                    from core.versi import VERSI_APLIKASI
-
-                    with st.spinner("Menyusun Excel…"):
-                        data_excel = buat_excel(r, replace(sk, konfig=sr.konfigurasi_run(s, model_terpilih)), label,
-                                                VERSI_APLIKASI)
-                    s["excel"] = (data_excel, f"Perhitungan_Equipment_{datetime.now():%Y%m%d_%H%M}", label)
-                if s.get("excel") and s["excel"][2] == label:
-                    data_excel, nama_excel, _ = s["excel"]
-                    st.download_button("Unduh Excel (.xlsx)", data_excel, file_name=f"{nama_excel}.xlsx", type="primary",
-                                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                       icon=":material/download:")
-    with ui.kartu("konfig"):
-        ui.judul_kartu("Konfigurasi simulasi", ".json",
-                       "Simpan susunan tahap dan semua input saat ini; muat kembali lewat tombol Preset & file.")
-        st.download_button("Unduh konfigurasi (JSON)", ke_json(replace(sk, konfig=sr.konfigurasi_run(s))),
-                           file_name="konfigurasi_rantai.json", mime="application/json", icon=":material/save:")

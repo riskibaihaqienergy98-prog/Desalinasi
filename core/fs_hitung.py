@@ -116,10 +116,13 @@ def hitung(d: dict, sim=None) -> HasilFS:
     ganti = c.get("pos_v2", {})
     pos_v2 = [(n, k, v, float(ganti[n]) if ganti.get(n) is not None else v) for n, k, v in pos]
     v2_in = p2.input
+    harga_v2 = {int(k): float(v) for k, v in (c.get("harga_v2") or {}).items() if v is not None}
+    if harga_v2:                                       # harga custom bahan Versi 2 (Rp/satuan) menggantikan harga BOM
+        v2_in = replace(v2_in, bahan=[replace(x, harga=harga_v2[i] / 1e6) if i in harga_v2 else x for i, x in enumerate(v2_in.bahan)])
     if ganti:
         v2_in = replace(v2_in, capex=sum(x[3] for x in pos_v2) / 1e6 * d["umum"]["f_investasi"])
     if c.get("konsultan_v2") or c.get("startup_v2"):
-        v2_in = replace(v2_in, pra_proyek=v2_in.pra_proyek + rincian_pra(d, 2, v2_in.bahan, p2.kapasitas_salt)["delta"])
+        v2_in = replace(v2_in, pra_proyek=v2_in.pra_proyek + rincian_pra(d, 2, p2.input.bahan, p2.kapasitas_salt)["delta"])
     return HasilFS(d, v1_in, hitung_lini(v1_in), bom, p2, v2_in, hitung_lini(v2_in), capex_v1_model, pos_v2)
 
 

@@ -31,7 +31,7 @@ with ui.kartu("cara"):
 3. Tinjau tab **Hasil** dan **Flowchart**, lalu (opsional) lakukan sweep/tornado di **Sensitivitas proses**.
 4. Buka tab **BOM (Estimasi CAPEX dan OPEX Resmi)** untuk kebutuhan bahan kimia, utilitas, equipment, membran, dan
    OPEX per kapasitas (100–500 ribu t/tahun) lengkap dengan sumber harga.
-5. Unduh laporan PDF dan Excel perhitungan dari tab **Laporan & ekspor**.
+5. Buka langkah 8 **Laporan** → pilih **Laporan Teknis** → Ekspor PDF / Word / Excel perhitungan.
 
 6. Langkah studi kelayakan di sidebar (Pasar, Produk, CAPEX, OPEX, Pendanaan, FS, Laporan, Asumsi) memakai kertas
    kerja Desember 26. Isian bawaan = nilai Excel; ubah isian untuk uji skenario, tombol **Reset ke nilai Excel**

@@ -1,6 +1,8 @@
 """Halaman FS langkah 1 Pasar, 2 Produk, 4 CAPEX (mock-up "FS Desalinasi NaCl (9 langkah)")."""
 from __future__ import annotations
 
+import copy
+import json
 import zlib
 
 import pandas as pd
@@ -61,98 +63,116 @@ def katalog() -> list[dict]:
 
 # ================================================================ 1. PASAR
 def pasar() -> None:
-    ss.kepala(1, "Pasar", "Posisi harga, segmen pembeli, dan asumsi penjualan. Harga dan volume dibaca dari katalog Produk "
-                          "(langkah 2), sehingga angka di halaman ini selalu sinkron.")
+    ss.kepala(1, "Pasar", "Posisi harga, segmen pembeli, dan asumsi penjualan. Harga dan volume dibaca dari katalog Produk, sehingga "
+                          "angka di halaman ini selalu sinkron dengan langkah 2.", tombol_reset=False, skenario=True)
     d = ss.data()
     ps = d.setdefault("pasar", {"kebutuhan_nasional": 0.0, "impor": 0.0})
-    _tag("INPUT", "Data pasar dan asumsi penjualan", "Nilai 0 = belum tersedia di kertas kerja dan perlu data riset pasar.")
-    a, b = st.columns(2)
+    _tag("INPUT", "Data pasar dan asumsi penjualan", "Isian yang dapat diubah. Nilai 0 = belum tersedia di kertas kerja dan perlu "
+                                                     "data riset pasar.")
+    h = ss.hasil()
+    vol = h.p2.kapasitas_salt
+    a, b, c = st.columns(3)
     with a, ui.kartu("pasar-ukuran"):
         ui.judul_kartu("Ukuran pasar")
         ss.angka("Kebutuhan garam industri nasional", ("pasar", "kebutuhan_nasional"), satuan="t/tahun", minimum=0.0)
         ss.angka("Volume impor garam", ("pasar", "impor"), satuan="t/tahun", minimum=0.0)
-        st.caption("Pangsa target = volume rencana ÷ kebutuhan nasional (dihitung bila kebutuhan diisi).")
+        st.caption(f"Pangsa target = volume rencana {n(vol)} t/th ÷ kebutuhan nasional. Dihitung otomatis setelah kebutuhan diisi.")
     with b, ui.kartu("pasar-harga"):
         ui.judul_kartu("Harga dan eskalasi")
         ss.angka("Eskalasi harga garam", ("produksi", "eskalasi_salt"), persen=True, satuan="% per tahun")
         ss.angka("Eskalasi harga air tawar", ("produksi", "eskalasi_air"), persen=True, satuan="% per tahun")
-        st.caption("Nilai kertas kerja: 0 % (harga flat).")
-    with ui.kartu("pasar-jual"):
+        st.caption("Nilai dasar kertas kerja: 0% (harga flat). Coba 2% atau 4% pada grafik proyeksi di bawah.")
+    with c, ui.kartu("pasar-jual"):
         ui.judul_kartu("Penjualan dan piutang")
-        c = st.columns(4)
-        with c[0]:
-            ss.angka("Utilisasi produksi", ("produksi", "utilisasi"), persen=True, satuan="%", minimum=0.0, maksimum=100.0)
-        with c[1]:
-            ss.angka("Persediaan produk jadi", ("produksi", "hari_persediaan_produk"), satuan="hari", minimum=0.0)
-        with c[2]:
-            ss.angka("Piutang dagang garam", ("produksi", "hari_piutang_salt"), satuan="hari", minimum=0.0)
-        with c[3]:
-            ss.angka("Piutang dagang air", ("produksi", "hari_piutang_air"), satuan="hari", minimum=0.0)
+        ss.angka("Utilisasi produksi", ("produksi", "utilisasi"), persen=True, satuan="%", minimum=0.0, maksimum=100.0)
+        ss.angka("Persediaan produk jadi", ("produksi", "hari_persediaan_produk"), satuan="hari", minimum=0.0)
+        ss.angka("Piutang dagang garam", ("produksi", "hari_piutang_salt"), satuan="hari", minimum=0.0)
+        ss.angka("Piutang dagang air", ("produksi", "hari_piutang_air"), satuan="hari", minimum=0.0)
 
-    h = ss.hasil()
-    vol = h.p2.kapasitas_salt
-    _tag("HASIL", "Posisi pasar", "Dihitung dari katalog Produk dan mesin FS (Versi 2 · WaterTAP BOM).")
+    kat = katalog()
+    garam = [x for x in kat if x["cek"] and kp.jenis(x) == "garam"]
+    _tag("HASIL", "Posisi pasar produk terpilih",
+         f"Dihitung otomatis dari katalog Produk ({sum(1 for x in kat if x['cek'])} dari {len(kat)} produk dicentang).")
     harga_kg = d["produksi"]["harga_salt"] * 1000
-    impor = [x for x in katalog() if x["cek"] and kp.jenis(x) == "garam" and x["impor"]]
+    impor = [x for x in garam if x["impor"]]
     selisih = (sum(x["dipakai"] * x["volume"] for x in impor) / sum(x["impor"] * x["volume"] for x in impor) - 1
                if impor and sum(x["impor"] * x["volume"] for x in impor) else None)
     keb = ps.get("kebutuhan_nasional") or 0
     ui.baris_kpi([
-        ui.kpi("Volume garam rencana", n(vol), "t/tahun", "kapasitas pil 2"),
-        ui.kpi("Harga garam basis", n(harga_kg, 1), "Rp/kg", "rata-rata tertimbang"),
-        ui.kpi("Harga air basis", n(d["produksi"]["harga_air"] * 1e6), "Rp/m³", "kertas kerja"),
+        ui.kpi("Volume garam rencana", n(vol), "t/tahun", "dari katalog Produk", "sim"),
+        ui.kpi("Harga garam basis", n(harga_kg, 1), "Rp/kg", "rata-rata tertimbang", "abu"),
         ui.kpi("Harga dipakai vs impor", "–" if selisih is None else ("+" if selisih >= 0 else "") + n(selisih * 100, 1), "%",
-               "produk bertarif impor" if selisih is not None else "tidak ada harga impor", "ok" if selisih else "netral"),
+               ("ruang harga di atas impor" if selisih >= 0 else "di bawah harga impor") if selisih is not None else "tidak ada harga impor",
+               "ok" if selisih is not None and selisih >= 0 else "abu"),
         ui.kpi("Pangsa target pasar", n(vol / keb * 100, 1) if keb else "[isi]", "%" if keb else "",
                "dari kebutuhan nasional" if keb else "butuh kebutuhan nasional", "ok" if keb else "warn"),
     ])
-    a, b = st.columns([1.4, 1])
+    a, b = st.columns([1.55, 1])
     with a, ui.kartu("pasar-hrg"):
-        ui.judul_kartu("Harga lokal, impor, dan dipakai per produk", ket="Rp/kg · produk garam yang dicentang")
-        rows = [x for x in katalog() if x["cek"] and kp.jenis(x) == "garam"]
-        fig = go.Figure()
-        for kol, nama, w in (("lokal", "Lokal", WARNA[0]), ("impor", "Impor", "#A7B3BA"), ("dipakai", "Dipakai di FS", "#E8892B")):
-            fig.add_bar(y=[x["nama"] for x in rows], x=[x[kol] or 0 for x in rows], name=nama, orientation="h", marker_color=w)
-        fig.update_layout(barmode="group", yaxis={"autorange": "reversed"})
-        st.plotly_chart(ui.grafik(fig, 120 + 70 * len(rows)), width="stretch")
+        ui.judul_kartu("Harga lokal, impor, dan harga dipakai per produk", kanan="Rp/kg · produk garam yang dicentang")
+        if garam:
+            fk.harga_produk([(x["nama"], f"{x['segmen']} · {n(x['volume'])} t/th", x["lokal"] or 0, x["impor"], x["dipakai"] or 0)
+                             for x in garam], n)
+        else:
+            fk.kosong("Belum ada produk garam yang dicentang di langkah 2.")
+        if selisih is not None:
+            st.caption(f"Harga lokal rata-rata tertimbang {n(abs(selisih) * 100, 0)}% {'di atas' if selisih >= 0 else 'di bawah'} harga impor. "
+                       "Selisih ini adalah ruang harga sekaligus risiko bila pembeli beralih ke impor.")
     with b, ui.kartu("pasar-seg"):
         ui.judul_kartu("Komposisi volume per segmen")
-        seg = {}
-        for x in katalog():
-            if x["cek"] and kp.jenis(x) == "garam" and x["volume"]:
+        seg, rp = {}, {}
+        for x in garam:
+            if x["volume"]:
                 seg[x["segmen"]] = seg.get(x["segmen"], 0) + x["volume"]
-        fig = go.Figure(go.Pie(labels=list(seg), values=list(seg.values()), hole=0.6, sort=False))
-        fig.update_layout(annotations=[{"text": f"{n(sum(seg.values()))}<br>t/tahun", "showarrow": False}])
-        st.plotly_chart(ui.grafik(fig, 340), width="stretch")
+                rp[x["segmen"]] = rp.get(x["segmen"], 0) + kp.rupiah(x) / 1e9
+        warna = {k: fk.PALET[i % len(fk.PALET)] for i, k in enumerate(seg)}
+        if seg:
+            fk.donut([(k, v, warna[k]) for k, v in seg.items()], n(sum(seg.values())), "t/tahun", nilai=lambda x: n(x))
+            st.html('<div class="ui-label" style="margin:14px 0 6px">Pendapatan per segmen · Rp miliar per tahun</div>')
+            fk.batang([(k, v, n(v, 1), warna[k]) for k, v in rp.items()])
+        else:
+            fk.kosong("Belum ada volume garam.")
     with ui.kartu("pasar-proyeksi"):
-        esk = st.segmented_control("Pratinjau eskalasi harga", [None, 0.02, 0.04], default=None, key="fs-pasar-esk",
-                                   format_func=lambda x: "nilai FS" if x is None else f"{x:.0%} per tahun")
+        umur = d["umum"]["umur"]
+        e_fs = d["produksi"]["eskalasi_salt"]
+        k1, k2 = st.columns([3, 2], vertical_alignment="center")
+        with k2:
+            esk = st.segmented_control("Pratinjau eskalasi harga", [None, 0.02, 0.04], default=None, key="fs-pasar-esk",
+                                       label_visibility="collapsed", width="stretch",
+                                       format_func=lambda x: f"{n(e_fs * 100, 0)}% per tahun" if x is None else f"{x:.0%} per tahun")
         pend = h.v2.baris["pendapatan"]
         if esk is not None:
             pend = [p * (1 + esk) ** max(0, t - 1) for t, p in enumerate(pend)]
-        ui.judul_kartu("Proyeksi pendapatan operasi", kanan=f"Th {d['umum']['umur']}: Rp {n(pend[d['umum']['umur']] / 1e6, 2)} T",
-                       ket="Garam + air tawar · Versi 2 · Rp miliar per tahun")
-        fig = go.Figure(go.Bar(x=[f"Th {t}" for t in range(1, d["umum"]["umur"] + 1)],
-                               y=[p / 1e3 for p in pend[1:d["umum"]["umur"] + 1]], marker_color=WARNA[0]))
-        st.plotly_chart(ui.grafik(fig, 320), width="stretch")
+        with k1:
+            ui.judul_kartu(f"Proyeksi pendapatan {umur} tahun operasi",
+                           ket="Garam + air tawar pada volume Produk, dengan eskalasi harga yang dipilih · Rp miliar per tahun")
+        fig = go.Figure(go.Bar(x=list(range(1, umur + 1)), y=[p / 1e3 for p in pend[1:umur + 1]], marker_color=WARNA[0]))
+        fig.update_xaxes(tickvals=[1, 10, 20, umur], ticktext=["Th 1", "Th 10", "Th 20", f"Th {umur}"])
+        st.plotly_chart(ui.grafik(fig, 300), width="stretch")
+        st.html(f'<div style="text-align:right;font-weight:700;font-size:16px;color:#14212B">Th {umur}: Rp {n(pend[umur] / 1e6, 2)} T</div>')
     with ui.kartu("pasar-offtaker"):
-        ui.judul_kartu("Pembeli dan offtaker", ket="Satu baris per segmen; diisi tim bisnis (ikut tersimpan di skenario .json).")
+        ui.judul_kartu("Pembeli dan offtaker", ket="Satu baris per segmen. Hanya offtaker acuan yang sudah ada di katalog Produk; sisanya "
+                                                   "diisi tim bisnis (tambah baris di bawah tabel).")
         awal = ps.get("offtaker") or [
             {"Segmen": "Konsumsi", "Offtaker": "[nama distributor]", "Volume (t/th)": 75000, "Harga (Rp/kg)": "6.500 / 4.800", "Status": "Belum diisi"},
             {"Segmen": "Industri pangan", "Offtaker": "[nama pabrik pangan]", "Volume (t/th)": 140000, "Harga (Rp/kg)": "2.200 – 2.800", "Status": "Belum diisi"},
             {"Segmen": "CAP (chlor-alkali)", "Offtaker": "[nama pabrik CAP]", "Volume (t/th)": 45000, "Harga (Rp/kg)": "1.350", "Status": "Belum diisi"},
             {"Segmen": "Farmasi", "Offtaker": "[nama produsen infus]", "Volume (t/th)": 10000, "Harga (Rp/kg)": "4.500", "Status": "Belum diisi"},
             {"Segmen": "Offtaker acuan", "Offtaker": "Offtaker Acuan", "Volume (t/th)": 30000, "Harga (Rp/kg)": "1.600", "Status": "Tabel custom"}]
-        baru = st.data_editor(pd.DataFrame(awal), num_rows="dynamic", hide_index=True, width="stretch", key="fs-offtaker")
+        baru = st.data_editor(pd.DataFrame(awal), num_rows="dynamic", hide_index=True, width="stretch", key="fs-offtaker",
+                              column_config={"Volume (t/th)": st.column_config.NumberColumn(format="localized"),
+                                             "Status": st.column_config.SelectboxColumn(options=["Belum diisi", "Negosiasi", "MoU",
+                                                                                                 "Kontrak", "Tabel custom"])})
         ps["offtaker"] = baru.to_dict("records")
 
 
 # ================================================================ 2. PRODUK
-def _jk(tag: str, judul: str, kanan: str = "", ket: str = "") -> None:
-    """Judul kartu dengan chip INPUT/HASIL di depan (gaya mock-up)."""
-    chip = (ui.badge(tag, "sim" if tag == "INPUT" else "ok", kecil=True) + " ") if tag else ""
-    st.html(f'<div class="ui-kartu-judul"><span class="h">{chip}{ui.esc(judul)}</span>'
-            + (f'<span class="k">{ui.esc(kanan)}</span>' if kanan else "") + "</div>"
+def _jk(tag: str, judul: str, kanan: str = "", ket: str = "", chip: tuple[str, str] | None = None) -> None:
+    """Judul kartu dengan chip INPUT/HASIL di depan (gaya mock-up). `chip` = (teks, status) chip kecil di kanan."""
+    depan = (ui.badge(tag, "sim" if tag == "INPUT" else "ok", kecil=True) + " ") if tag else ""
+    k = (f'<span class="k">{ui.esc(kanan)}</span>' if kanan else "") + (
+        f'<span class="k fk-chipk">{ui.badge(chip[0], chip[1], kecil=True)}</span>' if chip else "")
+    st.html(f'<div class="ui-kartu-judul"><span class="h">{depan}<span class="t">{ui.esc(judul)}</span></span>{k}</div>'
             + (f'<div class="ui-ket" style="margin-top:2px">{ui.esc(ket)}</div>' if ket else ""))
 
 
@@ -198,7 +218,7 @@ def _simpan_katalog(d: dict, rows: list[dict]) -> None:
 def produk() -> None:
     ss.kepala(2, "Produk", "Katalog produk yang dijual (kertas kerja, existing, trending, mineral & air laut, custom), harga lokal/impor, "
                            "harga dipakai, volume, dan spesifikasi garam terhadap standar & offtaker. Baris kertas kerja = nilai Excel; "
-                           "katalog lain = ilustrasi (ganti dengan data riset pasar).")
+                           "katalog lain = ilustrasi (ganti dengan data riset pasar).", tombol_reset=False, skenario=True)
     d = ss.data()
     awal, kap_excel, kap_air = _katalog_excel()
     kat = katalog()
@@ -263,7 +283,7 @@ def produk() -> None:
             ket="Centang untuk memasukkan produk ke pendapatan. Basis Lokal/Impor menyalin harga kolomnya; mengetik Harga dipakai "
                 "menjadikan basis Custom. Harga Rp/kg (produk air: Rp/m³, volume m³/th).")
         hit = {g[0]: sum(1 for x in kat if kp.grup(x) == g[0]) for g in kp.GRUP}
-        f1, f2 = st.columns([2.2, 1])
+        f1, f2 = st.columns([3.3, 1])
         with f1:
             pilihan = st.segmented_control("Kelompok", ["Semua"] + [g[0] for g in kp.GRUP], default="Semua", key="fs-katalog-filter",
                                            label_visibility="collapsed",
@@ -374,34 +394,72 @@ def produk() -> None:
 
 
 # ================================================================ 4. CAPEX
-def _pilihan_instalasi() -> None:
+LANDASAN_INST = {1: ("Konsisten dengan simulasi WaterTAP; nilai bawaan BOM.",
+                     "Kode WaterTAP 1.8.0 watertap_costing_package.py: TIC = 2,0 (Total Installed Cost)."),
+                 2: ("Pabrik kimia umum, pipa dan instrumen dipasang di lapangan.",
+                     "Peters, Timmerhaus & West, ed. 5, Tabel 6-9 (pabrik fluida): 162% harga alat."),
+                 3: ("Sebagian equipment berupa paket atau skid vendor.", "ASUMSI: nilai tengah antara WaterTAP 2,0 dan Bartholomew 1,6."),
+                 4: ("Paling mirip pabrik ini (intake, pretreatment, SWRO, pasca-olah).",
+                     "WaterTAP 1.8.0 seawater_RO_desalination_global_costing.yaml: TIC = 1,65."),
+                 5: ("Batas bawah; realistis bila rak RO/NF dan paket MVC dirakit di pabrik vendor. Konfirmasi EPC.",
+                     "Bartholomew, Siefert & Mauter (2018) Environ. Sci. Technol. 52(20), Tabel 1: faktor 1,6."),
+                 6: ("Ketik faktor manual (sel kuning W71 di Excel), lalu pilih opsi 6.",
+                     "Penawaran EPC atau vendor (total terpasang ÷ harga alat).")}
+CSS_INST = """
+.fk-inst{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;border:1px solid #E3E8EB;border-radius:10px;overflow:hidden}
+.fk-inst th{background:#EEF5F7;color:#2F4C59;font-weight:600;text-align:left;padding:9px 12px}
+.fk-inst td{padding:9px 12px;border-top:1px solid #EDF1F3;vertical-align:top}.fk-inst td.n{text-align:right;white-space:nowrap}
+.fk-inst tr.on td{background:#EEF8FA}.fk-inst tr.on td:first-child{box-shadow:inset 4px 0 0 #12A0B4}
+.fk-inst .lp{display:block;color:#5B6B76;font-size:12px;margin-top:2px}
+"""
+
+
+def _pilihan_instalasi(h, versi: int) -> None:
+    """Kartu faktor instalasi (mock-up CAPEX Versi 2): tabel 6 opsi, faktor manual, dan dampaknya ke investasi."""
     d = ss.data()
+    p2 = d["pil2"]
+    manual = p2["faktor_instalasi_manual"]
+    dipakai = p2["pilihan_instalasi"]
     with ui.kartu("capex-inst"):
-        ui.judul_kartu("Pilihan faktor instalasi equipment · Versi 2", kanan="pil 2 · Panduan U64:Z86",
-                       ket="Faktor = biaya terpasang ÷ harga alat. Berlaku untuk pompa, ERD, MVC dan pressure vessel pada kedua alur.")
-        landasan = {1: "Kode WaterTAP 1.8.0 watertap_costing_package.py: TIC = 2,0.",
-                    2: "Peters, Timmerhaus & West ed. 5, Tabel 6-9 (pabrik fluida): 162 % harga alat.",
-                    3: "ASUMSI: nilai tengah WaterTAP 2,0 dan Bartholomew 1,6.",
-                    4: "WaterTAP 1.8.0 seawater_RO_desalination_global_costing.yaml: TIC = 1,65.",
-                    5: "Bartholomew, Siefert & Mauter (2018) Environ. Sci. Technol. 52(20), Tabel 1: faktor 1,6.",
-                    6: "Penawaran EPC atau vendor (total terpasang ÷ harga alat)."}
-        manual = d["pil2"]["faktor_instalasi_manual"]
-        st.dataframe(pd.DataFrame([{"Opsi": i, "Nama": nm, "Faktor": n(f if f else manual, 2),
-                                    "Instalasi": pct((f if f else manual) - 1, 0), "Landasan": landasan[i]}
-                                   for i, (nm, f) in FAKTOR_INSTALASI.items()]), hide_index=True, width="stretch")
-        a, b = st.columns(2)
+        _jk("INPUT", "Pilihan faktor instalasi equipment · Versi 2", kanan="pil 2 · Panduan U64:Z86",
+            ket="Faktor instalasi = biaya terpasang ÷ harga alat. Berlaku untuk pompa, ERD, MVC (evaporator, kompresor, HX, mixer) dan "
+                "pressure vessel pada kedua alur. Selisih faktor dibebankan ke baris \"Mechanical & piping install\" di rincian CAPEX, lalu "
+                "mengalir ke investasi Th0, depresiasi, bunga KI, dan arus kas. Di OPEX, R&M pilihan 1 dan asuransi mengikuti CAPEX.")
+        baris = "".join(
+            f'<tr class="{"on" if i == dipakai else ""}"><td class="n">{i}</td><td><b>{ui.esc(nm)}</b></td>'
+            f'<td class="n">{n(f or manual, 2)}</td><td class="n">{n(((f or manual) - 1) * 100, 0)}%</td>'
+            f'<td>{ui.esc(LANDASAN_INST[i][0])}<span class="lp">{ui.esc(LANDASAN_INST[i][1])}</span></td></tr>'
+            for i, (nm, f) in FAKTOR_INSTALASI.items())
+        st.html(f"<style>{CSS_INST}</style><table class='fk-inst'><thead><tr><th>No</th><th>Opsi</th><th>Faktor</th><th>Instalasi</th>"
+                f"<th>Pertimbangan dan landasan</th></tr></thead><tbody>{baris}</tbody></table>")
+        a, b = st.columns([2.2, 1], vertical_alignment="bottom")
         with a:
             ss.pilih("Opsi dipakai", ("pil2", "pilihan_instalasi"), {i: f"{i} · {nm}" for i, (nm, _) in FAKTOR_INSTALASI.items()},
-                     horizontal=False)
+                     horizontal=True)
         with b:
             ss.angka("Faktor manual (opsi 6)", ("pil2", "faktor_instalasi_manual"), satuan="×", minimum=1.0, maksimum=3.5,
                      langkah=0.05)
+        f_pakai = FAKTOR_INSTALASI[dipakai][1] or manual
+        L = h.v2
+        selisih = 0.0
+        if abs(f_pakai - 2.0) > 1e-12:
+            kunci = json.dumps({k: v for k, v in d.items() if k != "laporan"}, sort_keys=True, default=str)
+            c = st.session_state.get("fs_inst_basis")
+            if not c or c[0] != kunci:
+                d1 = copy.deepcopy(d)
+                d1["pil2"]["pilihan_instalasi"] = 1
+                c = (kunci, fh.hitung(d1, ss.sumber_sim(d)[0]).v2_input.capex)
+                st.session_state["fs_inst_basis"] = c
+            selisih = h.v2_input.capex - c[1]
+        st.caption("Mengetik faktor manual hanya berlaku bila opsi 6 dipilih. Batas 1,00 sampai 3,50.")
+        fk.strip([("Faktor dipakai", n(f_pakai, 2)), ("Selisih CAPEX fisik (Rp juta)", ("+" if selisih >= 0 else "−") + n(abs(selisih))),
+                  ("Investasi Th0 (Rp juta)", n(L.investasi)), ("Depresiasi per tahun (Rp juta)", n(L.baris["depresiasi"][1]))])
 
 
 def _sumber_versi2() -> None:
     d = ss.data()
     with ui.kartu("capex-alur"):
-        ui.judul_kartu("Alur proses & sumber simulasi · Versi 2")
+        _jk("INPUT", "Alur proses & sumber simulasi · Versi 2", kanan="pil 2")
         a, b = st.columns(2)
         with a:
             ss.pilih("Alur komponen pil 2", ("pil2", "alur"), {1: "Alur 1 · " + fh.NAMA_ALUR[1], 2: "Alur 2 · " + fh.NAMA_ALUR[2]},
@@ -415,10 +473,62 @@ def _sumber_versi2() -> None:
         st.caption("Sumber: " + ss.sumber_sim(d)[1])
 
 
+def _custom_editor(df: pd.DataFrame, kol_custom: str, model: list[float], kunci: str, bulat: int | None = None, **kw) -> list:
+    """data_editor dengan kolom Custom yang menampilkan nilai model sebagai isian awal (gaya placeholder mock-up).
+    `model` = nilai model per baris (angka); `bulat` = desimal tampilan isian awal (nilai dalam setengah satuan terakhir
+    dianggap sama dengan model). Kembalikan daftar nilai custom (None = sama dengan model / dikosongkan)."""
+    tampil = df.copy()
+    tampil[kol_custom] = [(m if bulat is None else round(m, bulat)) if c is None or pd.isna(c) else c
+                          for m, c in zip(model, df[kol_custom])]
+    kw.setdefault("height", 35 * (len(df) + 1) + 3)
+    baru = st.data_editor(tampil, hide_index=True, width="stretch", key=kunci, **kw)
+    hasil = []
+    for m, v in zip(model, baru[kol_custom]):
+        v = None if v is None or pd.isna(v) else float(v)
+        tol = 1e-9 * max(1.0, abs(m or 0)) + (0.5 * 10 ** -bulat if bulat is not None else 0.0)
+        hasil.append(None if v is None or (m is not None and abs(v - m) <= tol) else v)
+    return hasil
+
+
+# Nama & kelompok tampilan rincian CAPEX Versi 2 (mock-up); kunci = nama baris kertas kerja (M71:M84).
+POS_V2_TAMPIL = {
+    "Project Management Team": ("Project Management Team", "Engineering"),
+    "Civil, Structure, Architectural (Building)": ("Engineering civil", "Engineering"),
+    "Mechanical, Instrument, Electrical, Piping (engineering)": ("Engineering MIEP", "Engineering"),
+    "Mechanical Material": ("Mechanical material", "Material"),
+    "Electrical Material": ("Electrical material", "Material"),
+    "Instrument Material": ("Instrument material", "Material"),
+    "Site Preparation": ("Site preparation", "Sipil & lokasi"),
+    "Civil Pond & Foundation Work": ("Civil pond & foundation", "Sipil & lokasi"),
+    "Structure & Architectural Work (Building)": ("Structure & architectural", "Sipil & lokasi"),
+    "Fencing Work": ("Fencing", "Sipil & lokasi"),
+    "Road & Pavement Work": ("Road & pavement", "Sipil & lokasi"),
+    "Drainage Work": ("Drainage", "Sipil & lokasi"),
+    "Mechanical & Piping Installation": ("Mechanical & piping install", "Instalasi"),
+    "Electrical & Instrument Installation": ("E&I install", "Instalasi"),
+}
+KELOMPOK_V2 = ["Engineering", "Material", "Sipil & lokasi", "Instalasi"]
+EPC_SINGKAT = {"Machinery & Equipment": "M&E", "Electrical & Instrumentation": "E&I", "Utilities & Support Systems": "Utilities",
+               "Heavy Equipment Required": "Heavy equipment", "Pre-Construction Costs": "Pre-construction",
+               "Construction: Civil Works Component": "Civil", "Construction: Engineering Component": "Engineering",
+               "Contingency sum / engineering component": "Contingency", "Spare part 2 tahun": "Spare part",
+               "Penggantian membran (per 3 tahun)": "Membrane replacement"}
+
+
+def _pos_v2_urut(h) -> list[tuple[str, str, str, float, float]]:
+    """(nama kertas kerja, nama tampil, kelompok, model Rp, dipakai Rp) berurutan seperti mock-up."""
+    urut = {k: i for i, k in enumerate(POS_V2_TAMPIL)}
+    out = []
+    for nm, kel, m, p in sorted(h.pos_v2, key=lambda x: urut.get(x[0], 99)):
+        tampil, kel2 = POS_V2_TAMPIL.get(nm, (nm, kel))
+        out.append((nm, tampil, kel2, m, p))
+    return out
+
+
 def capex(versi: int) -> None:
     ss.kepala(4, "CAPEX", "Investasi awal (Th0): CAPEX pabrik + biaya start-up / pra-proyek. Dari sini diturunkan depresiasi, "
-                          "amortisasi, EBIT, pajak, dan arus kas. Kolom Custom dapat diubah; kosongkan untuk kembali ke nilai model.",
-              versi)
+                          "amortisasi, EBIT, pajak, dan arus kas. Kolom **Custom** dapat diubah; semua angka di halaman ini ikut berubah. "
+                          "Nilai dalam Rp juta kecuali dinyatakan lain.", versi)
     d = ss.data()
     h = ss.hasil()
     inp, L = h.masukan(versi), h.versi(versi)
@@ -430,95 +540,128 @@ def capex(versi: int) -> None:
         ui.kpi("Depresiasi + amortisasi", n(b["depresiasi"][1] + b["amortisasi"][1]), "Rp juta/th", "dasar perisai pajak"),
         ui.kpi("EBIT Th2", n(b["ebit"][2]), "Rp juta", f"EBITDA {n(b['ebitda'][2])}"),
     ])
+    ss.catatan_status("Ubah kolom Custom atau lama start-up untuk melihat dampaknya pada investasi, depresiasi, EBIT, dan arus kas.")
     if versi == 2:
-        _sumber_versi2()
-    _pilihan_instalasi()
-    _tag("HASIL", "Alur perhitungan: dari CAPEX ke arus kas", f"Tahun operasi 2 · {ss.VERSI[versi]}")
+        _pilihan_instalasi(h, versi)
+    pajak = pct(d["pajak_wacc"]["pajak"], 0)
+    sisa = [("Biaya start-up / pra-proyek", n(inp.pra_proyek), "Rp juta", "Investasi"),
+            ("Total investasi Th0", n(L.investasi), "Rp juta", "Arus kas Th0"),
+            ("Kredit investasi (KI) & ekuitas", f"{n(L.kredit_ki)} / {n(L.investasi - L.kredit_ki)}", "Rp juta", "Pendanaan"),
+            ("Depresiasi per tahun", n(b["depresiasi"][1]), "Rp juta/th", "Laba rugi"),
+            ("Amortisasi per tahun", n(b["amortisasi"][1]), "Rp juta/th", "Laba rugi"),
+            ("EBITDA (Th2)", n(b["ebitda"][2]), "Rp juta", "Dari OPEX"), ("EBIT (Th2)", n(b["ebit"][2]), "Rp juta", "Laba rugi"),
+            ("Laba sebelum pajak (EBT)", n(b["ebt"][2]), "Rp juta", "Pendanaan"),
+            (f"Pajak {pajak} dan laba bersih", f"{n(b['pajak'][2])} / {n(b['eat'][2])}", "Rp juta", "Laba rugi"),
+            ("Arus kas bersih (FCF Th2)", n(b["arus_kas"][2]), "Rp juta", "NPV · IRR")]
     with ui.kartu("capex-alur-hit"):
         if versi == 1:
-            asal = (f"CAPEX diambil dari pabrik referensi {n(fd.dasar(d).kapasitas_salt)} t/th "
-                    f"(USD {n(d['investasi']['referensi_usd'] / 1e6)} juta × Rp {n(d['investasi']['kurs'])}), bukan dari simulasi.")
+            _jk("HASIL", "Alur perhitungan: dari CAPEX ke arus kas", kanan=f"tahun operasi 2 · {ss.VERSI[versi]}",
+                ket="Versi 1 mengambil CAPEX dari pabrik referensi, lalu menurunkan pra-proyek, penyusutan, amortisasi, dan arus kas. "
+                    "Angka mengikuti isian Custom dan lama start-up di bawah. Alur Versi 2 ada di halaman CAPEX Versi 2.")
+            fk.alur("Versi 1 · Referensi pabrik sejenis", "angka benchmark",
+                    f"CAPEX diambil dari pabrik referensi {n(fd.dasar(d).kapasitas_salt)} t/th (USD {n(d['investasi']['referensi_usd'] / 1e6)} "
+                    "juta), bukan dari simulasi. Bahan start-up memakai konsumsi per ton dari tabel bahan baku referensi.",
+                    [("CAPEX pabrik referensi", n(inp.capex), "Rp juta", "Investasi"),
+                     ("Tabel EPC RMB (informasi)", "0", "Rp juta", "tidak dipakai")] + sisa, sorot={4, 8, 12})
         else:
-            asal = "CAPEX = pos non-BOM (diskalakan six-tenths) + 6 pos BOM dari simulasi WaterTAP (Detail BOM CAPEX)."
-        st.caption(asal)
-        _alur([("CAPEX pabrik", n(inp.capex), "Rp juta", "Investasi"), ("Biaya start-up / pra-proyek", n(inp.pra_proyek), "Rp juta", "Investasi"),
-               ("Total investasi Th0", n(L.investasi), "Rp juta", "Arus kas Th0"),
-               ("Kredit investasi (KI) / ekuitas", f"{n(L.kredit_ki)} / {n(L.investasi - L.kredit_ki)}", "Rp juta", "Pendanaan"),
-               ("Depresiasi per tahun", n(b["depresiasi"][1]), "Rp juta/th", "Laba rugi"),
-               ("Amortisasi per tahun", n(b["amortisasi"][1]), "Rp juta/th", "Laba rugi"),
-               ("EBITDA (Th2)", n(b["ebitda"][2]), "Rp juta", "Dari OPEX"), ("EBIT (Th2)", n(b["ebit"][2]), "Rp juta", "Laba rugi"),
-               ("Laba sebelum pajak (EBT)", n(b["ebt"][2]), "Rp juta", "Pendanaan"),
-               (f"Pajak {pct(d['pajak_wacc']['pajak'], 0)} / laba bersih", f"{n(b['pajak'][2])} / {n(b['eat'][2])}", "Rp juta", "Laba rugi"),
-               ("Arus kas bersih (FCF Th2)", n(b["arus_kas"][2]), "Rp juta", "NPV · IRR")])
-    a, c = st.columns(2)
+            bom = h.bom
+            bom_total = (sum(x.total for x in bom.equipment) + sum(x.total for x in bom.vessel) + sum(x.total for x in bom.fasilitas)
+                         + sum(x.total for x in bom.isi_awal) + bom.rekap["rp_mie"]) / 1e6
+            _jk("HASIL", "Alur perhitungan: dari CAPEX ke arus kas", kanan=f"tahun operasi 2 · {ss.VERSI[versi]}",
+                ket="Versi 2 membangun CAPEX dari simulasi WaterTAP (BOM), lalu menurunkan pra-proyek, penyusutan, amortisasi, dan arus kas. "
+                    "Angka mengikuti isian Custom dan lama start-up di bawah. Alur Versi 1 ada di halaman CAPEX Versi 1.")
+            fk.alur("Versi 2 · Simulasi WaterTAP BOM", "hasil simulasi",
+                    f"CAPEX dibangun dari simulasi ({bom.N} train, BOM), lalu ditambah engineering, material, sipil, dan instalasi. "
+                    "Bahan start-up memakai konsumsi hasil simulasi.",
+                    [("BOM CAPEX hasil simulasi", n(bom_total), "Rp juta", "Investasi"),
+                     (f"Rincian {len(h.pos_v2)} komponen CAPEX", n(inp.capex), "Rp juta", "Investasi")] + sisa, sorot={4, 8, 12})
+    a, c = st.columns([1, 1.15])
     with a, ui.kartu("capex-komposisi"):
-        ui.judul_kartu("Komposisi investasi Th0", kanan=f"{n(L.investasi / 1e6, 2)} Rp triliun")
-        fig = go.Figure(go.Pie(labels=["CAPEX pabrik", "Pra-proyek"], values=[inp.capex, inp.pra_proyek], hole=0.6, sort=False))
-        st.plotly_chart(ui.grafik(fig, 300), width="stretch")
+        _jk("", "Komposisi investasi Th0")
+        if versi == 1:
+            item = [("CAPEX pabrik referensi", inp.capex / 1e3, fk.PALET[0]), ("Pra-proyek", inp.pra_proyek / 1e3, "#A8B6BD")]
+        else:
+            pos = _pos_v2_urut(h)
+            tot_p = sum(x[4] for x in pos) or 1.0
+            grup = {k: 0.0 for k in KELOMPOK_V2}
+            for _, _, kel, _, p in pos:
+                grup[kel] = grup.get(kel, 0.0) + p / tot_p * inp.capex / 1e3
+            item = [(k, v, fk.PALET[i % len(fk.PALET)]) for i, (k, v) in enumerate(grup.items()) if v]
+            item.append(("Pra-proyek", inp.pra_proyek / 1e3, "#A8B6BD"))
+        fk.donut(item, n(L.investasi / 1e6, 2), "Rp triliun", nilai=lambda x: n(x))
+        st.caption("Nilai dalam Rp miliar.")
     with c, ui.kartu("capex-banding"):
-        ui.judul_kartu("Versi 1 vs Versi 2", kanan="Rp miliar")
-        x = ["CAPEX pabrik", "Pra-proyek", "Total investasi"]
-        fig = go.Figure()
-        for v in (1, 2):
-            iv, lv = h.masukan(v), h.versi(v)
-            fig.add_bar(x=x, y=[iv.capex / 1e3, iv.pra_proyek / 1e3, lv.investasi / 1e3], name=ss.VERSI[v])
-        st.plotly_chart(ui.grafik(fig, 300), width="stretch")
-    _tag("INPUT", "Rincian CAPEX pabrik", "Isi kolom Custom (Rp juta) untuk menggantikan nilai model; kosongkan untuk kembali.")
+        _jk("", "Versi 1 vs Versi 2 (nilai model)", kanan="Rp miliar")
+        i1, i2, l1, l2 = h.masukan(1), h.masukan(2), h.versi(1), h.versi(2)
+        fk.banding([("CAPEX pabrik", i1.capex / 1e3, i2.capex / 1e3), ("Pra-proyek", i1.pra_proyek / 1e3, i2.pra_proyek / 1e3),
+                    ("Total investasi Th0", l1.investasi / 1e3, l2.investasi / 1e3)], fmt=lambda x: n(x), satuan="Rp M")
     with ui.kartu("capex-rincian"):
+        _jk("INPUT", "Rincian CAPEX pabrik", kanan="kosongkan kolom Custom untuk memakai nilai model")
         c = d.setdefault("custom", {})
+        cfg = {"Rp juta (model)": st.column_config.TextColumn(alignment="right"),
+               "Custom (Rp juta)": st.column_config.NumberColumn(format="localized", min_value=0.0),
+               "Porsi": st.column_config.ProgressColumn(format="percent", min_value=0.0, max_value=1.0)}
         if versi == 1:
             df = pd.DataFrame([{"Komponen": f"CAPEX pabrik referensi (USD {n(d['investasi']['referensi_usd'] / 1e6)} jt × Rp "
                                             f"{n(d['investasi']['kurs'])})", "Kelompok": "Referensi",
-                                "Model (Rp juta)": h.capex_v1_model, "Custom (Rp juta)": c.get("capex_v1")}])
-            baru = st.data_editor(df, hide_index=True, width="stretch", disabled=["Komponen", "Kelompok", "Model (Rp juta)"],
-                                  key="fs-capex-v1", column_config={"Model (Rp juta)": st.column_config.NumberColumn(format="%.0f"),
-                                                                    "Custom (Rp juta)": st.column_config.NumberColumn(format="%.0f")})
-            v = baru.iloc[0]["Custom (Rp juta)"]
-            v = None if pd.isna(v) else float(v)
+                                "Rp juta (model)": n(h.capex_v1_model), "Custom (Rp juta)": c.get("capex_v1"), "Porsi": 1.0}])
+            v = _custom_editor(df, "Custom (Rp juta)", [h.capex_v1_model], "fs-capex-v1", bulat=0, column_config=cfg,
+                               disabled=["Komponen", "Kelompok", "Rp juta (model)", "Porsi"])[0]
             if v != c.get("capex_v1"):
                 c["capex_v1"] = v
                 st.rerun()
+            fk.subtotal("Total CAPEX", [n(h.capex_v1_model), n(inp.capex), "100%"])
         else:
             ganti = c.setdefault("pos_v2", {})
-            df = pd.DataFrame([{"Komponen": nm, "Kelompok": kel, "Model (Rp juta)": m / 1e6,
-                                "Custom (Rp juta)": None if ganti.get(nm) is None else ganti[nm] / 1e6,
-                                "Porsi": pct(p / sum(x[3] for x in h.pos_v2))} for nm, kel, m, p in h.pos_v2])
-            baru = st.data_editor(df, hide_index=True, width="stretch", key="fs-capex-v2",
-                                  disabled=["Komponen", "Kelompok", "Model (Rp juta)", "Porsi"],
-                                  column_config={"Model (Rp juta)": st.column_config.NumberColumn(format="%.0f"),
-                                                 "Custom (Rp juta)": st.column_config.NumberColumn(format="%.0f")})
-            baru_g = {r["Komponen"]: float(r["Custom (Rp juta)"]) * 1e6 for _, r in baru.iterrows() if not pd.isna(r["Custom (Rp juta)"])}
+            pos = _pos_v2_urut(h)
+            tot = sum(x[4] for x in pos) or 1.0
+            df = pd.DataFrame([{"Komponen": tampil, "Kelompok": kel, "Rp juta (model)": n(m / 1e6),
+                                "Custom (Rp juta)": None if ganti.get(nm) is None else ganti[nm] / 1e6, "Porsi": p / tot}
+                               for nm, tampil, kel, m, p in pos])
+            vals = _custom_editor(df, "Custom (Rp juta)", [m / 1e6 for _, _, _, m, _ in pos], "fs-capex-v2", bulat=0, column_config=cfg,
+                                  disabled=["Komponen", "Kelompok", "Rp juta (model)", "Porsi"])
+            baru_g = {nm: v * 1e6 for (nm, _, _, _, _), v in zip(pos, vals) if v is not None}
             if baru_g != {k: v for k, v in ganti.items() if v is not None}:
                 c["pos_v2"] = baru_g
                 st.rerun()
-            st.caption(f"Total M85 {n(sum(x[3] for x in h.pos_v2) / 1e6)} Rp juta × faktor investasi {n(d['umum']['f_investasi'], 2)}.")
+            fk.subtotal("Total CAPEX", [n(sum(x[3] for x in pos) / 1e6), n(tot / 1e6), "100%"])
+            st.caption(f"Total M85 {n(tot / 1e6)} Rp juta × faktor investasi {n(d['umum']['f_investasi'], 2)} = CAPEX {n(inp.capex)} Rp juta.")
     if versi == 2:
         bom = h.bom
         with ui.kartu("capex-bom"):
-            kel = {"Peralatan proses": sum(x.total for x in bom.equipment), "Bejana tekan": sum(x.total for x in bom.vessel),
-                   "Fasilitas pabrik": sum(x.total for x in bom.fasilitas), "Isi awal membran & cartridge": sum(x.total for x in bom.isi_awal),
-                   "Engineering MIEP": bom.rekap["rp_mie"]}
-            ui.judul_kartu("BOM CAPEX dari simulasi", kanan=f"total {n(sum(kel.values()) / 1e6)} Rp juta",
-                           ket=f"{bom.N} train · faktor plant F = {n(bom.F, 3)} · sumber {ss.sumber_sim(d)[1]}")
-            st.dataframe(pd.DataFrame([{"Kelompok": k, "Rp juta": n(v / 1e6), "Porsi": pct(v / sum(kel.values()))} for k, v in kel.items()]),
-                         hide_index=True, width="stretch")
-            for judul, rows in (("Equipment proses", bom.equipment), ("Pressure vessel", bom.vessel), ("Fasilitas plant", bom.fasilitas),
-                                ("Isi awal", bom.isi_awal)):
-                with st.expander(f"{judul} · {len(rows)} baris"):
+            kel = {"Peralatan": sum(x.total for x in bom.equipment), "Fasilitas pabrik": sum(x.total for x in bom.fasilitas),
+                   "Engineering MIEP": bom.rekap["rp_mie"], "Isi awal membran": sum(x.total for x in bom.isi_awal),
+                   "Bejana tekan": sum(x.total for x in bom.vessel)}
+            _jk("", "BOM CAPEX dari simulasi", kanan=f"total {n(sum(kel.values()) / 1e6)}",
+                ket=f"{bom.N} train · faktor plant F = {n(bom.F, 3)} · sumber {ss.sumber_sim(d)[1]}")
+            urut = sorted(kel.items(), key=lambda x: -x[1])
+            fk.batang([(k, v / 1e6, n(v / 1e6), fk.PALET[i % len(fk.PALET)]) for i, (k, v) in enumerate(urut)])
+            st.caption("Peralatan, bejana tekan, fasilitas pabrik, dan isi awal membran dari simulasi ditambah Engineering MIEP.")
+            _sumber_versi2()
+            with st.expander("Rincian BOM per baris (equipment, pressure vessel, fasilitas, isi awal)"):
+                for judul, rows in (("Equipment proses", bom.equipment), ("Pressure vessel", bom.vessel),
+                                    ("Fasilitas plant", bom.fasilitas), ("Isi awal", bom.isi_awal)):
+                    ui.label_bagian(f"{judul} · {len(rows)} baris")
                     st.dataframe(pd.DataFrame([{"Tahap": x.tahap, "Item": x.item, "Kode": x.kode, "Faktor": n(x.faktor, 2),
-                                                "Jumlah": n(x.jumlah, 1), "Harga beli (USD)": n(x.harga_beli), "Material (Rp juta)": n(x.material / 1e6),
-                                                "Instalasi (Rp juta)": n(x.instalasi / 1e6), "Total (Rp juta)": n(x.total / 1e6),
-                                                "Masuk": int(x.masuk)} for x in rows]), hide_index=True, width="stretch")
+                                                "Jumlah": n(x.jumlah, 1), "Harga beli (USD)": n(x.harga_beli),
+                                                "Material (Rp juta)": n(x.material / 1e6), "Instalasi (Rp juta)": n(x.instalasi / 1e6),
+                                                "Total (Rp juta)": n(x.total / 1e6), "Masuk": int(x.masuk)} for x in rows]),
+                                 hide_index=True, width="stretch")
     else:
         with ui.kartu("capex-epc"):
-            tot_rmb = sum(e["konstruksi"] + e["peralatan"] + e["instalasi"] for e in d["investasi"]["epc"]) / 1e6
-            _jk("", "Tabel EPC referensi (RMB)", kanan="informasi · tidak masuk hitungan",
-                ket=f"Rincian EPC pabrik referensi dalam juta RMB (kurs Rp {n(d['investasi']['kurs_rmb'], 1)}). Di Excel kolom masuk = 0; "
+            epc = [(EPC_SINGKAT.get(e["nama"], e["nama"]), (e["konstruksi"] + e["peralatan"] + e["instalasi"]) / 1e6,
+                    e["kelompok"] == "Tambahan") for e in d["investasi"]["epc"]]
+            inti = sorted([x for x in epc if not x[2]], key=lambda x: -x[1])
+            tambahan = [x for x in epc if x[2]]
+            tot_rmb = sum(v for _, v, _ in inti)
+            _jk("", "Tabel EPC referensi (RMB)", chip=("informasi · tidak masuk hitungan", "netral"),
+                ket=f"Rincian EPC pabrik referensi dalam juta RMB (kurs Rp {n(d['investasi']['kurs_rmb'], 1)}). Di Excel nilai ini dikalikan 0; "
                     f"CAPEX Versi 1 memakai angka USD agregat (USD {n(d['investasi']['referensi_usd'] / 1e6)} juta × Rp {n(d['investasi']['kurs'])}).")
-            fk.batang([(e["nama"], (e["konstruksi"] + e["peralatan"] + e["instalasi"]) / 1e6,
-                        f"{n((e['konstruksi'] + e['peralatan'] + e['instalasi']) / 1e6)} jt", WARNA[0] if e["masuk"] else "#A7B3BA")
-                       for e in d["investasi"]["epc"]])
-            st.caption(f"Total EPC {n(tot_rmb)} juta RMB ≈ Rp {n(tot_rmb * d['investasi']['kurs_rmb'] / 1e6, 2)} triliun.")
+            fk.batang([(nm, v, f"{n(v)} jt", WARNA[0]) for nm, v, _ in inti] + [(nm, v, f"{n(v)} jt", "#A7B3BA") for nm, v, _ in tambahan],
+                      maks=max(v for _, v, _ in epc))
+            ket_tambahan = " dan ".join(f"{nm.lower().replace('spare part', 'suku cadang')} ({n(v)})" for nm, v, _ in tambahan)
+            st.caption(f"Total EPC {n(tot_rmb)} juta RMB = Rp {n(tot_rmb * d['investasi']['kurs_rmb'] / 1e6, 2)} T."
+                       + (f" {ket_tambahan[0].upper() + ket_tambahan[1:]} di luar total." if tambahan else ""))
     _pra_proyek(versi, h)
     with ui.kartu("capex-catatan"):
         _jk("", "Catatan")
@@ -527,50 +670,90 @@ def capex(versi: int) -> None:
                    "pajak kertas kerja (Panduan E246–E247).")
 
 
+SATUAN_TAMPIL = {"m3": "m³", "mmbtu": "MMBtu", "pcs": "buah"}
+NAMA_TAMPIL = {"32% NaOH": "NaOH 32%", "30% HCl": "HCl 30%"}
+
+
+def _g(x: float) -> str:
+    """Angka konsumsi ringkas: sampai 3 desimal tanpa nol di belakang (format Indonesia)."""
+    s = n(x, 3)
+    return s.rstrip("0").rstrip(",") if "," in s else s
+
+
 def _pra_proyek(versi: int, h) -> None:
     """Tabel biaya start-up / pra-proyek mock-up: (1) konsultan & perizinan, (2) bahan start-up, (3) tim OCC → masuk CAPEX Th0."""
     d = ss.data()
     inp = h.masukan(versi)
     c = d.setdefault("custom", {})
-    r = fh.rincian_pra(d, versi, inp.bahan, h.p2.kapasitas_salt)
+    r = fh.rincian_pra(d, versi, h.p2.input.bahan if versi == 2 else inp.bahan, h.p2.kapasitas_salt)   # start-up V2: harga BOM
     with ui.kartu("capex-pra"):
-        _jk("INPUT", "Biaya start-up / pra-proyek", kanan=f"total {n(inp.pra_proyek)} Rp juta",
+        _jk("INPUT", "Biaya start-up / pra-proyek", chip=(f"total {n(inp.pra_proyek)} Rp juta", "sim"),
             ket="Pra-proyek = (1) jasa konsultan & perizinan + (2) bahan baku dan utilitas saat start-up / komisioning + (3) tim OCC / "
-                "pengawas konstruksi. Dicatat di Th0 (masuk total investasi) dan diamortisasi. Kolom Custom menggantikan nilai model; "
-                "kosongkan untuk kembali.")
+                "pengawas konstruksi. Dicatat di Th0 dan diamortisasi. Lahan, PPN investasi, dan IDC bernilai 0 di model.")
+        # ---- (1) konsultan: lump sum di tabel, 13 item perizinan diringkas (rinciannya di expander)
         ui.label_bagian("(1) Jasa konsultan & perizinan")
-        gk = c.get(f"konsultan_v{versi}") or {}
-        df = pd.DataFrame([{"Komponen": nm, "Rp juta (model)": m, "Custom (Rp juta)": cu} for nm, m, cu in r["konsultan"]])
-        baru = st.data_editor(df, hide_index=True, width="stretch", key=f"fs-kons-{versi}", disabled=["Komponen", "Rp juta (model)"],
-                              column_config={"Rp juta (model)": st.column_config.NumberColumn(format="localized"),
-                                             "Custom (Rp juta)": st.column_config.NumberColumn(format="localized", min_value=0.0)})
-        g2 = {str(i): float(v) for i, v in enumerate(baru["Custom (Rp juta)"]) if not pd.isna(v)}
-        if g2 != {k: v for k, v in gk.items() if v is not None}:
+        gk = {k: v for k, v in (c.get(f"konsultan_v{versi}") or {}).items() if v is not None}
+        kons = r["konsultan"]
+        i_lump = next((i for i, (nm, _, _) in enumerate(kons) if "lump" in nm.lower()), len(kons) - 1)
+        izin = [(i, nm, m) for i, (nm, m, _) in enumerate(kons) if i != i_lump]
+        cfg_k = {"Rp juta (model)": st.column_config.TextColumn(alignment="right"),
+                 "Custom (Rp juta)": st.column_config.NumberColumn(format="localized", min_value=0.0)}
+        nm_l, m_l, _ = kons[i_lump]
+        df = pd.DataFrame([{"Komponen": f"{nm_l} · nilai borongan di model", "Rp juta (model)": n(m_l),
+                            "Custom (Rp juta)": gk.get(str(i_lump))}])
+        v_l = _custom_editor(df, "Custom (Rp juta)", [m_l], f"fs-kons-{versi}", column_config=cfg_k,
+                             disabled=["Komponen", "Rp juta (model)"])[0]
+        g2 = {k: v for k, v in gk.items() if k != str(i_lump)}
+        if v_l is not None:
+            g2[str(i_lump)] = v_l
+        diisi = sum(1 for i, _, _ in izin if str(i) in gk)
+        nama_izin = ", ".join(nm for _, nm, _ in izin)
+        with st.expander(f"{len(izin)} item perizinan dan sertifikasi · "
+                         + (f"{diisi} diisi" if diisi else f"belum diisi di model ({n(sum(m for _, _, m in izin))})")):
+            st.caption(nama_izin + ". Isi kolom Custom bila sudah ada penawaran.")
+            df = pd.DataFrame([{"Komponen": nm, "Rp juta (model)": n(m), "Custom (Rp juta)": gk.get(str(i))} for i, nm, m in izin])
+            vals = _custom_editor(df, "Custom (Rp juta)", [m for _, _, m in izin], f"fs-izin-{versi}", column_config=cfg_k,
+                                  disabled=["Komponen", "Rp juta (model)"])
+            for (i, _, _), v in zip(izin, vals):
+                g2.pop(str(i), None)
+                if v is not None:
+                    g2[str(i)] = v
+        if g2 != gk:
             c[f"konsultan_v{versi}"] = g2
             st.rerun()
-        st.caption(f"Subtotal konsultan & perizinan: model {n(sum(m for _, m, _ in r['konsultan']))} · dipakai "
-                   f"{n(r['total_konsultan'])} Rp juta. Di kertas kerja ke-14 item masih 0.")
-        k1, k2 = st.columns([3, 1], vertical_alignment="bottom")
+        fk.subtotal("Subtotal konsultan & perizinan", [n(sum(m for _, m, _ in kons)), n(r["total_konsultan"])])
+        # ---- (2) bahan baku & utilitas start-up
+        k1, k2 = st.columns([3, 1.6], vertical_alignment="center")
         with k1:
             ui.label_bagian("(2) Bahan baku & utilitas start-up / komisioning")
-        with k2:
-            ss.angka("Lama start-up", ("investasi", "hari_startup"), satuan="hari", minimum=0.0, kunci="startup")
+        with k2, st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="right", gap="small"):
+            st.html('<div class="ui-ket" style="font-weight:600;color:#14212B">Lama start-up</div>')
+            ss.angka("Lama start-up", ("investasi", "hari_startup"), satuan="hari", minimum=0.0, kunci="startup",
+                     label_visibility="collapsed", width=90)
+            st.html(f'<div class="ui-ket">hari (model {n(fd.muat_data()["investasi"]["hari_startup"])})</div>')
         hari_op = d["produksi"]["hari_operasi"]
-        st.caption(f"Biaya = konsumsi per ton × harga × produksi × lama start-up ÷ {n(hari_op)} hari operasi (Panduan baris 108–118). "
-                   "Isi Harga custom untuk menggantikan harga dasar khusus start-up.")
-        gs = c.get(f"startup_v{versi}") or {}
-        df = pd.DataFrame([{"Bahan / utilitas": b.nama, "Satuan": b.satuan, "Konsumsi per ton": b.konsumsi, "Produksi dasar (t)": q,
-                            "Harga dasar (Rp/satuan)": b.harga * 1e6, "Harga custom (Rp/satuan)": hc, "Biaya (Rp juta)": biaya}
-                           for b, q, hc, biaya, _ in r["bahan"]])
-        baru = st.data_editor(df, hide_index=True, width="stretch", key=f"fs-startup-{versi}",
+        kap = h.p2.kapasitas_salt if versi == 2 else fd.dasar(d).kapasitas_salt
+        st.caption(f"Biaya = konsumsi per ton × harga × produksi {n(kap)} t/th × lama start-up ÷ {n(hari_op)} hari operasi. "
+                   "Isi harga custom untuk menggantikan harga dasar; kosongkan untuk kembali ke model.")
+        gs = {k: v for k, v in (c.get(f"startup_v{versi}") or {}).items() if v is not None}
+        bahan = r["bahan"]
+        df = pd.DataFrame([{"Bahan / utilitas": NAMA_TAMPIL.get(b.nama, b.nama), "Satuan": SATUAN_TAMPIL.get(b.satuan, b.satuan),
+                            "Konsumsi per ton": _g(b.konsumsi), "Harga dasar (Rp/satuan)": _g(b.harga * 1e6),
+                            "Harga custom (Rp/satuan)": hc, "Biaya (Rp juta)": n(biaya, 2)}
+                           for b, q, hc, biaya, _ in bahan])
+        kanan = st.column_config.TextColumn(alignment="right")
+        vals = _custom_editor(df, "Harga custom (Rp/satuan)", [b.harga * 1e6 for b, *_ in bahan], f"fs-startup-{versi}",
                               disabled=[k for k in df.columns if k != "Harga custom (Rp/satuan)"],
-                              column_config={k: st.column_config.NumberColumn(format="localized") for k in df.columns
-                                             if k not in ("Bahan / utilitas", "Satuan")})
-        g2 = {str(i): float(v) for i, v in enumerate(baru["Harga custom (Rp/satuan)"]) if not pd.isna(v)}
-        if g2 != {k: v for k, v in gs.items() if v is not None}:
+                              column_config={"Konsumsi per ton": kanan, "Harga dasar (Rp/satuan)": kanan, "Biaya (Rp juta)": kanan,
+                                             "Harga custom (Rp/satuan)": st.column_config.NumberColumn(format="localized", min_value=0.0)})
+        g2 = {str(i): v for i, v in enumerate(vals) if v is not None}
+        if g2 != gs:
             c[f"startup_v{versi}"] = g2
             st.rerun()
-        st.caption(f"Subtotal bahan baku start-up {n(r['total_startup'], 2)} Rp juta.")
+        fk.subtotal("Subtotal bahan baku start-up", [n(r["total_startup"], 2)])
+        if versi == 2:
+            _rincian_kimia(h)
+        # ---- (3) tim OCC
         k1, k2 = st.columns([3, 1.3], vertical_alignment="bottom")
         with k1:
             ui.label_bagian("(3) Tim OCC / pengawas konstruksi")
@@ -584,26 +767,55 @@ def _pra_proyek(versi: int, h) -> None:
             iv["biaya_dinas_masuk"] = int(pakai)
             st.rerun()
         df = pd.DataFrame([{"Posisi": o["nama"], "Orang": o["orang"], "Honor/bulan (Rp)": o["honor"], "Bulan": o["bulan"],
-                            "Biaya (Rp juta)": o["orang"] * o["honor"] * o["bulan"] / 1e6} for o in iv["occ"]]
-                          + [{"Posisi": "Biaya dinas", "Orang": None, "Honor/bulan (Rp)": iv["biaya_dinas"], "Bulan": None,
-                              "Biaya (Rp juta)": iv["biaya_dinas"] / 1e6}])
+                            "Biaya (Rp juta)": n(o["orang"] * o["honor"] * o["bulan"] / 1e6)} for o in iv["occ"]])
         baru = st.data_editor(df, hide_index=True, width="stretch", key=f"fs-occ-tab-{versi}", disabled=["Posisi", "Biaya (Rp juta)"],
-                              column_config={k: st.column_config.NumberColumn(format="localized") for k in df.columns if k != "Posisi"})
+                              height=35 * (len(df) + 1) + 3,
+                              column_config={**{k: st.column_config.NumberColumn(format="localized", min_value=0.0)
+                                                for k in ("Orang", "Honor/bulan (Rp)", "Bulan")},
+                                             "Biaya (Rp juta)": st.column_config.TextColumn(alignment="right")})
         ubah = False
         for o, (_, x) in zip(iv["occ"], baru.iterrows()):
             for k, kol in (("orang", "Orang"), ("honor", "Honor/bulan (Rp)"), ("bulan", "Bulan")):
                 v = 0.0 if pd.isna(x[kol]) else float(x[kol])
                 if v != o[k]:
                     o[k], ubah = v, True
-        v = baru.iloc[-1]["Honor/bulan (Rp)"]
-        v = 0.0 if pd.isna(v) else float(v)
-        if v != iv["biaya_dinas"]:
-            iv["biaya_dinas"], ubah = v, True
         if ubah:
             st.rerun()
-        st.caption(f"Total tim OCC + dinas (nilai penuh) {n(r['occ_penuh'])} Rp juta. Di kertas kerja tim OCC tidak dimasukkan ke "
-                   "investasi (tanda 0, temuan audit #28); aktifkan untuk melihat dampaknya.")
+        k1, k2 = st.columns([3, 1], vertical_alignment="bottom")
+        with k1:
+            st.html(f'<div class="ui-ket">Biaya dinas (lump sum, tanpa orang & bulan): {n(iv["biaya_dinas"] / 1e6)} Rp juta.</div>')
+        with k2:
+            ss.angka("Biaya dinas", ("investasi", "biaya_dinas"), satuan="Rp", minimum=0.0, kunci="dinas")
+        fk.subtotal("Total tim OCC + dinas (nilai penuh)", [n(r["occ_penuh"])])
+        st.caption("Di model Excel tim OCC tidak dimasukkan ke investasi (tanda 0), sehingga biayanya 0 (temuan audit #28). "
+                   "Aktifkan untuk melihat dampaknya.")
         fk.strip([("Konsultan & perizinan", n(r["total_konsultan"])), ("Bahan start-up", n(r["total_startup"])),
                   ("Tim OCC + dinas", n(r["occ"])),
                   ("Lahan · PPN · IDC", f"{n(iv['lahan'])} · {n(iv['ppn'])} · {n(iv['idc'])}"),
                   ("Total pra-proyek", n(inp.pra_proyek))])
+
+
+def _rincian_kimia(h, label: bool = True) -> None:
+    """Rincian baris "Bahan kimia lain & consumable membran" Versi 2 (BOM): zat per titik dosis + consumable + uji lab."""
+    bom = h.bom
+    kap = h.p2.kapasitas_salt or 1.0
+    if label:
+        ui.label_bagian('Rincian "Bahan kimia lain & consumable membran" · Versi 2')
+    baris = []
+    for k in bom.kimia:
+        if k["grup"] == "Lain":
+            biaya = n(k["biaya"] / 1e6, 1)
+        else:
+            biaya = f"di baris {'NaOH 32%' if k['grup'] == 'NaOH' else 'HCl 30%'}"
+        baris.append([k["titik"], k["zat"], k["fungsi"], n(k["kg_jam"], 1), n(k["t_thn"], 1), n(k["harga_kg"]), biaya])
+    o = bom.opex
+    lain = o.get("kimia_Lain", 0.0)
+    cons = o["cons_tot"] - o["lab"]
+    baris += [["", "Subtotal zat kimia \"lain\"", "", "", "", "", n(lain / 1e6, 1)],
+              ["", "Consumable membran & cartridge", "masuk bila R&M pilihan 2", "", "", "", n(cons / 1e6, 1)],
+              ["", "Uji laboratorium & lain-lain", "0,1 % × CAPEX fisik BOM per tahun", "", "", "", n(o["lab"] / 1e6, 1)],
+              ["", "Total baris \"Bahan kimia lain & consumable\"", f"= {n((lain + o['cons_tot']) / kap)} Rp per t garam", "", "", "",
+               n((lain + o["cons_tot"]) / 1e6, 1)]]
+    fk.tabel(["Titik dosis / tahapan", "Zat", "Peran / fungsi", "kg/jam", "t/tahun", "Harga (Rp/kg)", "Biaya (Rp juta/th)"],
+             baris, angka={3, 4, 5, 6}, total={len(baris) - 1, len(baris) - 4})
+    st.caption("NaOH dan HCl tercatat di baris NaOH 32% dan HCl 30% di atas. Harga per zat mengikuti katalog BOM (langkah 3 · BOM).")

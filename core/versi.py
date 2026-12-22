@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "2.1.0"
+VERSI_APLIKASI = "2.2.0"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -61,4 +61,11 @@ PETA_JALAN = [
          "start-up, tim OCC) yang masuk ke CAPEX; struktur biaya operasi (rekap komponen total OPEX); depresiasi & "
          "amortisasi di Pendanaan; Laporan FS A4 24 halaman (pratinjau + PDF); tampilan Simulasi langkah 3 mengikuti "
          "mock-up (hero, skenario FS, tab bernomor) dengan mesin simulasi tetap — v2.1.0", "selesai"),
+    (24, "Tampilan langkah 1–9 dikoreksi persis mengikuti mock-up: CAPEX & OPEX (alur bernomor, donut, kolom Custom, R&M "
+         "tiga pilihan, pola membran, uji tarif, tenaga kerja); Pendanaan (alur 13 langkah dari CAPEX/OPEX, penyusutan & "
+         "pajak, pinjaman, WACC tulis/rumus, sumber dana, saldo KI & bunga, tabel EBITDA→arus kas 25 tahun, DSCR, modal "
+         "kerja); FS & Sensitivitas (vonis Versi 1/2, indikator berpil, tornado, titik impas harga/CAPEX/utilisasi, grid "
+         "dua arah klik-sel dengan parameter utama investasi, sensitivitas WACC); Asumsi (isian bersumber Excel/Default/"
+         "Manual, audit 31 butir); Laporan Teknis 8 halaman + ekspor Word; perbaikan tombol hero yang tak terbaca — "
+         "v2.2.0", "selesai"),
 ]

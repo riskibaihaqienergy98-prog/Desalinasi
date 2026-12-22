@@ -6,6 +6,8 @@ Streamlit Cloud:  Main file path = app.py
 Navigasi mengikuti alur Feasibility Study 9 langkah (sidebar stepper). Langkah 3 = simulasi WaterTAP; langkah FS lain
 dihitung dari kertas kerja "Desember 26" (Versi 1 · Referensi = pil 1, Versi 2 · WaterTAP BOM = pil 2).
 """
+import base64
+
 import streamlit as st
 
 from core import ui
@@ -90,26 +92,42 @@ def _status_fs() -> str:
 KET_STATUS = {"ok": "hasil terbaru / nilai Excel", "warn": "input berubah dari Excel atau perlu dijalankan ulang", "bad": "gagal",
               "kosong": "belum diisi"}
 
+LOGO = ('<svg width="42" height="42" viewBox="0 0 64 64" fill="none" aria-hidden="true" style="flex:0 0 42px"><defs>'
+        '<linearGradient id="slHex" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5FD0E0"/>'
+        '<stop offset="1" stop-color="#1FA3B8"/></linearGradient><clipPath id="slClip">'
+        '<polygon points="32,4 56.2,18 56.2,46 32,60 7.8,46 7.8,18"/></clipPath></defs>'
+        '<polygon points="32,4 56.2,18 56.2,46 32,60 7.8,46 7.8,18" stroke="url(#slHex)" stroke-width="4" stroke-linejoin="round"/>'
+        '<g clip-path="url(#slClip)" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round">'
+        '<path d="M2 24q7.5-7 15 0t15 0t15 0t15 0"/><path d="M2 33q7.5-7 15 0t15 0t15 0t15 0" stroke-opacity=".7"/>'
+        '<path d="M2 42q7.5-7 15 0t15 0t15 0t15 0" stroke-opacity=".45"/></g></svg>')
+LOGO_B64 = base64.b64encode(LOGO.replace('aria-hidden="true" style="flex:0 0 42px"', 'xmlns="http://www.w3.org/2000/svg"')
+                            .encode()).decode()
+TAB_SIM = ["Umpan & target", "Susunan & parameter", "Ekonomi & lingkungan", "Hasil", "Flowchart", "BOM (CAPEX & OPEX resmi)"]
+LABEL_TAB_SIM = ["1. Umpan & target", "2. Susunan & parameter", "3. Ekonomi & lingkungan", "4. Hasil simulasi", "5. Flowchart",
+                 "6. BOM (CAPEX & OPEX)"]
+
 with st.sidebar:
-    st.html('<div class="ui-merek"><div class="logo">≈</div><div><div class="nm">Desalinasi → NaCl</div>'
-            '<div class="sb">Feasibility Study</div></div></div><div class="ui-sb-label">Langkah</div>')
+    st.html(f'<div class="ui-merek"><div class="baris"><img alt="Logo SaltSim" src="data:image/svg+xml;base64,{LOGO_B64}">'
+            '<div class="nama">SALT<span>SIM</span></div></div><div class="sb">Desalinasi → NaCl · Feasibility Study</div></div>'
+            '<div class="ui-sb-label">Langkah</div>')
+    tab_aktif = st.query_params.get("tab") or st.session_state.get("tab") or TAB_SIM[0]
     for no, judul, hal in LANGKAH:
         status = _status_simulasi() if no == NO_TEKNOLOGI else _status_fs()
         anak = SUB_TEKNOLOGI if no == NO_TEKNOLOGI else SUB_FS.get(no, [])
         aktif = halaman.url_path == hal.url_path or halaman.url_path in [p.url_path for p in anak]
         with st.container(key=f"lk-{no}-{status}{'-aktif' if aktif else ''}"):
-            st.page_link(hal, label=judul, icon=f":material/counter_{no}:", width="stretch",
-                         help=f"Langkah {no} · {KET_STATUS[status]}")
+            st.page_link(hal, label=judul, width="stretch", help=f"Langkah {no} · {KET_STATUS[status]}")
         if no == NO_TEKNOLOGI:
-            for n, sub in enumerate(SUB_TEKNOLOGI):
-                with st.container(key=f"sub-{n}{'-aktif' if halaman.url_path == sub.url_path else ''}"):
-                    st.page_link(sub, label=sub.title, width="stretch")
-        elif no in SUB_FS and aktif:
+            for n, (tab, lab) in enumerate(zip(TAB_SIM, LABEL_TAB_SIM)):
+                on = halaman.url_path == SIMULASI.url_path and tab_aktif == tab
+                with st.container(key=f"sub-sim-{n}{'-aktif' if on else ''}"):
+                    st.page_link(SIMULASI, label=lab, width="stretch", query_params={"tab": tab})
+        elif no in SUB_FS:
             for n, (sub, lab) in enumerate(zip(SUB_FS[no], LABEL_SUB[no])):
                 with st.container(key=f"sub-fs{no}-{n}{'-aktif' if halaman.url_path == sub.url_path else ''}"):
                     st.page_link(sub, label=lab, width="stretch")
     st.divider()
-    for n, ref in enumerate(REFERENSI):
+    for n, ref in enumerate(SUB_TEKNOLOGI[1:] + REFERENSI):
         with st.container(key=f"ref-{n}{'-aktif' if halaman.url_path == ref.url_path else ''}"):
             st.page_link(ref, label=ref.title, icon=ref.icon, width="stretch")
     st.divider()
