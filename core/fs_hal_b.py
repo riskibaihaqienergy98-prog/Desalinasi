@@ -499,8 +499,11 @@ def _tenaga_kerja(versi: int, d: dict, h, L, inp, umur: int) -> None:
             ket="Biaya per tahun = jumlah orang × gaji per bulan × kali gaji per tahun (12 bulan + THR/bonus). Jumlah orang, gaji, dan kali "
                 "gaji bisa diketik sendiri; kolom terakhir menentukan apakah jabatan dihitung dalam jumlah tenaga kerja. Perubahan langsung "
                 "mengubah gaji, overhead, biaya operasi, EBITDA, dan grafik di bawah.")
+        st.caption("Cara mengubah: klik dua kali sel di kolom bertanda ✎ (Jumlah, Gaji/bulan, Kali gaji/tahun), ketik angka baru, lalu "
+                   "tekan Enter. Centang atau kosongkan kolom terakhir dengan sekali klik.")
+        # angka dikirim sebagai float agar tipe kolom tidak berubah setelah edit pertama (tabel tidak dimuat ulang)
         df = pd.DataFrame([{"Jabatan": o["jabatan"], "Status": o["status"], "Keterangan": KET_TK.get(o["jabatan"], ""),
-                            "Jumlah (orang)": o["orang"], "Gaji/bulan (Rp)": o["gaji"], "Kali gaji/tahun": o["kali"],
+                            "Jumlah (orang)": float(o["orang"]), "Gaji/bulan (Rp)": float(o["gaji"]), "Kali gaji/tahun": float(o["kali"]),
                             "Biaya/tahun (Rp juta)": n(o["orang"] * o["gaji"] * o["kali"] / 1e6), "Dihitung jumlah": bool(o["dihitung"])}
                            for o in org])
         baru = st.data_editor(df, hide_index=True, width="stretch", key="fs-org", height=35 * (len(df) + 1) + 3,

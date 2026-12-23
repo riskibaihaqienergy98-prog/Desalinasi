@@ -70,6 +70,17 @@ def test_tim_occ_masuk_capex_lalu_reset():
     assert at.toggle(key="fs-occ-1").value is False
 
 
+def test_capex_v2_sumber_simulasi_tampilkan_tahap_bom():
+    at = _masuk("capex_v2")
+    teks, ket = _teks(at), " ".join(c.value for c in at.caption)
+    assert "Low-Salt-Rejection RO" in teks and "Crystallizer NaCl" in teks       # tahap acuan alur 1 sebagai chip
+    assert "tidak memuat UF" in ket
+    at.radio(key="fsi-pil2-sumber_sim").set_value("langkah3").run()            # belum ada simulasi langkah 3 di sesi uji
+    assert not at.exception, at.exception
+    assert "Belum ada hasil simulasi langkah 3" in " ".join(c.value for c in at.caption)
+    assert not at.radio(key="fsi-pil2-alur").disabled                         # tetap acuan → pilihan alur masih berlaku
+
+
 def test_tambah_produk_custom():
     at = _masuk("produk")
     [x for x in at.text_input if x.label == "Nama produk"][0].input("Garam uji")

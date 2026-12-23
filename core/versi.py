@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "2.2.0"
+VERSI_APLIKASI = "2.2.1"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -68,4 +68,7 @@ PETA_JALAN = [
          "dua arah klik-sel dengan parameter utama investasi, sensitivitas WACC); Asumsi (isian bersumber Excel/Default/"
          "Manual, audit 31 butir); Laporan Teknis 8 halaman + ekspor Word; perbaikan tombol hero yang tak terbaca — "
          "v2.2.0", "selesai"),
+    (25, "Kartu sumber simulasi CAPEX Versi 2 menampilkan tahap yang masuk BOM (UF ikut bila memakai hasil langkah 3; "
+         "pilihan alur terkunci saat sumber langkah 3); petunjuk edit tabel tim OCC & tenaga kerja, tipe kolom stabil — "
+         "v2.2.1", "selesai"),
 ]

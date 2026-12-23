@@ -9,11 +9,13 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from core import bom as bom_wt
 from core import fs_desember as fd
 from core import fs_hitung as fh
 from core import fs_komponen as fk
 from core import fs_produk_katalog as kp
 from core import fs_sesi as ss
+from core import rantai as rn
 from core import ui
 from core.bom_desember import FAKTOR_INSTALASI
 
@@ -458,19 +460,34 @@ def _pilihan_instalasi(h, versi: int) -> None:
 
 def _sumber_versi2() -> None:
     d = ss.data()
+    sim3 = ss.sim_langkah3()
+    d["pil2"].setdefault("sumber_sim", "acuan")
+    minta3 = d["pil2"]["sumber_sim"] == "langkah3"
     with ui.kartu("capex-alur"):
         _jk("INPUT", "Alur proses & sumber simulasi · Versi 2", kanan="pil 2")
         a, b = st.columns(2)
         with a:
-            ss.pilih("Alur komponen pil 2", ("pil2", "alur"), {1: "Alur 1 · " + fh.NAMA_ALUR[1], 2: "Alur 2 · " + fh.NAMA_ALUR[2]},
-                     horizontal=False)
+            ss.pilih("Alur komponen pil 2 (khusus simulasi acuan)", ("pil2", "alur"),
+                     {1: "Alur 1 · " + fh.NAMA_ALUR[1], 2: "Alur 2 · " + fh.NAMA_ALUR[2]}, horizontal=False,
+                     disabled=minta3 and sim3 is not None)
         with b:
-            ada = ss.sim_langkah3() is not None
-            d["pil2"].setdefault("sumber_sim", "acuan")
             ss.pilih("Sumber hasil WaterTAP", ("pil2", "sumber_sim"),
                      {"acuan": "Simulasi acuan kertas kerja (identik Excel)",
-                      "langkah3": "Hasil simulasi langkah 3" + ("" if ada else " (belum ada)")}, horizontal=False)
-        st.caption("Sumber: " + ss.sumber_sim(d)[1])
+                      "langkah3": "Hasil simulasi langkah 3" + ("" if sim3 is not None else " (belum ada)")}, horizontal=False)
+        # tahap yang benar-benar masuk BOM (urutan rantai), agar terlihat apakah UF dsb. ikut dihitung
+        sim = ss.sumber_sim(d)[0] or fh.simulasi_acuan(d["pil2"]["alur"])
+        st.html('<div class="fk-chips" style="margin:2px 0 4px">'
+                + "".join(ui.badge(rn.label_tahap(t), "sim" if minta3 and sim3 is not None else "netral", kecil=True)
+                          for t in bom_wt._aktif(sim)) + "</div>")
+        if minta3 and sim3 is None:
+            st.caption("Belum ada hasil simulasi langkah 3 yang menghasilkan NaCl di sesi ini, jadi BOM sementara memakai simulasi acuan. "
+                       "Jalankan simulasi di langkah 3 (Simulasi proses) dulu, lalu kembali ke halaman ini.")
+        elif minta3:
+            st.caption("BOM dibangun dari rantai yang Anda jalankan di langkah 3: setiap tahap di atas (termasuk UF bila dipasang) "
+                       "masuk ke rincian BOM per baris. Pilihan alur di kiri tidak dipakai. Hasil langkah 3 hanya tersimpan selama sesi ini.")
+        else:
+            st.caption("Sumber: " + ss.sumber_sim(d)[1] + ". Simulasi acuan sama dengan kertas kerja Excel dan tidak memuat UF. "
+                       "Untuk memakai rantai Anda sendiri (misalnya dengan UF), pilih **Hasil simulasi langkah 3**.")
 
 
 def _custom_editor(df: pd.DataFrame, kol_custom: str, model: list[float], kunci: str, bulat: int | None = None, **kw) -> list:
@@ -766,8 +783,14 @@ def _pra_proyek(versi: int, h) -> None:
                 o["masuk"] = int(pakai)
             iv["biaya_dinas_masuk"] = int(pakai)
             st.rerun()
-        df = pd.DataFrame([{"Posisi": o["nama"], "Orang": o["orang"], "Honor/bulan (Rp)": o["honor"], "Bulan": o["bulan"],
-                            "Biaya (Rp juta)": n(o["orang"] * o["honor"] * o["bulan"] / 1e6)} for o in iv["occ"]])
+        st.caption("Kolom bertanda ✎ (Orang, Honor/bulan, Bulan) bisa diubah: klik dua kali selnya, ketik angka baru, lalu tekan Enter. "
+                   "Biaya per baris dan subtotal langsung ikut berubah."
+                   + ("" if aktif else " Selama sakelar di kanan atas mati, perubahan hanya mengubah nilai penuh; nyalakan sakelar "
+                                       "agar ikut masuk investasi Th0."))
+        # angka dikirim sebagai float agar tipe kolom tidak berubah setelah edit pertama (tabel tidak dimuat ulang)
+        df = pd.DataFrame([{"Posisi": o["nama"], "Orang": float(o["orang"]), "Honor/bulan (Rp)": float(o["honor"]),
+                            "Bulan": float(o["bulan"]), "Biaya (Rp juta)": n(o["orang"] * o["honor"] * o["bulan"] / 1e6)}
+                           for o in iv["occ"]])
         baru = st.data_editor(df, hide_index=True, width="stretch", key=f"fs-occ-tab-{versi}", disabled=["Posisi", "Biaya (Rp juta)"],
                               height=35 * (len(df) + 1) + 3,
                               column_config={**{k: st.column_config.NumberColumn(format="localized", min_value=0.0)
