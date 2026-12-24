@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "2.2.1"
+VERSI_APLIKASI = "2.3.0"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -71,4 +71,7 @@ PETA_JALAN = [
     (25, "Kartu sumber simulasi CAPEX Versi 2 menampilkan tahap yang masuk BOM (UF ikut bila memakai hasil langkah 3; "
          "pilihan alur terkunci saat sumber langkah 3); petunjuk edit tabel tim OCC & tenaga kerja, tipe kolom stabil — "
          "v2.2.1", "selesai"),
+    (26, "Laboratorium Virtual SaltSim 3D di tab Flowchart (langkah 3): pabrik 3D interaktif mengikuti susunan tahap "
+         "(urutan, tahap dilewati, jumlah train paralel hasil run terakhir), klik tahap untuk penjelasan; hanya diagram "
+         "alir tanpa angka desain — v2.3.0", "selesai"),
 ]

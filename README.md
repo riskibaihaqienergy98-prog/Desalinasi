@@ -4,7 +4,7 @@ Aplikasi web Streamlit untuk mensimulasikan rantai produksi **garam (NaCl) dan a
 berbasis model [WaterTAP](https://github.com/watertap-org/watertap) 1.8.0 (IDAES/Pyomo, solver IPOPT).
 Seluruh tampilan dan laporan berbahasa Indonesia.
 
-> Versi **2.2.1**
+> Versi **2.3.0**
 
 ## Fitur
 

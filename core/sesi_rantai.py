@@ -113,6 +113,26 @@ def tanda(s: dict) -> str:
     return hashlib.sha256(data.encode()).hexdigest()
 
 
+def build_lab_config(s: dict, jumlah_train: int = 1) -> dict:
+    """Susunan tahap sesi → konfigurasi Laboratorium Virtual SaltSim 3D (core/saltsim_lab.py), hanya diagram alir.
+
+    Urutan = urutan slot; tahap Lewati dikirim skip=True (jenis 3D dari model sebelum dilewati); model utama tiap slot
+    yang digambar. Semua tahap memakai jumlah train plant yang sama (hitung_plant menghitung satu angka per plant).
+    id = uid slot agar tetap sama saat slot digeser; konfigurasi yang sama → HTML sama → kamera 3D tidak direset."""
+    from core.saltsim_lab import config_from_stages
+
+    tahap = []
+    for slot in s["tahap"]:
+        mid = slot["pilihan"][0]
+        skip = rn.lewati(mid)
+        m = rn.MODEL.get(slot.get("_sebelum") if skip else mid) or rn.MODEL[mid]
+        tahap.append({"id": f"t{slot['uid']}", "name": m.nama, "skip": skip})
+    cfg = config_from_stages(tahap, trains=max(1, int(jumlah_train or 1)), editor=False)
+    for x, t in zip(cfg["stages"], tahap):
+        x["name"] = t["name"]                         # label 3D = nama tahap di aplikasi
+    return cfg
+
+
 def hasil_terpilih(s: dict):
     """(label, model, HasilRantai) skenario terpilih, atau None."""
     daftar = s.get("hasil")

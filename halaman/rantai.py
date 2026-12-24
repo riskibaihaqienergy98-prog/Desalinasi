@@ -891,7 +891,9 @@ with area_strip:
 # ---------------------------------------------------------- tab flowchart
 with TAB_FLOWCHART:
     from core import flowchart as fc
+    from core.saltsim_lab import render_lab
 
+    p_fc = None
     if s.get("hasil"):
         idx = st.session_state.get(f"terpilih_{v}_{s.get('run_ke', 0)}", s.get("terpilih", 0))
         label_fc, model_fc, r_fc = s["hasil"][min(idx, len(s["hasil"]) - 1)]
@@ -905,6 +907,16 @@ with TAB_FLOWCHART:
         fc.tampilkan(r_fc, p_fc, model_fc, label_fc if len(s["hasil"]) > 1 else None)
     else:
         fc.tampilkan(None, None, sr.model_utama(s))
+    # Laboratorium Virtual SaltSim 3D: hanya diagram alir (tanpa angka desain), mengikuti susunan tahap saat ini.
+    # Dipanggil tiap run dengan konfigurasi yang sama → iframe tidak dimuat ulang → posisi kamera tetap.
+    with ui.kartu("lab-3d"):
+        n_train = p_fc.jumlah_train if p_fc else 1
+        ui.judul_kartu("Laboratorium Virtual SaltSim (3D)", "diagram alir",
+                       "Pabrik 3D mengikuti susunan di tab Susunan & parameter: urutan tahap sama, tahap yang dilewati tidak "
+                       "digambar, dan setiap tahap memakai " + (f"{n_train} train paralel hasil run terakhir"
+                                                               if p_fc else "1 train (jalankan simulasi untuk jumlah train)")
+                       + ". Seret untuk memutar, gulir untuk zoom, klik tahap untuk melihat penjelasannya.")
+        render_lab(sr.build_lab_config(s, n_train), height=720)
 
 # ---------------------------------------------------------- tab BOM
 with TAB_BOM:

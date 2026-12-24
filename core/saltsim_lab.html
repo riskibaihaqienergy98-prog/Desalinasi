@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laboratorium Virtual SaltSim · Pabrik Desalinasi dan Garam</title>
+<meta name="claude:search" content="Simulasi 3D interaktif pabrik desalinasi air laut dan kristalisasi garam NaCl. Tahapan proses dan jumlah train bisa ditambah, dikurangi, atau diurutkan ulang lewat panel Atur tahap atau konfigurasi JSON. Pabrik bisa diputar dan di-zoom, komponen diklik untuk melihat fungsi dan aliran masuk dan keluar, dan pipa beraliran animasi. Tampilan gelap bergaya laboratorium virtual atau digital twin, tanpa angka desain.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#06141B;--pn:rgba(9,33,44,.88);--ln:rgba(255,255,255,.10);--tx:#E6F1F4;--mu:#9FB3BC;--ac:#1FC3D4;--am:#EE8F2B}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:Inter,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+</style>
+</head>
+<body>
+<script>window.SALTSIM_CONFIG=/*__CONFIG__*/null;</script>
+<style>
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#bar{display:flex;align-items:center;gap:8px 12px;padding:8px 14px;background:linear-gradient(180deg,rgba(6,20,27,.96),rgba(6,20,27,.6));border-bottom:1px solid var(--ln);z-index:5;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;margin-right:6px}
+.brand b{font-size:15px;letter-spacing:.14em;font-weight:600}.brand b i{font-style:normal;color:#5FD0E0}
+.brand small{display:block;font-size:10.5px;letter-spacing:.1em;color:var(--mu);text-transform:uppercase;margin-top:2px}
+.tb{display:flex;gap:6px;flex-wrap:wrap}
+.btn{min-height:36px;padding:0 13px;border-radius:9px;border:1px solid var(--ln);background:rgba(255,255,255,.05);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--ac);background:rgba(31,195,212,.12)}
+.btn[aria-pressed=true]{background:rgba(31,195,212,.22);border-color:var(--ac);color:#fff}
+.btn.am[aria-pressed=true]{background:rgba(238,143,43,.22);border-color:var(--am)}
+.sp{flex:1}
+#stage{position:relative;flex:1;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas.hov{cursor:pointer}canvas.drag{cursor:grabbing}
+#list{position:absolute;left:12px;top:12px;width:218px;max-height:calc(100% - 100px);overflow:auto;background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:10px;backdrop-filter:blur(6px)}
+#list h3,#info h3.k{margin:0 0 6px;font-size:10.5px;letter-spacing:.12em;color:#5FD0E0;text-transform:uppercase;font-weight:700}
+.it{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:0;background:transparent;padding:7px 8px;border-radius:8px;font-size:13px;line-height:1.25}
+.it:hover{background:rgba(255,255,255,.07)}
+.it[aria-current=true]{background:linear-gradient(90deg,rgba(31,195,212,.28),rgba(31,195,212,.06));box-shadow:inset 3px 0 0 #3FD3E2}
+.nb{flex:0 0 22px;height:22px;border-radius:50%;border:1.5px solid #6F8C98;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.it[aria-current=true] .nb{background:#1FC3D4;border-color:#1FC3D4;color:#06303A}
+#info{position:absolute;right:12px;top:12px;width:322px;max-height:calc(100% - 100px);overflow:auto;background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:16px;backdrop-filter:blur(6px)}
+#info h2{margin:0 0 2px;font-size:19px;line-height:1.2}
+#info .sub{font-size:12.5px;color:var(--mu);margin-bottom:10px}
+.fn{background:rgba(31,195,212,.12);border:1px solid rgba(31,195,212,.35);border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.5;margin-bottom:12px}
+.io{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:12px}
+.io div{border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.45;border:1px solid var(--ln);background:rgba(255,255,255,.04)}
+.io b{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px}
+.io .in b{color:#7CC0F0}.io .out b{color:#5FE3C0}.io .wst b{color:#F2A65A}
+.nt{font-size:13px;line-height:1.55;color:#CFE3E7;margin:0 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{font-size:11.5px;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid var(--ln)}
+.nav{display:flex;gap:8px}.nav .btn{flex:1;justify-content:center}
+#foot{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--ln);background:rgba(6,20,27,.92);flex-wrap:wrap;font-size:12px;color:var(--mu)}
+.lg{display:flex;gap:12px;flex-wrap:wrap}.lg span{display:inline-flex;align-items:center;gap:6px}
+.lg i{width:18px;height:5px;border-radius:3px;display:inline-block}
+.note{margin-left:auto;font-size:11.5px}
+#tip{position:absolute;pointer-events:none;background:rgba(6,20,27,.94);border:1px solid var(--ln);padding:5px 9px;border-radius:8px;font-size:12px;display:none;white-space:nowrap}
+#load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:14px;pointer-events:none}
+
+#edit .er{display:grid;grid-template-columns:22px 1fr;gap:4px 8px;align-items:center;padding:7px 2px;border-bottom:1px solid var(--ln)}
+#edit .ct{grid-column:2;flex-wrap:wrap}
+#list.ed{width:262px}
+#edit .er.sk .nm{opacity:.45;text-decoration:line-through}
+#edit .nm{font-size:12.5px;line-height:1.25}
+#edit .ct{display:flex;gap:3px;align-items:center}
+#edit .ib{width:26px;height:26px;border-radius:7px;border:1px solid var(--ln);background:rgba(255,255,255,.05);font-size:12px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+#edit .ib:hover{border-color:var(--ac)}
+#edit .tn{min-width:18px;text-align:center;font-size:12px;font-weight:700}
+#edit select{width:100%;min-height:34px;border-radius:8px;border:1px solid var(--ln);background:#0B2A37;color:var(--tx);font:inherit;font-size:12.5px;padding:0 8px;margin:8px 0 6px}
+#edit .hint{font-size:11.5px;color:var(--mu);line-height:1.4;margin:6px 0}
+@media (max-width:820px){
+ #list{width:auto;right:12px;max-height:none;display:flex;gap:4px;overflow-x:auto;padding:6px;top:8px}
+ #list h3{display:none}.it{width:auto;flex:0 0 auto;white-space:nowrap}
+ #info{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:44%}
+ .note{display:none}
+}
+</style>
+<div id="app">
+  <div id="bar">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 64 64" fill="none" aria-hidden="true"><defs><linearGradient id="slHex" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5FD0E0"/><stop offset="1" stop-color="#1FA3B8"/></linearGradient><clipPath id="slClip"><polygon points="32,4 56.2,18 56.2,46 32,60 7.8,46 7.8,18"/></clipPath></defs><polygon points="32,4 56.2,18 56.2,46 32,60 7.8,46 7.8,18" stroke="url(#slHex)" stroke-width="4" stroke-linejoin="round"/><g clip-path="url(#slClip)" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"><path d="M2 24q7.5-7 15 0t15 0t15 0t15 0"/><path d="M2 33q7.5-7 15 0t15 0t15 0t15 0" stroke-opacity=".7"/><path d="M2 42q7.5-7 15 0t15 0t15 0t15 0" stroke-opacity=".45"/></g></svg>
+      <div><b>SALT<i>SIM</i></b><small>Laboratorium virtual</small></div>
+    </div>
+    <div class="tb" role="group" aria-label="Mode aliran">
+      <button class="btn" data-mode="semua" aria-pressed="true">Semua</button>
+      <button class="btn" data-mode="air" aria-pressed="false">Air laut</button>
+      <button class="btn" data-mode="tawar" aria-pressed="false">Air tawar</button>
+      <button class="btn am" data-mode="garam" aria-pressed="false">Garam</button>
+    </div>
+    <div class="sp"></div>
+    <div class="tb">
+      <button class="btn" id="bEdit" aria-pressed="false">Atur tahap</button>
+      <button class="btn" id="bTour" aria-pressed="false">▶ Tur</button>
+      <button class="btn" id="bX" aria-pressed="false">X-Ray</button>
+      <button class="btn" id="bLab" aria-pressed="true">Label</button>
+      <button class="btn" id="bSpd" aria-pressed="false">Aliran: normal</button>
+      <button class="btn" id="bReset">Reset</button>
+    </div>
+  </div>
+  <div id="stage">
+    <canvas id="cv" aria-label="Pabrik desalinasi dan garam 3D, dapat diputar dan diklik"></canvas>
+    <div id="load">Memuat pabrik…</div>
+    <aside id="list" aria-label="Daftar tahap"><h3 id="lh">Tahapan proses</h3><div id="items"></div><div id="edit" hidden></div></aside>
+    <section id="info" aria-live="polite"></section>
+    <div id="tip"></div>
+  </div>
+  <div id="foot">
+    <div class="lg" id="lg"></div>
+    <div class="note">Seret untuk memutar · gulir untuk zoom · klik komponen · Shift+seret untuk menggeser</div>
+  </div>
+</div>
+<script>
+(function(){
+'use strict';
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var W=0,H=0,DPR=1,F=600;
+function hex(h){return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];}
+function rgb(c,k,tint){var r=c[0]*k,g=c[1]*k,b=c[2]*k;if(tint){r=r*.7+60*tint;g=g*.7+210*tint;b=b*.7+230*tint;}
+  return 'rgb('+(Math.max(0,Math.min(255,r))|0)+','+(Math.max(0,Math.min(255,g))|0)+','+(Math.max(0,Math.min(255,b))|0)+')';}
+var LIGHT=(function(){var l=[-0.45,0.85,0.55],m=Math.hypot(l[0],l[1],l[2]);return [l[0]/m,l[1]/m,l[2]/m];})();
+
+/* ---------- penyimpanan scene ---------- */
+var faces=[],pipes=[],G={},cur='',order=[];
+var PT={ /* tipe aliran: warna pipa, warna titik */
+  sea:['#2E8FD0','#B9E3FF'],feed:['#45BDE8','#E2F8FF'],prod:['#19D3C5','#D4FFF9'],brine:['#E8892F','#FFE0B8'],
+  salt:['#E4EBEF','#FFFFFF'],steam:['#A78BDB','#F1E7FF'],sludge:['#8A6A4A','#E0C7A8'],chem:['#E3B341','#FFF0BF'],vap:['#9FB0C8','#EAF1FF']
+};
+function group(id,o){G[id]=o;order.push(id);}
+function setG(id){cur=id;}
+function addFace(p,n,col,o){
+  o=o||{};var c=hex(col),k=Math.max(0,n[0]*LIGHT[0]+n[1]*LIGHT[1]+n[2]*LIGHT[2]);var sh=.50+.62*k;
+  var cx=0,cy=0,cz=0;for(var i=0;i<p.length;i++){cx+=p[i][0];cy+=p[i][1];cz+=p[i][2];}
+  faces.push({p:p,n:n,g:cur,c:rgb(c,sh),h:rgb(c,sh*1.12,.22),e:rgb(c,sh*.78),sh:!!o.sh,inn:!!o.inn,bg:o.bg||0,ds:!!o.ds,
+    cx:cx/p.length,cy:cy/p.length,cz:cz/p.length});
+}
+function box(x,y,z,w,h,d,col,o){
+  var x0=x-w/2,x1=x+w/2,y0=y,y1=y+h,z0=z-d/2,z1=z+d/2;
+  addFace([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],[0,1,0],col,o);
+  addFace([[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]],[1,0,0],col,o);
+  addFace([[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]],[-1,0,0],col,o);
+  addFace([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],[0,0,1],col,o);
+  addFace([[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]],[0,0,-1],col,o);
+  if(o&&o.bot)addFace([[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]],[0,-1,0],col,o);
+}
+function cyl(x,y,z,r,h,col,o){
+  o=o||{};var ax=o.ax||'y',N=o.n||14,r1=o.r1==null?r:o.r1,A,U,V,B;
+  if(ax==='y'){A=[0,1,0];U=[1,0,0];V=[0,0,1];B=[x,y,z];}
+  else if(ax==='x'){A=[1,0,0];U=[0,1,0];V=[0,0,1];B=[x-h/2,y,z];}
+  else{A=[0,0,1];U=[1,0,0];V=[0,1,0];B=[x,y,z-h/2];}
+  function pt(t,rr,hh){var c=Math.cos(t),s=Math.sin(t);return [B[0]+hh*A[0]+rr*(c*U[0]+s*V[0]),B[1]+hh*A[1]+rr*(c*U[1]+s*V[1]),B[2]+hh*A[2]+rr*(c*U[2]+s*V[2])];}
+  var i,top=[],bot=[],slope=(r-r1)/h;
+  for(i=0;i<N;i++){
+    var t0=i/N*Math.PI*2,t1=(i+1)/N*Math.PI*2,tm=(t0+t1)/2,cm=Math.cos(tm),sm=Math.sin(tm);
+    var nn=[cm*U[0]+sm*V[0]+slope*A[0],cm*U[1]+sm*V[1]+slope*A[1],cm*U[2]+sm*V[2]+slope*A[2]],m=Math.hypot(nn[0],nn[1],nn[2]);nn=[nn[0]/m,nn[1]/m,nn[2]/m];
+    addFace([pt(t0,r,0),pt(t1,r,0),pt(t1,r1,h),pt(t0,r1,h)],nn,col,o);
+    top.push(pt(t0,r1,h));bot.push(pt(t0,r,0));
+  }
+  if(!o.noTop)addFace(top,A,o.topCol||col,o);
+  if(!o.noBot)addFace(bot.slice().reverse(),[-A[0],-A[1],-A[2]],col,o);
+}
+function pipe(type,pts,r,o){
+  var len=[0],i;for(i=1;i<pts.length;i++)len.push(len[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]));
+  pipes.push({t:type,p:pts,r:r||.28,len:len,L:len[len.length-1],g:cur,no:o&&o.noDots});
+}
+var plate={X0:-34,X1:33,Z0:-20,Z1:14};
+function ground(X0,X1,Z0,Z1){
+  plate.X0=X0;plate.X1=X1;plate.Z0=Z0;plate.Z1=Z1;cur='';
+  addFace([[-160,-.35,Z1],[160,-.35,Z1],[160,-.35,160],[-160,-.35,160]],[0,1,0],'#0B3550',{bg:1,ds:1});
+  addFace([[X0,0,Z0],[X1,0,Z0],[X1,0,Z1],[X0,0,Z1]],[0,1,0],'#456977',{bg:2,ds:1});
+  addFace([[X0,-1.4,Z1],[X1,-1.4,Z1],[X1,0,Z1],[X0,0,Z1]].map(function(p,i){return i>1?[p[0],0,p[2]]:p;}),[0,0,1],'#2D4A57',{bg:2,ds:1});
+  addFace([[X1,-1.4,Z1],[X1,-1.4,Z0],[X1,0,Z0],[X1,0,Z1]],[1,0,0],'#35566A',{bg:2,ds:1});
+  addFace([[X0,-1.4,Z0],[X0,-1.4,Z1],[X0,0,Z1],[X0,0,Z0]],[-1,0,0],'#2A4552',{bg:2,ds:1});
+}
+function clear(){faces.length=0;pipes.length=0;for(var k in G)delete G[k];order.length=0;cur='';}
+function bank(cx,cz,len,cols,levels,r,col,zs){ /* rak bejana tekan horizontal */
+  var i,j;zs=zs||1.9;
+  for(j=0;j<levels;j++)for(i=0;i<cols;i++){
+    var z=cz+(i-(cols-1)/2)*zs,y=1.1+j*1.8;
+    cyl(cx,y,z,r,len,col,{ax:'x',n:12,sh:1});
+    cyl(cx,y,z,r*.62,len*.96,'#F2C46B',{ax:'x',n:10,inn:1});
+    cyl(cx-len/2-.12,y,z,r*1.08,.24,'#2C6E8C',{ax:'x',n:12});cyl(cx+len/2+.12,y,z,r*1.08,.24,'#2C6E8C',{ax:'x',n:12});
+  }
+  var py=0.55;
+  box(cx,0,cz,len+.6,py,cols*zs+.8,'#2A4350');
+  for(i=0;i<=3;i++)box(cx-len/2+len*i/3,py,cz,.35,levels*1.8+.4,cols*zs+.5,'#35566A',{});
+}
+function frame(cx,cz,w,d,h,col){ /* rangka baja sederhana */
+  var xs=[cx-w/2,cx+w/2],zs=[cz-d/2,cz+d/2];
+  for(var a=0;a<2;a++)for(var b=0;b<2;b++)box(xs[a],0,zs[b],.25,h,.25,col||'#E3B341');
+  box(cx,h,cz-d/2,w,.2,.2,col||'#E3B341');box(cx,h,cz+d/2,w,.2,.2,col||'#E3B341');
+}
+
+/* ---------- kamera ---------- */
+var cam={t:[0,1,-3],yaw:-.5,pitch:.5,dist:96},eye=[0,0,0],fw=[0,0,1],rt=[1,0,0],up=[0,1,0];
+function nrm(v){var m=Math.hypot(v[0],v[1],v[2])||1;return [v[0]/m,v[1]/m,v[2]/m];}
+function cross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+function basis(){
+  var cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
+  eye=[cam.t[0]+cam.dist*cp*Math.sin(cam.yaw),cam.t[1]+cam.dist*sp,cam.t[2]+cam.dist*cp*Math.cos(cam.yaw)];
+  fw=nrm([cam.t[0]-eye[0],cam.t[1]-eye[1],cam.t[2]-eye[2]]);rt=nrm(cross(fw,[0,1,0]));up=cross(rt,fw);
+}
+function proj(p){
+  var vx=p[0]-eye[0],vy=p[1]-eye[1],vz=p[2]-eye[2],z=vx*fw[0]+vy*fw[1]+vz*fw[2];
+  if(z<1)return null;
+  return [W/2+(vx*rt[0]+vy*rt[1]+vz*rt[2])/z*F,H/2-(vx*up[0]+vy*up[1]+vz*up[2])/z*F,z];
+}
+window.__lab={plate:plate,clear:clear,view:function(p){var vx=p[0]-eye[0],vy=p[1]-eye[1],vz=p[2]-eye[2];return [vx*rt[0]+vy*rt[1]+vz*rt[2],vx*up[0]+vy*up[1]+vz*up[2],vx*fw[0]+vy*fw[1]+vz*fw[2]];},faces:faces,pipes:pipes,G:G,order:order,PT:PT,cam:cam,setG:setG,group:group,box:box,cyl:cyl,pipe:pipe,ground:ground,bank:bank,frame:frame,
+  basis:basis,proj:proj,hex:hex,rgb:rgb,addFace:addFace,ctx:ctx,cv:cv,size:function(){return [W,H,DPR];},setF:function(v){F=v;},getF:function(){return F;},
+  setSize:function(w,h,d){W=w;H=h;DPR=d;},eyeP:function(){return eye;}};
+})();
+</script>
+<script>
+(function(){
+'use strict';
+var L=window.__lab,box=L.box,cyl=L.cyl,pipe=L.pipe,S=L.setG,bank=L.bank,frame=L.frame;
+var TEAL='#1D8F94',STEEL='#8FA3AD',DST='#4B6370',WHITE='#DDE7EB',BLUE='#2C6E8C',YEL='#E3B341',CONC='#5A7A88',SKID='#2A4350',WTR='#4FB8D8';
+function vis(n){n=n|0;return Math.max(1,Math.min(4,n||1));}
+var CAT={};window.__cat=CAT;
+function def(type,o){CAT[type]=o;}
+
+/* setiap modul: size(n)->[w,d]; draw(cx,cz,n,inT)-> {in,out,prod,waste,anchor,top,outT,wasteT} */
+def('coag',{name:'Koagulasi-flokulasi',cat:'Pretreatment',info:'s1',outT:'sea',
+ size:function(){return [17,9];},
+ draw:function(cx,cz,n,inT){var X=function(a){return cx+a;};
+  cyl(X(-6),0,cz,1.3,3.4,TEAL,{n:14,sh:1});cyl(X(-6),3.4,cz,.12,1.4,STEEL,{n:6,inn:1});cyl(X(-6),.9,cz,.12,2.7,STEEL,{n:6,inn:1});box(X(-6),.9,cz,2.0,.14,.3,'#F2C46B',{inn:1});
+  box(X(-6),3.4,cz,1.6,.9,1.1,DST);cyl(X(-6),3.4,cz,.2,.9,STEEL,{n:6});
+  box(X(2.5),0,cz,7,2.3,4.6,BLUE,{sh:1});box(X(2.5),2.25,cz,6.7,.08,4.3,WTR);
+  for(var i=0;i<4;i++)box(X(-.1)+i*1.75,.3,cz,.18,1.9,3.4,'#F2C46B',{inn:1});
+  cyl(X(-6),0,cz+4.2,.9,2.3,YEL,{n:12});cyl(X(-6),2.3,cz+4.2,.5,.4,DST,{n:8});
+  box(X(2.5),2.35,cz-2.3,6.6,.12,.14,STEEL);box(X(2.5),2.35,cz+2.3,6.6,.12,.14,STEEL);
+  pipe('chem',[[X(-6),2.4,cz+4.2],[X(-6),3.9,cz+4.2],[X(-6),3.9,cz+.3],[X(-6),3.45,cz+.3]],.18);
+  pipe(inT,[[X(-8.5),1.6,cz],[X(-7.3),1.6,cz]],.3);pipe('sea',[[X(-4.7),2.6,cz],[X(-1),2.6,cz]],.3);
+  return {in:[X(-8.5),1.6,cz],out:[X(6),1.4,cz],anchor:[X(0),5.3,cz],top:5.3};}});
+
+def('clarifier',{name:'Clarifier',cat:'Pretreatment',info:'s2',outT:'feed',wasteT:'sludge',
+ size:function(){return [12.4,12];},
+ draw:function(cx,cz,n,inT){
+  cyl(cx,0,cz,4.8,1.9,'#3E7F95',{n:22,sh:1,topCol:'#5CB9D4'});cyl(cx,1.9,cz,.55,1.5,STEEL,{n:8});box(cx,3.3,cz,9.8,.25,.7,STEEL);box(cx,3.55,cz,1.4,.8,1.4,DST);
+  for(var i=0;i<2;i++)box(cx+(i?2.3:-2.3),.2,cz,4.4,.18,.3,'#F2C46B',{inn:1});
+  cyl(cx,0,cz,1.4,.6,'#8A6A4A',{n:10,inn:1});box(cx,0,cz+4.9,1.0,1.1,.8,DST);
+  pipe(inT,[[cx-5.9,1.4,cz],[cx-4.8,1.4,cz]],.3);pipe('feed',[[cx+4.8,1.4,cz],[cx+5.9,1.4,cz]],.3);
+  pipe('sludge',[[cx,.7,cz+4.9],[cx,.5,cz+5.5]],.26);
+  return {in:[cx-5.9,1.4,cz],out:[cx+5.9,1.4,cz],waste:[cx,.5,cz+5.5],anchor:[cx,4.6,cz],top:4.6};}});
+
+def('uf',{name:'Ultrafiltrasi (UF)',cat:'Pretreatment',info:'s3',outT:'feed',wasteT:'sludge',
+ size:function(n){return [(3+vis(n))*1.85+4.6,7.6];},
+ draw:function(cx,cz,n,inT){var c=3+vis(n),sw=c*1.85+1.0,w=c*1.85+4.6,x0=cx-(c-1)/2*1.85;
+  box(cx,0,cz,sw,.6,6.2,SKID);
+  for(var a=0;a<c;a++)for(var b=0;b<2;b++){cyl(x0+a*1.85,.6,cz-1.3+b*2.6,.6,4.4,'#9FC5D4',{n:10,sh:1,topCol:TEAL});cyl(x0+a*1.85,.6,cz-1.3+b*2.6,.28,4.3,'#F2C46B',{n:6,inn:1});}
+  frame(cx,cz,sw,6.2,5.4,YEL);
+  pipe(inT,[[cx-w/2,1.4,cz],[cx-sw/2+.4,1.4,cz],[cx-sw/2+.4,5.5,cz],[x0+(c-1)*1.85,5.5,cz]],.25);
+  for(a=0;a<c;a++)pipe(inT,[[x0+a*1.85,5.5,cz-1.3],[x0+a*1.85,5.5,cz+1.3]],.16,{noDots:1});
+  pipe('feed',[[cx+sw/2-.2,1.0,cz],[cx+w/2,1.0,cz]],.27);
+  pipe('sludge',[[cx+sw/2-1.5,.7,cz+3.1],[cx+sw/2-1.5,.5,cz+3.9]],.2);
+  return {in:[cx-w/2,1.4,cz],out:[cx+w/2,1.0,cz],waste:[cx+sw/2-1.5,.5,cz+3.9],anchor:[cx,7.2,cz],top:7.2};}});
+
+def('cartridge',{name:'Antiscalant + cartridge',cat:'Pretreatment',info:'s4',outT:'feed',
+ size:function(n){var v=vis(n)+1;return [v*2+4,9];},
+ draw:function(cx,cz,n,inT){var v=vis(n)+1,w=v*2+4,x0=cx-(v-1)*1;
+  for(var i=0;i<v;i++){var x=x0+i*2;cyl(x,0,cz,.95,3.8,'#8FA3AD',{n:12,sh:1,topCol:TEAL});cyl(x,3.8,cz,.5,.7,TEAL,{n:10});
+   for(var k=0;k<3;k++)cyl(x-.4+k*.4,.5,cz,.12,3,'#F2C46B',{n:6,inn:1});}
+  cyl(cx,0,cz+4,.85,2.2,YEL,{n:12});box(cx,0,cz+2.6,1.4,.5,.9,DST);
+  pipe('chem',[[cx,2.2,cz+4],[cx,4.9,cz+4],[cx,4.9,cz],[cx,4.5,cz]],.17);
+  pipe(inT,[[cx-w/2,1.0,cz],[x0-.95,1.0,cz]],.27);
+  pipe('feed',[[x0,4.5,cz],[x0,4.9,cz],[x0+(v-1)*2,4.9,cz],[x0+(v-1)*2,4.5,cz]],.2,{noDots:1});
+  pipe('feed',[[x0+(v-1)*2+.95,1.0,cz],[cx+w/2,1.0,cz]],.27);
+  return {in:[cx-w/2,1.0,cz],out:[cx+w/2,1.0,cz],anchor:[cx,5.9,cz],top:5.9};}});
+
+def('nf',{name:'Nanofiltrasi (NF)',cat:'Softening',info:'s5',outT:'feed',wasteT:'brine',
+ size:function(n){var c=Math.max(2,vis(n));return [13.4,c*1.9+4.5];},
+ draw:function(cx,cz,n,inT){var c=Math.max(2,vis(n)),bx=cx+1.6;
+  bank(bx,cz,9,c,2,.75,'#2C8FA6',1.9);frame(bx,cz,9.6,c*1.9+.6,4.4,YEL);
+  cyl(cx-4.2,.9,cz,.85,3.2,TEAL,{ax:'x',n:12});box(cx-6.0,0,cz,1.7,1.6,1.6,DST);
+  pipe(inT,[[cx-6.7,1.0,cz],[cx-2.6,1.0,cz],[cx-2.6,2.1,cz],[bx-4.7,2.1,cz]],.27);
+  pipe('feed',[[bx+4.6,2.1,cz],[cx+6.7,2.1,cz]],.25);
+  var wz=cz+c*.95+1.0;pipe('brine',[[bx,.7,wz-.4],[bx,.3,wz+.8]],.28);
+  return {in:[cx-6.7,1.0,cz],out:[cx+6.7,2.1,cz],waste:[bx,.3,wz+.8],anchor:[bx,5.8,cz],top:5.8};}});
+
+def('swro',{name:'SWRO + pressure exchanger',cat:'Pemekatan brine',info:'s6',outT:'brine',
+ size:function(n){var c=Math.max(2,vis(n));return [11.2,c*2+6];},
+ draw:function(cx,cz,n,inT){var c=Math.max(2,vis(n)),bx=cx+.4,fz=cz+c+2.2;
+  bank(bx,cz,7,c,2,.72,'#2A7FAE',2.0);frame(bx,cz,7.6,c*2+.8,4.2,YEL);
+  cyl(bx-1.8,0,fz,.75,3.4,TEAL,{n:12});cyl(bx+1.8,0,fz,.75,3.4,TEAL,{n:12});cyl(bx-1.8,3.4,fz,.45,.4,STEEL,{n:8});cyl(bx+1.8,3.4,fz,.45,.4,STEEL,{n:8});
+  pipe('brine',[[bx-3.6,1.0,cz+c-.2],[bx-3.6,1.0,fz],[bx-2.6,1.0,fz]],.2,{noDots:1});
+  pipe(inT,[[cx-5.6,2.1,cz],[bx-3.7,2.1,cz]],.26);pipe('brine',[[bx+3.7,2.1,cz],[cx+5.6,2.1,cz]],.26);
+  pipe('prod',[[bx,4.2,cz],[bx,5.3,cz]],.26,{noDots:1});
+  return {in:[cx-5.6,2.1,cz],out:[cx+5.6,2.1,cz],prod:[bx,5.3,cz],anchor:[bx,6.8,cz],top:6.8};}});
+})();
+</script>
+<script>
+(function(){
+'use strict';
+var L=window.__lab,box=L.box,cyl=L.cyl,pipe=L.pipe,S=L.setG,bank=L.bank,frame=L.frame,CAT=window.__cat;
+var TEAL='#1D8F94',STEEL='#8FA3AD',DST='#4B6370',WHITE='#DDE7EB',YEL='#E3B341',CONC='#5A7A88',SKID='#2A4350';
+function vis(n){n=n|0;return Math.max(1,Math.min(4,n||1));}
+function def(t,o){CAT[t]=o;}
+function multi(cfg){return {
+ size:function(n){var c=Math.max(2,Math.min(3,vis(n)));return [cfg.st*3.6+2.4,c*2+4.8];},
+ draw:function(cx,cz,n,inT){var c=Math.max(2,Math.min(3,vis(n))),st=cfg.st,x0=cx-(st-1)*1.8,i,w=st*3.6+2.4;
+  for(i=0;i<st;i++)bank(x0+i*3.6,cz,2.4,c,2,.7,cfg.col,2.0);
+  frame(cx,cz,st*3.6+.6,c*2+.8,4.2,YEL);
+  for(i=0;i<st-1;i++)pipe('brine',[[x0+i*3.6+1.4,2.1,cz],[x0+(i+1)*3.6-1.4,2.1,cz]],.24);
+  pipe('prod',[[x0,4.2,cz],[x0,5.2,cz],[x0+(st-1)*3.6,5.2,cz],[x0+(st-1)*3.6,4.2,cz]],.22,{noDots:1});
+  box(cx,0,cz+c+1.6,3.4,1.3,1.6,DST);cyl(cx,1.3,cz+c+1.6,.5,.4,STEEL,{n:8});
+  pipe(inT,[[cx-w/2,2.1,cz],[x0-1.3,2.1,cz]],.26);pipe('brine',[[x0+(st-1)*3.6+1.3,2.1,cz],[cx+w/2,2.1,cz]],.26);
+  pipe('prod',[[cx,5.2,cz],[cx,5.4,cz]],.24,{noDots:1});
+  return {in:[cx-w/2,2.1,cz],out:[cx+w/2,2.1,cz],prod:[cx,5.4,cz],anchor:[cx,6.8,cz],top:6.8};}};}
+var l1=multi({st:3,col:'#3A7CB5'}),l2=multi({st:2,col:'#7A5AB5'});
+def('lsrro',{name:'LSRRO bertingkat',cat:'Pemekatan brine',info:'s7',outT:'brine',size:l1.size,draw:l1.draw});
+def('oaro',{name:'OARO',cat:'Pemekatan brine',info:'oaro',outT:'brine',size:l2.size,draw:l2.draw});
+
+def('mvc',{name:'MVC (penguapan)',cat:'Evaporasi termal',info:'s8',outT:'brine',
+ size:function(){return [13,10];},
+ draw:function(cx,cz,n,inT){var ex=cx+2.2,kz=cz-3.4,kx=cx-3.8;
+  cyl(ex,0,cz,2.4,7,TEAL,{n:18,sh:1});cyl(ex,7,cz,2.4,1.2,'#2C8F94',{n:18,r1:.9});
+  for(var i=0;i<5;i++)for(var j=0;j<3;j++)cyl(ex-1.2+i*.6,.8,cz-.8+j*.8,.16,5.6,'#F2C46B',{n:6,inn:1});
+  box(kx,0,kz,3.2,2.2,2.8,SKID);cyl(kx,2.2,kz,1.0,2.4,'#2A7FAE',{ax:'z',n:12});box(kx,4.6,kz,1.2,1.3,1.2,DST);
+  pipe('vap',[[ex,8.0,cz],[ex,9.0,cz],[kx,9.0,kz],[kx,5.9,kz]],.26);
+  pipe('vap',[[kx,3.4,kz],[kx,2.0,kz],[ex-2.4,2.0,kz],[ex-2.4,2.0,cz-1.2]],.24);
+  pipe(inT,[[cx-6.5,2.1,cz],[ex-2.4,2.1,cz]],.26);pipe('brine',[[ex+2.4,.6,cz],[cx+6.5,.6,cz]],.26);
+  pipe('prod',[[ex,.7,cz+2.3],[ex,.7,cz+4.0]],.24);
+  return {in:[cx-6.5,2.1,cz],out:[cx+6.5,.6,cz],prod:[ex,.7,cz+4.0],anchor:[ex,9.8,cz],top:9.8};}});
+
+def('crystallizer',{name:'Kristalisator NaCl',cat:'Kristalisasi NaCl',info:'s9',outT:null,
+ size:function(){return [20,13.4];},
+ draw:function(cx,cz,n,inT,id){var ox=cx-1.5,hx=ox-3.8,i,sx=cx+7;
+  for(i=0;i<4;i++)cyl(ox+(i%2?1.5:-1.5),0,cz+(i<2?-1.5:1.5),.2,1.9,YEL,{n:6});
+  cyl(ox,1.8,cz,.7,2.4,TEAL,{n:14,r1:2.2,sh:1});cyl(ox,4.2,cz,2.2,3.0,TEAL,{n:18,sh:1});cyl(ox,7.2,cz,2.2,1.4,'#2C8F94',{n:18,r1:.9,sh:1});
+  for(i=0;i<14;i++)box(ox-.9+(i%4)*.55,2.4+Math.floor(i/4)*.7,cz-.7+((i*7)%5)*.4,.28,.28,.28,'#F4F7F8',{inn:1});
+  cyl(ox,0,cz,1.3,1.5,'#2A7FAE',{n:12});cyl(ox,1.5,cz,.35,.3,STEEL,{n:8});
+  cyl(hx,3.0,cz,1.0,3.4,'#8FA3AD',{ax:'z',n:12,sh:1});box(hx,2.0,cz,3.0,.2,3.0,SKID);
+  cyl(ox-7.2,0,cz+4.6,1.0,2.2,YEL,{n:12});
+  pipe('steam',[[hx,3.0,cz-6.4],[hx,3.0,cz-1.8]],.27);
+  pipe('brine',[[ox-9.5,3.2,cz+2.4],[ox-1.5,3.2,cz+2.4],[ox-.3,3.2,cz+1.6]],.26);
+  pipe('prod',[[hx,2.0,cz+1.2],[hx,.7,cz+1.2],[hx,.7,cz+3.6]],.24);
+  pipe('brine',[[ox,.6,cz+1.4],[ox,.5,cz+4.6],[ox-6.2,.5,cz+4.6]],.2);
+  var out={in:[ox-9.5,3.2,cz+2.4],prod:[hx,.7,cz+3.6],anchor:[ox,10.2,cz],top:10.2};
+  S('salt');
+  cyl(sx,0,cz+.2,3,7,WHITE,{n:16,sh:1});cyl(sx,7,cz+.2,3,1.4,'#B8C7CE',{n:16,r1:.6});
+  pipe('salt',[[ox,1.5,cz+1.3],[ox,1.5,cz+4.9],[sx,1.5,cz+4.9],[sx,6.2,cz+4.9],[sx,6.2,cz+3.0]],.36);
+  out.salt={anchor:[sx,9.0,cz],ring:[sx,cz,5.4]};
+  S(id);return out;}});
+
+def('generic',{name:'Unit proses',cat:'Proses',info:'generic',outT:null,size:function(){return [7,6];},
+ draw:function(cx,cz,n,inT){box(cx,0,cz,4.4,3,3.4,'#5B7F8F',{sh:1});box(cx,3,cz,4.8,.3,3.8,STEEL);
+  pipe(inT,[[cx-3.5,1.4,cz],[cx-2.2,1.4,cz]],.28);pipe(inT,[[cx+2.2,1.4,cz],[cx+3.5,1.4,cz]],.28);
+  return {in:[cx-3.5,1.4,cz],out:[cx+3.5,1.4,cz],anchor:[cx,4.8,cz],top:4.8};}});
+
+/* ---------- teks penjelasan ---------- */
+var I=window.__info={
+intake:{fn:'Pompa intake menarik air laut melalui saringan kasar (bar screen), lalu mengirimnya ke unit pretreatment.',i:'Air laut dari titik pengambilan di laut.',o:'Air laut tersaring kasar menuju tahap pertama.',w:'',note:'Lokasi intake dan outfall menentukan izin lingkungan dan mutu air umpan. Belum dimodelkan di simulasi, sehingga perlu dimasukkan ke CAPEX pada studi berikutnya.',chips:['Bar screen','Pompa intake','Pipa intake']},
+s1:{fn:'Menambahkan koagulan (alum) dan polimer agar partikel halus dan koloid saling menggumpal menjadi flok yang mudah diendapkan.',i:'Air laut dari intake.',o:'Air berflok menuju tahap berikutnya.',w:'',note:'Terdiri dari bak pengaduk cepat untuk mencampur bahan kimia, lalu bak flokulasi dengan pengadukan lambat. Dosis disesuaikan dengan mutu air laut yang berubah menurut musim.',chips:['Tangki dosing','Pengaduk cepat','Bak flokulasi']},
+s2:{fn:'Memisahkan flok dari air dengan pengendapan. Air jernih mengalir di bagian atas, lumpur dikumpulkan di dasar.',i:'Air berflok dari tahap sebelumnya.',o:'Air jernih menuju tahap berikutnya.',w:'Lumpur endapan menuju pengolahan lumpur dan outfall.',note:'Lengan penyapu (rake) menggiring lumpur ke hopper tengah. Pengolahan lumpur belum termasuk dalam lingkup simulasi dan perlu ditambahkan.',chips:['Rake penyapu','Hopper lumpur','Jembatan penggerak']},
+s3:{fn:'Membran serat berpori menahan partikel halus, koloid, dan mikroorganisme sehingga umpan membran hilir benar-benar bersih.',i:'Air jernih dari tahap sebelumnya.',o:'Filtrat UF menuju tahap berikutnya.',w:'Air backwash berkala menuju pengolahan limbah.',note:'Modul dicuci balik (backwash) secara periodik. Aktifkan X-Ray untuk melihat serat membran di dalam modul.',chips:['Modul UF vertikal','Manifold umpan','Skid baja']},
+s4:{fn:'Antiscalant ditambahkan untuk menahan pembentukan kerak pada membran, lalu cartridge filter menjadi penjaga terakhir terhadap partikel.',i:'Filtrat UF.',o:'Umpan siap membran menuju tahap berikutnya.',w:'Cartridge bekas pakai.',note:'Dosis antiscalant yang tinggi mahal; mengoptimalkannya adalah salah satu peluang penurunan biaya.',chips:['Tangki antiscalant','Cartridge filter','Pompa dosing']},
+s5:{fn:'Nanofiltrasi menahan ion bervalensi dua (kalsium, magnesium, sulfat) sehingga kesadahan dan risiko kerak di hilir turun. Permeat yang kaya NaCl diteruskan.',i:'Umpan bertekanan dari pompa tekanan tinggi.',o:'Permeat NF menuju tahap berikutnya.',w:'Konsentrat NF dibuang ke outfall.',note:'Di tahap inilah paling banyak garam hilang dalam simulasi, sehingga menjadi pengungkit terbesar untuk memperkecil pabrik.',chips:['Bejana tekan NF','Pompa tekanan tinggi','Rak baja']},
+s6:{fn:'Osmosis balik air laut menghasilkan air tawar. Sisanya menjadi brine yang lebih pekat. Pressure exchanger memulihkan energi tekanan dari brine.',i:'Permeat NF.',o:'Brine pekat menuju tahap berikutnya.',w:'Air tawar menuju tangki air tawar.',note:'Fluks membran di simulasi tampak terlalu tinggi dan perlu dikoreksi dengan data vendor sebelum desain dasar.',chips:['Bejana tekan SWRO','Pressure exchanger','Header air tawar']},
+s7:{fn:'Osmosis balik rejeksi rendah bertingkat memekatkan brine lebih jauh sekaligus menambah produksi air tawar, tanpa harus menguapkan semuanya.',i:'Brine dari SWRO.',o:'Brine lebih pekat menuju tahap berikutnya.',w:'Air tawar menuju tangki air tawar.',note:'Dibuat tiga tingkat berurutan. Tekanan kerjanya berada tepat di batas teknologi, sehingga bukti operasi dari vendor perlu diminta lebih dulu.',chips:['Tingkat 1','Tingkat 2','Tingkat 3','Pompa antar tingkat']},
+oaro:{fn:'Osmosis balik dibantu osmotik (OARO) memekatkan brine pada tekanan lebih rendah dengan memakai larutan penyapu di sisi permeat, sehingga bisa dipakai menggantikan LSRRO.',i:'Brine dari SWRO.',o:'Brine pekat menuju tahap berikutnya.',w:'Air tawar menuju tangki air tawar.',note:'Dalam simulasi acuan, alur OARO lebih mahal daripada LSRRO. Teknologinya juga lebih baru sehingga referensi operasi industri lebih sedikit.',chips:['Tingkat 1','Tingkat 2','Pompa antar tingkat']},
+s8:{fn:'Brine diuapkan, uapnya dikompresi secara mekanis lalu dipakai sebagai pemanas, sehingga panas dipakai ulang dan energi tambahan berkurang.',i:'Brine pekat dari tahap sebelumnya.',o:'Brine sangat pekat menuju tahap berikutnya.',w:'Distilat (air tawar) menuju header air tawar.',note:'Brine panas dengan klorida tinggi menuntut paduan tahan korosi, misalnya titanium atau super duplex, pada evaporator dan kompresor.',chips:['Evaporator','Kompresor uap','Tabung penukar panas']},
+s9:{fn:'Brine jenuh dikristalkan menjadi garam NaCl. Pemanas menyuplai uap, kristal dipisahkan dengan sentrifus, lalu dikirim ke penyimpanan.',i:'Brine sangat pekat dan uap dari utilitas.',o:'Kristal NaCl menuju penyimpanan garam.',w:'Kondensat menuju air tawar. Bittern (cairan sisa) ditampung.',note:'Tahap dengan kebutuhan panas terbesar. Kemurnian garam masih perlu dibuktikan di pilot agar memenuhi syarat pembeli. Aktifkan X-Ray untuk melihat kristal.',chips:['Kristalisator','Pemanas uap','Sentrifus','Tangki bittern']},
+generic:{fn:'Unit proses umum. Jenis tahap ini belum punya bentuk 3D khusus, sehingga ditampilkan sebagai kotak berlabel.',i:'Aliran dari tahap sebelumnya.',o:'Aliran menuju tahap berikutnya.',w:'',note:'Beri tahu pengembang untuk menambahkan bentuk 3D khusus bagi jenis tahap ini.',chips:['Unit generik']},
+salt:{fn:'Kristal garam dipindahkan lewat konveyor ke silo dan area penyimpanan sebelum dikemas atau dikirim ke pembeli.',i:'Kristal NaCl dari sentrifus.',o:'Garam produk siap kirim.',w:'',note:'Pengeringan, pengemasan, dan gudang garam belum masuk lingkup simulasi sehingga perlu dimasukkan ke CAPEX.',chips:['Konveyor','Silo garam']},
+fresh:{fn:'Air tawar dari tahap pemekatan dan kondensat dikumpulkan di header lalu ditampung sebelum didistribusikan.',i:'Permeat, distilat, dan kondensat dari tahap yang menghasilkan air tawar.',o:'Air tawar ke pelanggan atau kawasan.',w:'',note:'Penjualan air tawar menopang kelayakan proyek. Kontrak pembeli air perlu pasti sebelum keputusan investasi. Remineralisasi belum termasuk lingkup.',chips:['Header air tawar','Tangki penyimpanan']},
+outfall:{fn:'Konsentrat dan limbah pretreatment dibuang ke laut melalui pipa dan diffuser agar tersebar dan cepat tercampur.',i:'Konsentrat, lumpur, dan air backwash dari tahap-tahap proses.',o:'Terbuang ke laut lewat diffuser.',w:'',note:'Sebagian besar air laut kembali sebagai konsentrat, jadi studi sebaran dan izin lingkungan berada di jalur kritis proyek.',chips:['Pipa buang','Diffuser','Header lumpur']}
+};
+})();
+</script>
+<script>
+(function(){
+'use strict';
+var L=window.__lab,box=L.box,cyl=L.cyl,pipe=L.pipe,S=L.setG,CAT=window.__cat,I=window.__info;
+var TEAL='#1D8F94',STEEL='#8FA3AD',DST='#4B6370',WHITE='#DDE7EB',BLUE='#2C6E8C',CONC='#5A7A88';
+function link(a,b,t,k){
+  var pts;
+  if(Math.abs(a[2]-b[2])<.5){var mx=(a[0]+b[0])/2;pts=[a,[mx,a[1],a[2]],[mx,b[1],b[2]],b];}
+  else{var yL=11.2+(k%4)*.55;pts=[a,[a[0]+1.4,a[1],a[2]],[a[0]+1.4,yL,a[2]],[b[0]-2.2,yL,a[2]],[b[0]-2.2,yL,b[2]],[b[0]-2.2,b[1],b[2]],b];}
+  pipe(t,pts,.3);
+}
+function build(cfg){
+  L.clear();
+  var list=[],r,i;
+  (cfg.stages||[]).forEach(function(s,idx){if(s.skip)return;var T=CAT[s.type]||CAT.generic;list.push({s:s,T:T,idx:idx,n:Math.max(1,parseInt(s.trains,10)||1)});});
+  var N=list.length,gap=5.5,maxW=cfg.rowWidth||68,rows=[],row=null,cur=0;
+  list.forEach(function(m){m.sz=m.T.size(m.n);
+    if(!row||(cur+m.sz[0]>maxW&&row.m.length)){row={m:[],d:0,w:0};rows.push(row);cur=0;}
+    m.x0=cur;m.row=rows.length-1;row.m.push(m);cur+=m.sz[0]+gap;row.d=Math.max(row.d,m.sz[1]);row.w=cur-gap;});
+  if(!rows.length)rows=[{m:[],d:8,w:14}];
+  var Xmax=Math.max.apply(null,rows.map(function(q){return q.w;}));Xmax=Math.max(Xmax,24);
+  var rz=[0];for(r=1;r<rows.length;r++)rz[r]=rz[r-1]-(rows[r-1].d/2+rows[r].d/2+8);
+  var X0=-14,xT=Xmax+5,xW=Xmax+10,X1=xW+6,Z1=rz[0]+rows[0].d/2+18,Z0=rz[rows.length-1]-rows[rows.length-1].d/2-5;
+  L.ground(X0,X1,Z0,Z1);
+  /* intake */
+  var sx=X0+7,pz=Z1-6.6;
+  L.group('intake',{num:0,name:'Intake air laut',badge:'IN',a:[sx,4.6,pz],ring:[sx,pz,6.2],cam:[sx,1,pz,-.55,.55,40],info:Object.assign({sub:'Fasilitas pendukung · di luar tahap proses'},I.intake)});
+  S('intake');
+  box(sx,0,Z1-.8,4.4,2.6,1.0,BLUE);box(sx,2.6,Z1-.8,4.6,.25,1.2,STEEL);
+  for(i=0;i<5;i++)box(sx-1.6+i*.8,.2,Z1-.25,.12,2.2,.1,'#C9D8DE');
+  box(sx,0,pz,5.2,3.2,4.6,CONC);box(sx,3.2,pz,5.5,.3,4.9,STEEL);
+  cyl(sx-1.2,0,Z1-3.6,.8,2.2,TEAL,{n:12});cyl(sx+1.2,0,Z1-3.6,.8,2.2,TEAL,{n:12});
+  cyl(sx-1.2,2.2,Z1-3.6,.45,.5,STEEL,{n:10});cyl(sx+1.2,2.2,Z1-3.6,.45,.5,STEEL,{n:10});
+  pipe('sea',[[sx,.4,Z1+18],[sx,.4,Z1-.2]],.38);
+  pipe('sea',[[sx,.4,Z1-1.4],[sx,1.4,Z1-3.6],[sx,1.4,pz+2.2]],.38);
+  var intakeOut=[sx+2.7,1.4,pz];
+  /* modul */
+  var prevT='sea',k=0,saltX=null;
+  list.forEach(function(m,ix){
+    var id=m.s.id||('st'+m.idx),cz=rz[m.row],cx=m.x0+m.sz[0]/2;m.id=id;S(id);
+    var p=m.T.draw(cx,cz,m.n,prevT,id);m.p=p;m.inT=prevT;
+    if(m.T.outT)prevT=m.T.outT;m.outType=prevT;
+    var base=I[m.T.info]||I.generic,chips=base.chips.slice(),note=base.note;
+    if(m.n>1){chips.push('Train paralel ×'+m.n);note+=' Dalam konfigurasi ini ada '+m.n+' train paralel; tampilan 3D menunjukkan paling banyak 4 unit.';}
+    var nm=(m.s.name||m.T.name)+(m.n>1?' ×'+m.n:'');
+    var rr=Math.max(m.sz[0],m.sz[1])*.46,dd=Math.max(m.sz[0],m.sz[1])*1.5+18;
+    L.group(id,{num:ix+1,name:nm,badge:String(ix+1),a:p.anchor,ring:[cx,cz,rr],cam:[cx,1.5,cz,-.45,.72,dd],
+      info:{sub:'Tahap '+(ix+1)+' dari '+N+' · '+m.T.cat,fn:m.s.fn||base.fn,i:base.i,o:base.o,w:base.w,note:m.s.note||note,chips:chips}});
+    if(p.salt)saltX=p.salt;
+  });
+  /* tautan utama */
+  for(i=1;i<list.length;i++){var A=list[i-1],B=list[i];if(A.p.out&&B.p.in){S(A.id);link(A.p.out,B.p.in,A.outType,i);}}
+  if(list.length){var Bf=list[0].p.in,yy=Bf[1];S('intake');
+    pipe('sea',[intakeOut,[Bf[0]-2.2,1.4,intakeOut[2]],[Bf[0]-2.2,1.4,Bf[2]],[Bf[0]-2.2,yy,Bf[2]],Bf],.3);}
+  /* pipa bantu: air tawar dan limbah */
+  var prodZ=[],wasteZ=[],ai=0,hasBrine=false;
+  list.forEach(function(m){
+    if(m.p.prod){S(m.id);var q=m.p.prod,yR=10.2+(ai++%6)*.45;pipe('prod',[q,[q[0],yR,q[2]],[xT,yR,q[2]],[xT,.7,q[2]]],.26);prodZ.push(q[2]);}
+    if(m.p.waste){S(m.id);var w=m.p.waste,yW=10.2+(ai++%6)*.45,tt=m.T.wasteT||'brine';if(tt==='brine')hasBrine=true;pipe(tt,[w,[w[0],yW,w[2]],[xW,yW,w[2]],[xW,.3,w[2]]],.26);wasteZ.push(w[2]);}
+  });
+  var tz=Z1-7;
+  if(saltX){L.group('salt',{num:10,badge:'GR',name:'Penyimpanan garam',a:saltX.anchor,ring:saltX.ring,cam:[saltX.ring[0],3,saltX.ring[1],-.5,.6,40],info:Object.assign({sub:'Produk · Garam NaCl'},I.salt)});}
+  if(prodZ.length){
+    L.group('fresh',{num:11,badge:'AT',name:'Tangki air tawar',a:[xT,7.4,tz],ring:[xT,tz,5.2],cam:[xT,2,tz,-.5,.6,42],info:Object.assign({sub:'Produk · Air tawar'},I.fresh)});
+    S('fresh');cyl(xT,0,tz,3,5,'#39A6B8',{n:20,sh:1});cyl(xT,5,tz,.35,.6,STEEL,{n:6});box(xT,0,tz+4.4,1.6,1.1,1.2,DST);
+    pipe('prod',[[xT,.7,Math.min.apply(null,prodZ)],[xT,.7,tz-3]],.3);
+  }
+  if(wasteZ.length){
+    L.group('outfall',{num:12,badge:'OUT',name:'Outfall konsentrat',a:[xW,3.8,Z1-1],ring:[xW,Z1+10,6],cam:[xW,0,Z1+4,-.4,.5,48],info:Object.assign({sub:'Fasilitas pendukung · Pembuangan'},I.outfall)});
+    S('outfall');box(xW,0,Z1-1.5,2.6,1.0,1.8,CONC);
+    pipe(hasBrine?'brine':'sludge',[[xW,.3,Math.min.apply(null,wasteZ)],[xW,.3,Z1+14]],.32);
+    pipe('brine',[[xW-4,.4,Z1+14],[xW+4,.4,Z1+14]],.3);
+    for(i=0;i<5;i++)cyl(xW-4+i*2,.4,Z1+14,.35,1.4,'#E8892F',{n:8});
+  }
+  var W=X1-X0,D=Z1-Z0;
+  window.__over={t:[(X0+X1)/2,1,(Z0+Z1)/2+1],wide:Math.max(W*1.02,D*1.7)+15,tall:Math.max(W*1.7,D*2.2)+16};
+  return {count:N};
+}
+window.__build=build;
+})();
+</script>
+<script>
+(function(){
+'use strict';
+var L=window.__lab,faces=L.faces,pipes=L.pipes,G=L.G,order=L.order,PT=L.PT,ctx=L.ctx,cv=L.cv,cam=L.cam;
+var $=function(i){return document.getElementById(i);};
+
+/* ---------- state ---------- */
+var STAGES=0,AUX={intake:1,salt:1,fresh:1,outfall:1};var S={sel:null,hov:null,xray:false,labels:true,mode:'semua',speed:1,tour:false,fly:null,px:-1,py:-1,t0:performance.now()};
+var MODES={semua:null,air:{sea:1,feed:1,sludge:1,chem:1},tawar:{prod:1},garam:{feed:1,brine:1,salt:1,steam:1,vap:1}};
+var OVER=function(){var p=cv.clientWidth<cv.clientHeight,o=window.__over||{t:[0,1,-3],wide:84,tall:150};return {t:o.t.slice(),yaw:-.5,pitch:.52,dist:p?o.tall:o.wide};};
+
+/* ---------- UI ---------- */
+var items=$('items'),info=$('info');
+function rebuildList(){items.innerHTML='';order.forEach(function(id){
+  var b=document.createElement('button');b.className='it';b.dataset.id=id;
+  b.innerHTML='<span class="nb">'+G[id].badge+'</span><span>'+esc(G[id].name)+'</span>';
+  b.onclick=function(){stopTour();select(id);};items.appendChild(b);});mark();}
+var NAMES={sea:'Air laut',feed:'Air terolah',prod:'Air tawar',brine:'Konsentrat / brine',salt:'Garam NaCl',steam:'Uap pemanas',vap:'Uap proses',sludge:'Lumpur / backwash',chem:'Bahan kimia'};
+$('lg').innerHTML=Object.keys(NAMES).map(function(k){return '<span><i style="background:'+PT[k][0]+'"></i>'+NAMES[k]+'</span>';}).join('');
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function renderInfo(){
+  var id=S.sel;
+  if(!id){info.innerHTML='<h3 class="k">Laboratorium virtual</h3><h2>Pabrik desalinasi dan garam terintegrasi</h2><div class="sub">Skema '+STAGES+' tahap SaltSim · tanpa angka desain</div>'+
+   '<p class="nt">Pabrik ini tersusun dari '+STAGES+' tahap proses sesuai konfigurasi yang dimuat. Air laut diolah bertahap, dan tahap pemekatan juga menghasilkan air tawar.</p>'+
+   '<p class="nt">Klik komponen atau nomor di pabrik untuk melihat fungsi dan aliran masuk dan keluarnya. Ubah mode aliran di atas untuk menyorot jalur air laut, air tawar, atau garam.</p>'+
+   '<div class="nav"><button class="btn" id="qTour">▶ Mulai tur</button><button class="btn" id="qS1">Tahap 1</button></div>';
+   $('qTour').onclick=function(){startTour();};$('qS1').onclick=function(){var f=order.filter(function(x){return !AUX[x];})[0];if(f)select(f);};return;}
+  var g=G[id],d=g.info,i=order.indexOf(id);
+  info.innerHTML='<h3 class="k">'+(!AUX[id]?'Tahap '+g.num:'Komponen')+'</h3><h2>'+esc(g.name)+'</h2><div class="sub">'+esc(d.sub)+'</div>'+
+   '<div class="fn">'+esc(d.fn)+'</div><div class="io"><div class="in"><b>Aliran masuk</b>'+esc(d.i)+'</div><div class="out"><b>Aliran keluar</b>'+esc(d.o)+'</div>'+
+   (d.w?'<div class="wst"><b>Limbah / sisa</b>'+esc(d.w)+'</div>':'')+'</div><p class="nt">'+esc(d.note)+'</p>'+
+   '<h3 class="k">Komponen di dalamnya</h3><div class="chips">'+d.chips.map(function(c){return '<span class="chip">'+esc(c)+'</span>';}).join('')+'</div>'+
+   '<div class="nav"><button class="btn" id="nP">← Sebelumnya</button><button class="btn" id="nN">Berikutnya →</button></div>';
+  $('nP').onclick=function(){stopTour();select(order[(i+order.length-1)%order.length]);};
+  $('nN').onclick=function(){stopTour();select(order[(i+1)%order.length]);};
+}
+function mark(){var b=items.children;for(var i=0;i<b.length;i++)b[i].setAttribute('aria-current',b[i].dataset.id===S.sel?'true':'false');}
+function select(id,noFly){S.sel=id;renderInfo();mark();if(id&&!noFly){var c=G[id].cam;fly({t:[c[0],c[1],c[2]],yaw:c[3],pitch:c[4],dist:cv.clientWidth<cv.clientHeight?c[5]*1.9:c[5]},750);}try{if(parent!==window)parent.postMessage({type:'saltsim:select',id:id},'*');}catch(x){}
+  if(id){var el=items.querySelector('[data-id="'+id+'"]');if(el&&el.scrollIntoView)el.scrollIntoView({block:'nearest',inline:'nearest'});}}
+function fly(to,dur){S.fly={f:{t:cam.t.slice(),yaw:cam.yaw,pitch:cam.pitch,dist:cam.dist},to:to,t0:performance.now(),d:dur||900};}
+function ease(x){return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;}
+function stepFly(now){
+  if(!S.fly)return;var f=S.fly,k=Math.min(1,(now-f.t0)/f.d),e=ease(k),dy=f.to.yaw-f.f.yaw;
+  while(dy>Math.PI)dy-=Math.PI*2;while(dy<-Math.PI)dy+=Math.PI*2;
+  for(var i=0;i<3;i++)cam.t[i]=f.f.t[i]+(f.to.t[i]-f.f.t[i])*e;
+  cam.yaw=f.f.yaw+dy*e;cam.pitch=f.f.pitch+(f.to.pitch-f.f.pitch)*e;cam.dist=f.f.dist+(f.to.dist-f.f.dist)*e;
+  if(k>=1)S.fly=null;
+}
+var tourTimer=null,tourI=0;
+function startTour(){S.tour=true;tourI=0;$('bTour').setAttribute('aria-pressed','true');$('bTour').textContent='■ Berhenti';tourStep();}
+function tourStep(){if(!S.tour)return;if(tourI>=order.length){stopTour();return;}select(order[tourI++]);tourTimer=setTimeout(tourStep,7500);}
+function stopTour(){S.tour=false;clearTimeout(tourTimer);$('bTour').setAttribute('aria-pressed','false');$('bTour').textContent='▶ Tur';}
+$('bTour').onclick=function(){S.tour?stopTour():startTour();};
+$('bX').onclick=function(){S.xray=!S.xray;this.setAttribute('aria-pressed',S.xray);};
+$('bLab').onclick=function(){S.labels=!S.labels;this.setAttribute('aria-pressed',S.labels);};
+var SP=[['pelan',.4],['normal',1],['cepat',2.4]],spi=1;
+$('bSpd').onclick=function(){spi=(spi+1)%3;S.speed=SP[spi][1];this.textContent='Aliran: '+SP[spi][0];};
+$('bReset').onclick=function(){stopTour();S.sel=null;renderInfo();mark();fly(OVER(),900);};
+document.querySelectorAll('[data-mode]').forEach(function(b){b.onclick=function(){S.mode=b.dataset.mode;document.querySelectorAll('[data-mode]').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});};});
+window.addEventListener('keydown',function(e){var i=order.indexOf(S.sel);
+  if(e.key==='ArrowRight'){stopTour();select(order[(i+1)%order.length]);}else if(e.key==='ArrowLeft'){stopTour();select(order[(i<0?0:i+order.length-1)%order.length]);}
+  else if(e.key==='Escape'){$('bReset').click();}});
+
+/* ---------- interaksi kamera ---------- */
+var ptrs={},moved=0,downAt=0,pinch=0,hit=[],lhit=[];
+function pcount(){return Object.keys(ptrs).length;}
+function pdist(){var k=Object.keys(ptrs);if(k.length<2)return 0;return Math.hypot(ptrs[k[0]].x-ptrs[k[1]].x,ptrs[k[0]].y-ptrs[k[1]].y);}
+function rectXY(e){var r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
+cv.addEventListener('pointerdown',function(e){try{cv.setPointerCapture(e.pointerId);}catch(x){}var p=rectXY(e);ptrs[e.pointerId]={x:p[0],y:p[1]};moved=0;downAt=performance.now();if(pcount()===2)pinch=pdist();});
+cv.addEventListener('pointermove',function(e){
+  var p=rectXY(e);S.px=p[0];S.py=p[1];var q=ptrs[e.pointerId];
+  if(q){var dx=p[0]-q.x,dy=p[1]-q.y;q.x=p[0];q.y=p[1];
+    if(pcount()===1){moved+=Math.abs(dx)+Math.abs(dy);
+      if(moved>5){cv.classList.add('drag');stopTour();S.fly=null;
+        if(e.shiftKey||(e.buttons&2)){var s=cam.dist/Math.max(300,cv.clientHeight)*1.3,fx=-Math.sin(cam.yaw),fz=-Math.cos(cam.yaw),rx=Math.cos(cam.yaw),rz=-Math.sin(cam.yaw);
+          cam.t[0]-=rx*dx*s;cam.t[2]-=rz*dx*s;cam.t[0]-=fx*dy*s;cam.t[2]-=fz*dy*s;
+          cam.t[0]=Math.max(-45,Math.min(45,cam.t[0]));cam.t[2]=Math.max(-30,Math.min(30,cam.t[2]));
+        }else{cam.yaw-=dx*.0065;cam.pitch=Math.max(.12,Math.min(1.45,cam.pitch+dy*.005));}}
+    }else if(pcount()===2){var d=pdist();if(pinch>0){cam.dist=Math.max(20,Math.min(190,cam.dist*pinch/d));}pinch=d;moved+=10;S.fly=null;}}
+});
+function up(e){var q=ptrs[e.pointerId];delete ptrs[e.pointerId];cv.classList.remove('drag');
+  if(q&&moved<6&&performance.now()-downAt<600&&pcount()===0){var id=pick(q.x,q.y);if(id){stopTour();select(id);}}}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',function(e){delete ptrs[e.pointerId];cv.classList.remove('drag');});
+cv.addEventListener('pointerleave',function(){S.px=-1;S.hov=null;});
+cv.addEventListener('wheel',function(e){e.preventDefault();stopTour();S.fly=null;cam.dist=Math.max(20,Math.min(190,cam.dist*Math.exp(e.deltaY*.0012)));},{passive:false});
+cv.addEventListener('contextmenu',function(e){e.preventDefault();});
+function inPoly(x,y,p){var c=false;for(var i=0,j=p.length-1;i<p.length;j=i++){if(((p[i][1]>y)!==(p[j][1]>y))&&(x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0]))c=!c;}return c;}
+function pick(x,y){var i;for(i=lhit.length-1;i>=0;i--){if(Math.hypot(x-lhit[i].x,y-lhit[i].y)<=lhit[i].r+3)return lhit[i].g;}
+  for(i=hit.length-1;i>=0;i--){if(inPoly(x,y,hit[i].p))return hit[i].g;}return null;}
+
+/* ---------- render ---------- */
+function sizeUp(){var r=cv.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);
+  L.setSize(r.width,r.height,d);L.setF(r.height/2/Math.tan(20*Math.PI/180));}
+window.addEventListener('resize',function(){sizeUp();});
+function clipPoly(v){ /* potong poligon ruang-kamera pada bidang dekat */
+  var out=[],n=v.length,Z=2;
+  for(var i=0;i<n;i++){var a=v[i],b=v[(i+1)%n],ia=a[2]>=Z,ib=b[2]>=Z;
+    if(ia)out.push(a);
+    if(ia!==ib){var t=(Z-a[2])/(b[2]-a[2]);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,Z]);}}
+  return out;
+}
+var items2=[];
+function render(now){
+  var sz=L.size(),W=sz[0],H=sz[1],D=sz[2],F=L.getF(),eye;
+  stepFly(now);L.basis();eye=L.eyeP();
+  var t=(now-S.t0)/1000;
+  ctx.setTransform(D,0,0,D,0,0);ctx.globalAlpha=1;
+  var gr=ctx.createRadialGradient(W/2,H*.45,60,W/2,H*.45,Math.max(W,H)*.8);gr.addColorStop(0,'#0C2C3B');gr.addColorStop(1,'#05121A');ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
+  /* proyeksi sendiri (ruang kamera) */
+  var cx=W/2,cy=H/2,rt=null;
+  function view(p){var vx=p[0]-eye[0],vy=p[1]-eye[1],vz=p[2]-eye[2];var P=L.proj([p[0],p[1],p[2]]);return P;}
+  var li=[],k,i,f,j;hit.length=0;lhit.length=0;items2.length=0;
+  var mdef=MODES[S.mode],xr=S.xray;
+  var ex=eye[0],ey=eye[1],ez=eye[2];
+  for(i=0;i<faces.length;i++){f=faces[i];
+    if(f.inn&&!xr)continue;
+    if(!f.ds&&(f.n[0]*(ex-f.cx)+f.n[1]*(ey-f.cy)+f.n[2]*(ez-f.cz))<=0)continue;
+    var pts=[],ok=true,zs=0;
+    for(j=0;j<f.p.length;j++){var q=L.proj(f.p[j]);if(!q){ok=false;break;}pts.push(q);zs+=q[2];}
+    if(!ok){var vv=[];for(j=0;j<f.p.length;j++)vv.push(L.view(f.p[j]));var cc=clipPoly(vv);if(cc.length<3)continue;
+      pts=[];zs=0;for(j=0;j<cc.length;j++){pts.push([W/2+cc[j][0]/cc[j][2]*F,H/2-cc[j][1]/cc[j][2]*F,cc[j][2]]);zs+=cc[j][2];}}
+    items2.push({k:0,z:f.bg===1?1e9:(f.bg===2?(f.n[1]>.5?9e8+1:9e8):zs/pts.length),f:f,p:pts});
+  }
+  /* pipa */
+  var dotItems=[];
+  for(i=0;i<pipes.length;i++){var pp=pipes[i],act=!mdef||mdef[pp.t];
+    for(j=0;j<pp.p.length-1;j++){var a=L.proj(pp.p[j]),b=L.proj(pp.p[j+1]);if(!a||!b)continue;
+      items2.push({k:1,z:(a[2]+b[2])/2-pp.r*.8,a:a,b:b,w:Math.max(1.6,pp.r*2*F/((a[2]+b[2])/2)),pp:pp,act:act});}
+    if(act&&!pp.no&&pp.L>1.5){var sp=3.4,n=Math.max(1,Math.floor(pp.L/sp));
+      for(k=0;k<n;k++){var s=((t*S.speed*5.5)+k*pp.L/n)%pp.L,sI=1;while(sI<pp.len.length-1&&pp.len[sI]<s)sI++;
+        var u=(s-pp.len[sI-1])/Math.max(1e-6,(pp.len[sI]-pp.len[sI-1])),A=pp.p[sI-1],B=pp.p[sI];
+        var q2=L.proj([A[0]+(B[0]-A[0])*u,A[1]+(B[1]-A[1])*u,A[2]+(B[2]-A[2])*u]);
+        if(q2)items2.push({k:2,z:q2[2]-pp.r*1.5,x:q2[0],y:q2[1],r:Math.max(1.4,pp.r*.62*F/q2[2]),c:PT[pp.t][1]});}}
+  }
+  items2.sort(function(a,b){return b.z-a.z;});
+  var drewGround=false;
+  /* gambar urut */
+  for(i=0;i<items2.length;i++){var it=items2[i];
+    if(it.k===0){f=it.f;var hl=f.g&&(f.g===S.sel||f.g===S.hov);
+      ctx.beginPath();ctx.moveTo(it.p[0][0],it.p[0][1]);for(j=1;j<it.p.length;j++)ctx.lineTo(it.p[j][0],it.p[j][1]);ctx.closePath();
+      ctx.globalAlpha=(xr&&f.sh)?.28:1;ctx.fillStyle=hl?f.h:f.c;ctx.fill();
+      if(!f.bg){ctx.lineWidth=.8;ctx.strokeStyle=(xr&&f.sh)?'rgba(180,235,245,.5)':(hl?f.h:f.c);ctx.stroke();}
+      ctx.globalAlpha=1;
+      if(f.bg===1)drawWaves(t);
+      if(f.bg===2&&f.n[1]>.5&&!drewGround){drewGround=true;drawGround(t);}
+      if(f.g&&!f.bg&&!(xr&&f.sh))hit.push({g:f.g,p:it.p});
+    }else if(it.k===1){var pp2=it.pp,col=PT[pp2.t][0],hs=pp2.g===S.sel;
+      ctx.lineCap='round';ctx.globalAlpha=it.act?1:.14;
+      if(hs&&it.act){ctx.strokeStyle='rgba(127,240,255,.45)';ctx.lineWidth=it.w+5;ctx.beginPath();ctx.moveTo(it.a[0],it.a[1]);ctx.lineTo(it.b[0],it.b[1]);ctx.stroke();}
+      ctx.strokeStyle=col;ctx.lineWidth=it.w;ctx.beginPath();ctx.moveTo(it.a[0],it.a[1]);ctx.lineTo(it.b[0],it.b[1]);ctx.stroke();
+      ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=Math.max(.8,it.w*.32);ctx.beginPath();ctx.moveTo(it.a[0],it.a[1]-it.w*.16);ctx.lineTo(it.b[0],it.b[1]-it.w*.16);ctx.stroke();
+      ctx.globalAlpha=1;
+    }else{ctx.fillStyle=it.c;ctx.beginPath();ctx.arc(it.x,it.y,it.r,0,6.3);ctx.fill();}
+  }
+  if(!drewGround)drawGround(t);
+  /* label */
+  var near=cam.dist<70;
+  for(i=0;i<order.length;i++){var id=order[i],g=G[id],pa=L.proj(g.a);if(!pa)continue;
+    var sel=id===S.sel,hv=id===S.hov;
+    if(!S.labels&&!sel&&!hv)continue;
+    var rr=sel?13:11.5;lhit.push({g:id,x:pa[0],y:pa[1],r:rr});
+    ctx.beginPath();ctx.arc(pa[0],pa[1],rr,0,6.3);ctx.fillStyle=sel?'#1FC3D4':'rgba(6,28,38,.94)';ctx.fill();ctx.lineWidth=1.6;ctx.strokeStyle=sel||hv?'#9DF1FA':'#3FB7C8';ctx.stroke();
+    ctx.fillStyle=sel?'#06303A':'#E6F7FA';ctx.font='700 '+(g.badge.length>1?9.5:11.5)+'px Inter,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(g.badge,pa[0],pa[1]+.5);
+    if(near||sel||hv){var tx=g.name;ctx.font='600 11.5px Inter,system-ui,sans-serif';var tw=ctx.measureText(tx).width+14;
+      ctx.fillStyle='rgba(6,24,32,.9)';rrect(pa[0]+rr+4,pa[1]-11,tw,22,8);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.14)';ctx.lineWidth=1;ctx.stroke();
+      ctx.fillStyle='#E6F1F4';ctx.textAlign='left';ctx.fillText(tx,pa[0]+rr+11,pa[1]+.5);}
+  }
+  /* hover */
+  if(S.px>=0&&!cv.classList.contains('drag')&&pcount()===0){var h=pick(S.px,S.py);if(h!==S.hov){S.hov=h;}}
+  cv.classList.toggle('hov',!!S.hov);
+  var tip=$('tip');if(S.hov&&pcount()===0){tip.style.display='block';tip.textContent=G[S.hov].name;tip.style.left=Math.min(W-170,S.px+14)+'px';tip.style.top=(S.py+16)+'px';}else tip.style.display='none';
+  requestAnimationFrame(render);
+}
+function drawWaves(t){
+  var i,j,st,ctxl=ctx;ctx.lineWidth=1;
+  for(i=0;i<16;i++){ctx.beginPath();st=false;var zz=L.plate.Z1+3+i*2.6;
+    for(j=-70;j<=70;j+=3){var y=-.3+.18*Math.sin(j*.22+t*1.1+i*1.7),q3=L.proj([j,y,zz]);if(!q3){st=false;continue;}if(!st){ctx.moveTo(q3[0],q3[1]);st=true;}else ctx.lineTo(q3[0],q3[1]);}
+    ctx.strokeStyle='rgba(140,210,245,'+(.22-i*.011)+')';ctx.stroke();}
+}
+function rrect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+r,y,r);ctx.closePath();}
+function drawGround(t){
+  var i,j,q,st;ctx.lineWidth=1;ctx.strokeStyle='rgba(31,195,212,.10)';
+  var P=L.plate;for(i=Math.ceil(P.X0/4)*4;i<=P.X1;i+=4){ctx.beginPath();st=false;for(j=P.Z0;j<=P.Z1;j+=2){q=L.proj([i,.02,j]);if(!q)continue;if(!st){ctx.moveTo(q[0],q[1]);st=true;}else ctx.lineTo(q[0],q[1]);}ctx.stroke();}
+  for(j=Math.ceil(P.Z0/4)*4;j<=P.Z1;j+=4){ctx.beginPath();st=false;for(i=P.X0;i<=P.X1;i+=3){q=L.proj([i,.02,j]);if(!q)continue;if(!st){ctx.moveTo(q[0],q[1]);st=true;}else ctx.lineTo(q[0],q[1]);}ctx.stroke();}
+  [S.hov,S.sel].forEach(function(id,ix){if(!id||(ix===0&&id===S.sel))return;var r=G[id].ring,pul=ix?(.55+.35*Math.sin(t*3)):.35;
+    ctx.beginPath();st=false;for(j=0;j<=40;j++){var a=j/40*Math.PI*2;q=L.proj([r[0]+Math.cos(a)*r[2],.06,r[1]+Math.sin(a)*r[2]]);if(!q)continue;if(!st){ctx.moveTo(q[0],q[1]);st=true;}else ctx.lineTo(q[0],q[1]);}
+    ctx.closePath();ctx.fillStyle='rgba(31,195,212,'+pul*.12+')';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(95,224,240,'+pul+')';ctx.stroke();});
+}
+
+/* ---------- konfigurasi, API, dan editor tahap ---------- */
+var CATN=window.__cat,cfg=null,uid=100,edOpen=false;
+var DEF=['coag','clarifier','uf','cartridge','nf','swro','lsrro','mvc','crystallizer'];
+function defaultCfg(){return {editor:true,stages:DEF.map(function(t,i){return {id:'u'+i,type:t,trains:1};})};}
+function normalize(c){c=JSON.parse(JSON.stringify(c||defaultCfg()));c.stages=(c.stages||[]).map(function(s,i){return {id:s.id||('u'+(uid++)),type:CATN[s.type]?s.type:'generic',trains:Math.max(1,parseInt(s.trains,10)||1),skip:!!s.skip,name:s.name,note:s.note,fn:s.fn};});
+  if(c.editor===undefined)c.editor=true;return c;}
+function applyCfg(keepSel){
+  var prev=S.sel;window.__build(cfg);STAGES=order.filter(function(x){return !AUX[x];}).length;
+  rebuildList();S.hov=null;
+  if(keepSel&&prev&&G[prev]){S.sel=prev;}else S.sel=null;
+  renderInfo();mark();$('bEdit').style.display=cfg.editor?'':'none';if(!cfg.editor)closeEditor();
+  if(edOpen)drawEditor();
+}
+function load(c,opts){cfg=normalize(c);applyCfg(opts&&opts.keepSelection);fly(OVER(),800);}
+function drawEditor(){
+  var ed=$('edit'),h='';
+  cfg.stages.forEach(function(s,i){
+    var T=CATN[s.type]||CATN.generic;
+    h+='<div class="er'+(s.skip?' sk':'')+'" data-i="'+i+'"><span class="nb">'+(i+1)+'</span><span class="nm">'+esc(s.name||T.name)+'</span>'+
+     '<span class="ct"><button class="ib" data-a="tm" title="Kurangi train">−</button><span class="tn">'+s.trains+'</span><button class="ib" data-a="tp" title="Tambah train">+</button>'+
+     '<button class="ib" data-a="up" title="Naik">↑</button><button class="ib" data-a="dn" title="Turun">↓</button><button class="ib" data-a="sk" title="Lewati">'+(s.skip?'◐':'●')+'</button><button class="ib" data-a="rm" title="Hapus">✕</button></span></div>';});
+  h+='<select id="addT" aria-label="Jenis tahap baru">'+Object.keys(CATN).map(function(k){return '<option value="'+k+'">'+esc(CATN[k].name)+'</option>';}).join('')+'</select>'+
+     '<div class="nav"><button class="btn" id="addB">＋ Tambah tahap</button><button class="btn" id="rstB">Setel ulang</button></div>'+
+     '<div class="hint">Tombol +/− mengatur jumlah train paralel. ● = tahap aktif, ◐ = dilewati (tidak digambar).</div>';
+  ed.innerHTML=h;
+}
+$('edit').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  if(b.id==='addB'){cfg.stages.push({id:'u'+(uid++),type:$('addT').value,trains:1,skip:false});applyCfg(true);fly(OVER(),800);return;}
+  if(b.id==='rstB'){cfg=normalize(defaultCfg());applyCfg(false);fly(OVER(),800);return;}
+  var r=b.closest('.er');if(!r||!b.dataset.a)return;var i=+r.dataset.i,s=cfg.stages,a=b.dataset.a;
+  if(a==='tp')s[i].trains=Math.min(12,s[i].trains+1);else if(a==='tm')s[i].trains=Math.max(1,s[i].trains-1);
+  else if(a==='sk')s[i].skip=!s[i].skip;else if(a==='rm')s.splice(i,1);
+  else if(a==='up'&&i>0){var t=s[i];s[i]=s[i-1];s[i-1]=t;}else if(a==='dn'&&i<s.length-1){var t2=s[i];s[i]=s[i+1];s[i+1]=t2;}
+  applyCfg(true);fly(OVER(),700);
+});
+function openEditor(){edOpen=true;$('list').classList.add('ed');$('edit').hidden=false;items.style.display='none';$('bEdit').setAttribute('aria-pressed','true');$('lh').textContent='Atur tahap';drawEditor();}
+function closeEditor(){edOpen=false;$('list').classList.remove('ed');$('edit').hidden=true;items.style.display='';$('bEdit').setAttribute('aria-pressed','false');$('lh').textContent='Tahapan proses';}
+$('bEdit').onclick=function(){edOpen?closeEditor():openEditor();};
+window.SaltSimLab={load:load,getConfig:function(){return JSON.parse(JSON.stringify(cfg));},select:function(id){if(G[id])select(id);},reset:function(){$('bReset').click();},types:Object.keys(CATN)};
+window.addEventListener('message',function(e){var d=e.data;if(!d||typeof d!=='object')return;
+  if(d.type==='saltsim:load')load(d.config,d.options);else if(d.type==='saltsim:select'&&G[d.id])select(d.id);});
+sizeUp();cfg=normalize(window.SALTSIM_CONFIG);applyCfg(false);
+var o0=OVER();cam.t=o0.t;cam.yaw=o0.yaw;cam.pitch=o0.pitch;cam.dist=o0.dist;
+$('load').style.display='none';requestAnimationFrame(render);
+window.__labState=S;
+})();
+</script>
+</body>
+</html>
