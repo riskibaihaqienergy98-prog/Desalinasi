@@ -371,7 +371,10 @@ def test_halaman_rantai_menampilkan_hasil(hasil_default):
     # tab Flowchart (bawaan: gambar proses): rangkaian sistem plant + 1 PFD per tahap, masing-masing bisa diunduh
     from core.flowchart import TAMPILAN, baris_ikhtisar
 
-    gambar = at.get("iframe")
+    lab = [g for g in at.get("iframe") if "window.SALTSIM_CONFIG" in g.proto.srcdoc]   # Laboratorium Virtual SaltSim 3D
+    gambar = [g for g in at.get("iframe") if g not in lab]
+    n_train = hitung_plant(r, s.target_nacl_t_thn, s.konfig.debit_basis_m3_jam, s.ekonomi).jumlah_train
+    assert len(lab) == 1 and lab[0].proto.srcdoc.count(f'"trains": {n_train}') == len(r.tahap)
     assert len(gambar) == 1 + len(r.tahap) and all("<svg" in g.proto.srcdoc for g in gambar)
     assert "RANGKAIAN SISTEM PLANT" in gambar[0].proto.srcdoc and "PROCESS FLOW DIAGRAM" in gambar[1].proto.srcdoc
     assert len([b for b in at.get("download_button") if b.proto.label == "Unduh gambar (SVG)"]) == 1 + len(r.tahap)
@@ -380,7 +383,7 @@ def test_halaman_rantai_menampilkan_hasil(hasil_default):
     at.radio(key="fc_tampilan").set_value(TAMPILAN[1]).run()
     assert not at.exception, at.exception
     assert len(at.get("graphviz_chart")) == len(baris_ikhtisar(len(r.tahap))) + len(r.tahap)
-    assert not at.get("iframe")
+    assert [g for g in at.get("iframe") if "window.SALTSIM_CONFIG" not in g.proto.srcdoc] == []   # hanya lab 3D
 
 
 def test_flowchart_dari_topologi_model_watertap(hasil_default):
