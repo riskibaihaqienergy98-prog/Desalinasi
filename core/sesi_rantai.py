@@ -135,22 +135,39 @@ TEKS_LAB = {
                        "memakai listrik, sehingga biaya energi menjadi penentu utama kelayakan.",
                "chips": ["Modul membran hidrofobik", "Pemanas listrik", "Kondensor"]},
     "TAMBAK_SURYA": {"fn": "Brine pekat dialirkan ke petak tambak terbuka dan diuapkan oleh panas matahari dan angin sampai garam "
-                           "mengkristal, lalu dipanen.",
-                     "note": "Bentuk 3D khusus tambak belum tersedia, sehingga digambar sebagai kotak berlabel. Model buatan "
-                             "sendiri (bukan WaterTAP): hasilnya sangat dipengaruhi cuaca dan musim, dan perlu lahan luas.",
-                     "chips": ["Petak penguapan", "Petak kristalisasi", "Pompa brine"]},
+                           "mengkristal, lalu dipanen. Pekerja menyerok garam ke hopper konveyor pengantongan.",
+                     "note": "Model buatan sendiri (bukan WaterTAP): hasilnya sangat dipengaruhi cuaca dan musim, dan perlu "
+                             "lahan luas.",
+                     "chips": ["Petak penguapan", "Petak kristalisasi", "Pekerja penyerok garam", "Hopper konveyor"]},
     "KRISTAL_SEDERHANA": {"note": "Model neraca massa sederhana (bukan WaterTAP): hanya membagi garam, air, dan bittern tanpa "
                                   "merancang alat. Kemurnian garam masih perlu dibuktikan di pilot."},
 }
 
 
-def build_lab_config(s: dict, jumlah_train: int = 1) -> dict:
+# Zona logistik lab 3D: muatan kontainer per buah (keputusan pengguna 2026-12-25), karung 50 kg, porsi awal lewat pelabuhan.
+MUATAN_KONTAINER_T = (20, 40)
+KARUNG_KG = 50
+PORSI_PELABUHAN_AWAL = 0.5
+
+
+def hari_operasi_fs() -> float:
+    """Hari operasi per tahun dari data FS (langkah 4–9, bisa diubah di sana); bawaan Excel Desember 26."""
+    from core import fs_desember as fd
+    from core.fs_sesi import KUNCI
+
+    d = st.session_state.get(KUNCI) or fd.muat_data()
+    return float(d["produksi"]["hari_operasi"])
+
+
+def build_lab_config(s: dict, jumlah_train: int = 1, garam_t_thn: float | None = None,
+                     hari_operasi: float = 330.0) -> dict:
     """Susunan tahap sesi → konfigurasi Laboratorium Virtual SaltSim 3D (core/saltsim_lab.py), hanya diagram alir.
 
     Urutan = urutan slot; nomor tahap = posisi slot (tahap Lewati tetap terhitung, seperti tab Susunan); tahap Lewati
     dikirim skip=True (jenis 3D dari model sebelum dilewati); model utama tiap slot yang digambar. Tahap memakai jumlah
     train plant (hitung_plant: satu angka per plant), kecuali pretreatment bersama (1 sistem, PRE_BERSAMA_LAB).
-    id = uid slot agar tetap sama saat slot digeser; konfigurasi yang sama → HTML sama → kamera 3D tidak direset."""
+    id = uid slot agar tetap sama saat slot digeser; konfigurasi yang sama → HTML sama → kamera 3D tidak direset.
+    logistik: produksi garam hasil run (None sebelum run) dan hari operasi → jumlah kontainer per hari di zona logistik."""
     from core.saltsim_lab import config_from_stages
 
     n = max(1, int(jumlah_train or 1))
@@ -168,6 +185,9 @@ def build_lab_config(s: dict, jumlah_train: int = 1) -> dict:
         if t["_bersama"]:
             x["shared"] = True
     cfg["total"] = len(tahap)
+    cfg["logistik"] = {"garam_t_thn": float(garam_t_thn) if garam_t_thn else None, "hari_operasi": float(hari_operasi),
+                       "muatan_t": list(MUATAN_KONTAINER_T), "karung_kg": KARUNG_KG,
+                       "porsi_pelabuhan": PORSI_PELABUHAN_AWAL}
     return cfg
 
 

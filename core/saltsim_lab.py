@@ -24,7 +24,7 @@ _RULES = [
     (r"lsrro|low.?salt", "lsrro"),
     (r"oaro|osmotic", "oaro"),
     (r"swro|pressure exchanger|\bro\b|osmosis balik", "swro"),
-    (r"tambak|surya", "generic"),          # tambak evaporasi surya: belum ada bentuk 3D, jangan terbaca "evapor" → MVC
+    (r"tambak|surya", "tambak"),           # tambak evaporasi surya (jangan terbaca "evapor" → MVC)
     (r"mvc|vapor|evapor", "mvc"),
     (r"kristal|crystal", "crystallizer"),
 ]

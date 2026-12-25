@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "2.3.1"
+VERSI_APLIKASI = "2.4.0"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -77,4 +77,9 @@ PETA_JALAN = [
     (27, "Lab 3D: nomor tahap = posisi di tab Susunan (tahap dilewati tetap terhitung); koagulasi, clarifier, dan "
          "antiscalant + cartridge digambar sebagai satu sistem bersama plant seperti BOM; teks info khusus untuk ED, MD, "
          "tambak surya, SWRO tanpa ERD/PAT, dan kristalisasi sederhana — v2.3.1", "selesai"),
+    (28, "Lab 3D zona logistik (tombol Logistik): konveyor → lab QC → pengantongan karung \"Garam Olahan 50 Kg\" berlogo "
+         "SaltSim → gudang → truk bak & dump truck ke pelanggan, jembatan timbang & pos jaga, stuffing kontainer → trailer "
+         "flatbed → dermaga dengan gantry crane & kapal; tambak 3D dengan pekerja penyerok; pipa air tawar ke kawasan "
+         "sebelah; pekerja di tiap aktivitas; jumlah kontainer 20 t / 40 t per hari dari produksi run ÷ hari operasi FS — "
+         "v2.4.0", "selesai"),
 ]

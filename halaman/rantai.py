@@ -917,8 +917,10 @@ with TAB_FLOWCHART:
                                                                             if p_fc else "1 train (jalankan simulasi untuk "
                                                                                          "jumlah train)")
                        + ", kecuali koagulasi, clarifier, dan antiscalant + cartridge yang dipasang sebagai satu sistem "
-                         "bersama plant (seperti BOM). Seret untuk memutar, gulir untuk zoom, klik tahap untuk penjelasannya.")
-        render_lab(sr.build_lab_config(s, n_train), height=720)
+                         "bersama plant (seperti BOM). Zona logistik (tombol Logistik) menunjukkan garam dari konveyor sampai "
+                         "truk dan kapal, serta pipa air ke kawasan sebelah; jumlah kontainer per hari = produksi garam run "
+                         "terakhir ÷ hari operasi FS. Seret untuk memutar, gulir untuk zoom, klik komponen untuk penjelasannya.")
+        render_lab(sr.build_lab_config(s, n_train, p_fc.garam_t_thn if p_fc else None, sr.hari_operasi_fs()), height=720)
 
 # ---------------------------------------------------------- tab BOM
 with TAB_BOM:
