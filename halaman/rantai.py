@@ -912,10 +912,12 @@ with TAB_FLOWCHART:
     with ui.kartu("lab-3d"):
         n_train = p_fc.jumlah_train if p_fc else 1
         ui.judul_kartu("Laboratorium Virtual SaltSim (3D)", "diagram alir",
-                       "Pabrik 3D mengikuti susunan di tab Susunan & parameter: urutan tahap sama, tahap yang dilewati tidak "
-                       "digambar, dan setiap tahap memakai " + (f"{n_train} train paralel hasil run terakhir"
-                                                               if p_fc else "1 train (jalankan simulasi untuk jumlah train)")
-                       + ". Seret untuk memutar, gulir untuk zoom, klik tahap untuk melihat penjelasannya.")
+                       "Pabrik 3D mengikuti susunan di tab Susunan & parameter: nomor dan urutan tahap sama, tahap yang "
+                       "dilewati tidak digambar, dan tiap tahap memakai " + (f"{n_train} train paralel hasil run terakhir"
+                                                                            if p_fc else "1 train (jalankan simulasi untuk "
+                                                                                         "jumlah train)")
+                       + ", kecuali koagulasi, clarifier, dan antiscalant + cartridge yang dipasang sebagai satu sistem "
+                         "bersama plant (seperti BOM). Seret untuk memutar, gulir untuk zoom, klik tahap untuk penjelasannya.")
         render_lab(sr.build_lab_config(s, n_train), height=720)
 
 # ---------------------------------------------------------- tab BOM

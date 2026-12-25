@@ -409,12 +409,14 @@ function build(cfg){
     var id=m.s.id||('st'+m.idx),cz=rz[m.row],cx=m.x0+m.sz[0]/2;m.id=id;S(id);
     var p=m.T.draw(cx,cz,m.n,prevT,id);m.p=p;m.inT=prevT;
     if(m.T.outT)prevT=m.T.outT;m.outType=prevT;
-    var base=I[m.T.info]||I.generic,chips=base.chips.slice(),note=base.note;
+    var base=I[m.T.info]||I.generic,chips=(m.s.chips||base.chips).slice(),note=m.s.note||base.note;
+    if(m.s.shared){chips.push('Sistem bersama plant');note+=' Dipasang sebagai satu sistem bersama untuk seluruh plant, bukan per train.';}
     if(m.n>1){chips.push('Train paralel ×'+m.n);note+=' Dalam konfigurasi ini ada '+m.n+' train paralel; tampilan 3D menunjukkan paling banyak 4 unit.';}
     var nm=(m.s.name||m.T.name)+(m.n>1?' ×'+m.n:'');
     var rr=Math.max(m.sz[0],m.sz[1])*.46,dd=Math.max(m.sz[0],m.sz[1])*1.5+18;
-    L.group(id,{num:ix+1,name:nm,badge:String(ix+1),a:p.anchor,ring:[cx,cz,rr],cam:[cx,1.5,cz,-.45,.72,dd],
-      info:{sub:'Tahap '+(ix+1)+' dari '+N+' · '+m.T.cat,fn:m.s.fn||base.fn,i:base.i,o:base.o,w:base.w,note:m.s.note||note,chips:chips}});
+    var no=m.s.num||(ix+1),tot=cfg.total||N;   /* num/total: nomor posisi di aplikasi (tahap dilewati tetap terhitung) */
+    L.group(id,{num:no,name:nm,badge:String(no),a:p.anchor,ring:[cx,cz,rr],cam:[cx,1.5,cz,-.45,.72,dd],
+      info:{sub:'Tahap '+no+' dari '+tot+' · '+m.T.cat,fn:m.s.fn||base.fn,i:base.i,o:base.o,w:base.w,note:note,chips:chips}});
     if(p.salt)saltX=p.salt;
   });
   /* tautan utama */
@@ -641,7 +643,7 @@ function drawGround(t){
 var CATN=window.__cat,cfg=null,uid=100,edOpen=false;
 var DEF=['coag','clarifier','uf','cartridge','nf','swro','lsrro','mvc','crystallizer'];
 function defaultCfg(){return {editor:true,stages:DEF.map(function(t,i){return {id:'u'+i,type:t,trains:1};})};}
-function normalize(c){c=JSON.parse(JSON.stringify(c||defaultCfg()));c.stages=(c.stages||[]).map(function(s,i){return {id:s.id||('u'+(uid++)),type:CATN[s.type]?s.type:'generic',trains:Math.max(1,parseInt(s.trains,10)||1),skip:!!s.skip,name:s.name,note:s.note,fn:s.fn};});
+function normalize(c){c=JSON.parse(JSON.stringify(c||defaultCfg()));c.stages=(c.stages||[]).map(function(s,i){return {id:s.id||('u'+(uid++)),type:CATN[s.type]?s.type:'generic',trains:Math.max(1,parseInt(s.trains,10)||1),skip:!!s.skip,name:s.name,note:s.note,fn:s.fn,chips:Array.isArray(s.chips)?s.chips:undefined,num:parseInt(s.num,10)||undefined,shared:!!s.shared};});
   if(c.editor===undefined)c.editor=true;return c;}
 function applyCfg(keepSel){
   var prev=S.sel;window.__build(cfg);STAGES=order.filter(function(x){return !AUX[x];}).length;

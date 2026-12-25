@@ -113,23 +113,61 @@ def tanda(s: dict) -> str:
     return hashlib.sha256(data.encode()).hexdigest()
 
 
+# Pretreatment yang di BOM Desember dihitung sebagai satu sistem bersama seluruh plant (bom_desember.PRE_BERSAMA),
+# bukan per train: digambar 1 unit di lab 3D. UF tetap per train.
+PRE_BERSAMA_LAB = {"KOAG_ZO", "CLARIFIER_ZO", "ANTISKALAN_ZO"}
+# Teks panel info lab 3D untuk model yang bentuk/teks bawaannya kurang tepat (tanpa angka desain).
+TEKS_LAB = {
+    "RO_PAT": {"fn": "Osmosis balik air laut menghasilkan air tawar, sisanya menjadi brine yang lebih pekat. Energi tekanan brine "
+                     "dipulihkan oleh pompa yang dijalankan terbalik sebagai turbin (PAT) untuk membantu pompa tekanan tinggi.",
+               "chips": ["Bejana tekan SWRO", "Pompa sebagai turbin (PAT)", "Header air tawar"]},
+    "RO_NOERD": {"fn": "Osmosis balik air laut menghasilkan air tawar, sisanya menjadi brine yang lebih pekat. Varian ini tanpa "
+                       "pemulih energi, sehingga energi tekanan brine terbuang dan pompa tekanan tinggi bekerja lebih berat.",
+                 "chips": ["Bejana tekan SWRO", "Pompa tekanan tinggi", "Header air tawar"]},
+    "ED_PEM": {"fn": "Elektrodialisis memindahkan ion garam melewati membran penukar ion dengan arus listrik searah, sehingga brine "
+                     "makin pekat tanpa tekanan tinggi.",
+               "note": "Bentuk 3D khusus elektrodialisis belum tersedia, sehingga digambar sebagai kotak berlabel. Kebutuhan "
+                       "listrik naik tajam pada brine yang sangat pekat; bandingkan dengan LSRRO atau OARO.",
+               "chips": ["Stack membran penukar ion", "Elektroda & penyearah", "Pompa sirkulasi"]},
+    "MD_PEM": {"fn": "Membrane distillation menguapkan air dari brine hangat melalui membran hidrofobik berpori. Uap mengembun di "
+                     "sisi dingin sebagai air tawar, garam tertahan di sisi brine.",
+               "note": "Bentuk 3D khusus belum tersedia, sehingga digambar sebagai kotak berlabel. Di model ini pemanasnya "
+                       "memakai listrik, sehingga biaya energi menjadi penentu utama kelayakan.",
+               "chips": ["Modul membran hidrofobik", "Pemanas listrik", "Kondensor"]},
+    "TAMBAK_SURYA": {"fn": "Brine pekat dialirkan ke petak tambak terbuka dan diuapkan oleh panas matahari dan angin sampai garam "
+                           "mengkristal, lalu dipanen.",
+                     "note": "Bentuk 3D khusus tambak belum tersedia, sehingga digambar sebagai kotak berlabel. Model buatan "
+                             "sendiri (bukan WaterTAP): hasilnya sangat dipengaruhi cuaca dan musim, dan perlu lahan luas.",
+                     "chips": ["Petak penguapan", "Petak kristalisasi", "Pompa brine"]},
+    "KRISTAL_SEDERHANA": {"note": "Model neraca massa sederhana (bukan WaterTAP): hanya membagi garam, air, dan bittern tanpa "
+                                  "merancang alat. Kemurnian garam masih perlu dibuktikan di pilot."},
+}
+
+
 def build_lab_config(s: dict, jumlah_train: int = 1) -> dict:
     """Susunan tahap sesi → konfigurasi Laboratorium Virtual SaltSim 3D (core/saltsim_lab.py), hanya diagram alir.
 
-    Urutan = urutan slot; tahap Lewati dikirim skip=True (jenis 3D dari model sebelum dilewati); model utama tiap slot
-    yang digambar. Semua tahap memakai jumlah train plant yang sama (hitung_plant menghitung satu angka per plant).
+    Urutan = urutan slot; nomor tahap = posisi slot (tahap Lewati tetap terhitung, seperti tab Susunan); tahap Lewati
+    dikirim skip=True (jenis 3D dari model sebelum dilewati); model utama tiap slot yang digambar. Tahap memakai jumlah
+    train plant (hitung_plant: satu angka per plant), kecuali pretreatment bersama (1 sistem, PRE_BERSAMA_LAB).
     id = uid slot agar tetap sama saat slot digeser; konfigurasi yang sama → HTML sama → kamera 3D tidak direset."""
     from core.saltsim_lab import config_from_stages
 
+    n = max(1, int(jumlah_train or 1))
     tahap = []
     for slot in s["tahap"]:
         mid = slot["pilihan"][0]
         skip = rn.lewati(mid)
         m = rn.MODEL.get(slot.get("_sebelum") if skip else mid) or rn.MODEL[mid]
-        tahap.append({"id": f"t{slot['uid']}", "name": m.nama, "skip": skip})
-    cfg = config_from_stages(tahap, trains=max(1, int(jumlah_train or 1)), editor=False)
-    for x, t in zip(cfg["stages"], tahap):
-        x["name"] = t["name"]                         # label 3D = nama tahap di aplikasi
+        bersama = m.id in PRE_BERSAMA_LAB
+        tahap.append({"id": f"t{slot['uid']}", "name": m.nama, "skip": skip, "trains": 1 if bersama else n, "_m": m.id,
+                      "_bersama": bersama})
+    cfg = config_from_stages(tahap, trains=n, editor=False)
+    for no, (x, t) in enumerate(zip(cfg["stages"], tahap), start=1):
+        x.update(name=t["name"], num=no, **TEKS_LAB.get(t["_m"], {}))     # label 3D = nama & posisi tahap di aplikasi
+        if t["_bersama"]:
+            x["shared"] = True
+    cfg["total"] = len(tahap)
     return cfg
 
 

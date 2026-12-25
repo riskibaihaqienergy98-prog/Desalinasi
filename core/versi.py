@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "2.3.0"
+VERSI_APLIKASI = "2.3.1"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -74,4 +74,7 @@ PETA_JALAN = [
     (26, "Laboratorium Virtual SaltSim 3D di tab Flowchart (langkah 3): pabrik 3D interaktif mengikuti susunan tahap "
          "(urutan, tahap dilewati, jumlah train paralel hasil run terakhir), klik tahap untuk penjelasan; hanya diagram "
          "alir tanpa angka desain — v2.3.0", "selesai"),
+    (27, "Lab 3D: nomor tahap = posisi di tab Susunan (tahap dilewati tetap terhitung); koagulasi, clarifier, dan "
+         "antiscalant + cartridge digambar sebagai satu sistem bersama plant seperti BOM; teks info khusus untuk ED, MD, "
+         "tambak surya, SWRO tanpa ERD/PAT, dan kristalisasi sederhana — v2.3.1", "selesai"),
 ]
