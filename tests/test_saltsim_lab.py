@@ -42,7 +42,7 @@ def test_urutan_lewati_train_dan_id_mengikuti_sesi():
     assert sr.build_lab_config({"tahap": []}, 0)["stages"] == []
     # sebelum run: zona logistik tanpa produksi (panel kontainer meminta run), muatan kontainer 20 t dan 40 t
     assert cfg["logistik"] == {"garam_t_thn": None, "hari_operasi": 330.0, "muatan_t": [20, 40], "karung_kg": 50,
-                               "porsi_pelabuhan": 0.5}
+                               "porsi_pelabuhan": 0.5, "muatan_kapal_t": 1500}
 
 
 def test_teks_info_khusus_tanpa_angka_dan_model_dikenal():
@@ -74,8 +74,25 @@ def test_logistik_kontainer_per_hari_dari_produksi_dan_hari_operasi():
     # porsi pelabuhan awal 50 %: dibulatkan ke atas per jenis muatan
     assert [math.ceil(t_hari * lg["porsi_pelabuhan"] / m) for m in lg["muatan_t"]] == [38, 19]
     assert lg["muatan_t"][0] * 1000 / lg["karung_kg"] == 400                 # karung per kontainer 20 t
+    # kapal bergantian tiap 1.500 t; trailer membawa 20 t dan 40 t bergantian sampai 1.500 t
+    assert lg["muatan_kapal_t"] == 1500
+    muat, isi = 0, []
+    while muat < lg["muatan_kapal_t"]:
+        isi.append(lg["muatan_t"][len(isi) % 2])
+        muat += isi[-1]
+    assert muat == 1500 and len(isi) == 50 and isi.count(20) == isi.count(40) == 25
     html = sl.build_html(cfg)
     for kunci in ("window.__logiGaram", "window.__logiAir", "CAT.tambak", 'id="bLog"', 'id="lgP"', "Garam Olahan 50 Kg",
-                  "INDUSTRI ANEKA PANGAN", "KAWASAN PERUSAHAAN SEBELAH", "prefers-reduced-motion: reduce"):
+                  "INDUSTRI ANEKA PANGAN", "KAWASAN PERUSAHAAN SEBELAH", "prefers-reduced-motion: reduce",
+                  "muatan_kapal_t", "KM SALTSIM 1", "KM SALTSIM 2", "window.__kapal", 'id="lgKt"',
+                  "Stuffing ", "disegel, siap berangkat", "menunggu kapal berikutnya", "lashing & dokumen",
+                  "Truk bak · memuat karung", "Dump truck · mengisi garam curah"):
         assert kunci in html, kunci
     assert '"trains"' not in str(lg)                                         # tidak mengganggu hitungan train di tes halaman
+
+
+def test_tombol_layar_penuh_dengan_cadangan_dan_kanvas_ikut_ukuran():
+    html = sl.build_html(None)
+    for kunci in ('id="bFull"', "requestFullscreen", "webkitRequestFullscreen", "fullscreenchange", "window.frameElement",
+                  "data-ss-full", "ResizeObserver", "Keluar layar penuh"):
+        assert kunci in html, kunci

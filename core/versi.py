@@ -1,6 +1,6 @@
 """Versi aplikasi dan peta jalan pembangunan."""
 
-VERSI_APLIKASI = "2.4.0"
+VERSI_APLIKASI = "2.4.2"
 
 # (nomor, nama tahap, status)  status: "selesai" | "berjalan" | "rencana"
 PETA_JALAN = [
@@ -82,4 +82,12 @@ PETA_JALAN = [
          "flatbed → dermaga dengan gantry crane & kapal; tambak 3D dengan pekerja penyerok; pipa air tawar ke kawasan "
          "sebelah; pekerja di tiap aktivitas; jumlah kontainer 20 t / 40 t per hari dari produksi run ÷ hari operasi FS — "
          "v2.4.0", "selesai"),
+    (29, "Lab 3D tombol Layar penuh (atau tekan F; keluar dengan tombol yang sama, F, atau Esc): Fullscreen API, dengan "
+         "cadangan membentangkan lab menutupi jendela bila browser menolak (mis. Safari iPhone); kanvas ikut menyesuaikan "
+         "ukuran saat bilah tombol berganti lipatan — v2.4.1", "selesai"),
+    (30, "Lab 3D kapal bergantian tiap 1.500 t: dua trailer membawa kontainer 20 t dan 40 t bergantian (50 kontainer per "
+         "kapal), crane berjalan di rel dermaga, muatan awal masuk palka lalu dek; kapal penuh berangkat dan kapal "
+         "berikutnya datang, berputar, lalu sandar; muatan kapal tampil di label dan panel Dermaga; tombol Aliran ikut "
+         "mempercepat kendaraan; label muatan di truk, trailer, dan kapal (stuffing karung, disegel, menunggu kapal, "
+         "lashing & dokumen) dengan jeda muat sebelum berangkat — v2.4.2", "selesai"),
 ]

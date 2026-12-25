@@ -106,6 +106,7 @@ canvas.hov{cursor:pointer}canvas.drag{cursor:grabbing}
       <button class="btn" id="bLab" aria-pressed="true">Label</button>
       <button class="btn" id="bSpd" aria-pressed="false">Aliran: normal</button>
       <button class="btn" id="bReset">Reset</button>
+      <button class="btn" id="bFull" aria-pressed="false" title="Layar penuh (F)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4"/></svg><span>Layar penuh</span></button>
     </div>
   </div>
   <div id="stage">
@@ -199,7 +200,7 @@ function decal(p0,p1,p3,k,o){ /* p0 kiri-atas, p1 kanan-atas, p3 kiri-bawah; o.h
   decals.push({p:[p0,p1,p3],n:nrm(cross(e2,e1)),w:Math.hypot(e1[0],e1[1],e1[2]),h:Math.hypot(e2[0],e2[1],e2[2]),k:k,o:o,g:cur,
     hz:o.host||[(p1[0]+p3[0])/2,(p1[1]+p3[1])/2,(p1[2]+p3[2])/2]});
 }
-function tag(p,t){tags.push({p:p,t:t});}
+function tag(p,t,v){tags.push({p:p,t:t,v:!!v});}   /* v = label kendaraan: hanya saat kamera dekat */
 var plate={X0:-34,X1:33,Z0:-20,Z1:14};
 function ground(X0,X1,Z0,Z1,grid){
   plate.X0=X0;plate.X1=X1;plate.Z0=Z0;plate.Z1=Z1;plate.G=grid||null;cur='';
@@ -246,7 +247,7 @@ window.__lab={plate:plate,clear:clear,view:function(p){var vx=p[0]-eye[0],vy=p[1
   basis:basis,proj:proj,hex:hex,rgb:rgb,addFace:addFace,ctx:ctx,cv:cv,size:function(){return [W,H,DPR];},setF:function(v){F=v;},getF:function(){return F;},
   rbox:rbox,obox:obox,decal:decal,tag:tag,decals:decals,tags:tags,dyn:dyn,
   /* faces/decal ditambah objek bergerak tiap frame lalu dipotong kembali */
-  mark:function(){return [faces.length,decals.length];},cut:function(m){faces.length=m[0];decals.length=m[1];},
+  mark:function(){return [faces.length,decals.length,tags.length];},cut:function(m){faces.length=m[0];decals.length=m[1];},   /* label dinamis dipotong render setelah digambar */
   setSize:function(w,h,d){W=w;H=h;DPR=d;},eyeP:function(){return eye;}};
 })();
 </script>
@@ -434,7 +435,7 @@ function build(cfg){
   var adaGaram=list.some(function(m){return m.s.type==='crystallizer'||m.s.type==='tambak';}),
       adaAir=list.some(function(m){return /^(swro|lsrro|oaro|mvc)$/.test(m.s.type);});
   window.__logiOK=!!(window.__logiPlan&&(adaGaram||adaAir));
-  var LG=window.__logiOK&&cfg.logistikTampil!==false?window.__logiPlan({X1:X1,Z0:Z0,Z1:Z1,salt:adaGaram,fresh:adaAir}):null;
+  var LG=window.__logiOK&&cfg.logistikTampil!==false?window.__logiPlan({X1:X1,Z0:Z0,Z1:Z1,salt:adaGaram,fresh:adaAir,lg:cfg.logistik||null}):null;
   L.ground(X0,LG?LG.X1:X1,LG?LG.Z0:Z0,Z1,[X0,X1,Z0,Z1]);
   /* intake */
   var sx=X0+7,pz=Z1-6.6;
@@ -550,9 +551,9 @@ function tri(t,per){var k=((t/per)%1+1)%1;k=k<.5?k*2:2-k*2;return k*k*(3-2*k);}
 function wheels(F,us,half){for(var i=0;i<us.length;i++){F.b(us[i],0,half,.95,.95,.34,TIRE);F.b(us[i],0,-half,.95,.95,.34,TIRE);}}
 function cab(F,u,col,w){w=w||2.4;F.b(u,.75,0,2.0,2.3,w,col);F.b(u+1.02,1.75,0,.05,.85,w-.3,'#1C3442');
   fdec(F,u+.15,1.72,0,1.2,.8,w,'f','kaca',{min:160});fdec(F,u+.15,1.72,0,1.2,.8,w,'b','kaca',{min:160});}
-function trukBak(F,load){wheels(F,[2.9,-1.4,-2.6],1.05);F.b(0,.5,0,8.2,.32,2.0,CHAS);cab(F,3.0,'#2F7DC1');
+function trukBak(F,load){load=load===true?1:+load||0;wheels(F,[2.9,-1.4,-2.6],1.05);F.b(0,.5,0,8.2,.32,2.0,CHAS);cab(F,3.0,'#2F7DC1');
   F.b(-1.1,.82,0,5.8,.22,2.45,'#6B4E33');F.b(-1.1,1.04,1.17,5.8,.75,.1,'#7A5A3A');F.b(-1.1,1.04,-1.17,5.8,.75,.1,'#7A5A3A');F.b(-3.95,1.04,0,.1,.75,2.45,'#7A5A3A');
-  if(load){F.b(-1.1,1.04,0,5.4,1.0,2.2,SACK);fdec(F,-1.1,1.04,0,5.4,1.0,2.2,'f','karung',{n:2,m:7,min:500});fdec(F,-1.1,1.04,0,5.4,1.0,2.2,'b','karung',{n:2,m:7,min:500});}}
+  if(load>.05){var hb=.34+.66*Math.min(1,load);F.b(-1.1,1.04,0,5.4,hb,2.2,SACK);var nk=load>.5?2:1;fdec(F,-1.1,1.04,0,5.4,hb,2.2,'f','karung',{n:nk,m:7,min:500});fdec(F,-1.1,1.04,0,5.4,hb,2.2,'b','karung',{n:nk,m:7,min:500});}}
 function dumpTruk(F,load){wheels(F,[2.9,-1.3,-2.6],1.05);F.b(0,.5,0,8.2,.32,2.0,CHAS);cab(F,3.0,YEL);
   F.b(-1.2,.85,0,5.4,1.55,2.45,'#C8702B');if(load)F.b(-1.2,2.4,0,4.7,.4*load,2.0,'#F2F5F6');}
 function kontainer(F,u,v,ct,doors,col){var Lc=ct===40?12:6;F.b(u,v,0,Lc,2.6,2.44,col||TEAL);
@@ -642,14 +643,14 @@ I.gerbang={fn:'Setiap truk ditimbang saat masuk dan keluar untuk mencatat berat 
  i:'Truk kosong masuk dan truk bermuatan keluar.',o:'Catatan berat muatan untuk surat jalan dan tagihan.',w:'',
  note:'Belum ada baris khusus jembatan timbang dan pos jaga di BOM. Pagar dan jalan kawasan masuk pos tetap CAPEX versi 2 (Fencing Work, Road & Pavement Work).',
  chips:['Jembatan timbang','Rumah timbangan','Pos jaga','Palang pintu','Satpam','Operator timbangan']};
-I.kontainer={fn:'Karung dimuat ke dalam kontainer dengan forklift (stuffing), pintu kontainer ditutup dan disegel, lalu trailer flatbed membawanya lewat jembatan timbang ke dermaga.',
+I.kontainer={fn:'Karung dimuat ke dalam kontainer dengan forklift (stuffing), pintu kontainer ditutup dan disegel, lalu trailer flatbed membawanya lewat jembatan timbang ke dermaga. Dua trailer bergiliran: satu membawa kontainer muatan 20 t, satu lagi 40 t, sehingga kontainer tiba di crane bergantian 20 t dan 40 t.',
  i:'Palet karung dari gudang.',o:'Kontainer bermuatan garam menuju dermaga dan kapal.',w:'',
  note:'Kontainer dan trailer adalah jasa pihak lain (pelayaran dan angkutan), jadi tidak masuk CAPEX. Jumlah kontainer di atas dihitung dari produksi garam hasil run langkah 3.',
  chips:['Kontainer muatan 20 t','Kontainer muatan 40 t','Trailer flatbed','Forklift','Pekerja stuffing'],logi:1};
-I.pelabuhan={fn:'Di dermaga khusus pabrik, gantry crane peti kemas (ship-to-shore) mengangkat kontainer dari trailer flatbed ke kapal. Petugas aba-aba memandu operator crane, pekerja lashing mengikat kontainer.',
+I.pelabuhan={fn:'Di dermaga khusus pabrik, gantry crane peti kemas (ship-to-shore) berjalan di rel dermaga dan mengangkat kontainer dari trailer flatbed ke kapal. Muatan awal masuk palka, sisanya disusun di dek. Setiap kapal diisi sampai 1.500 t, lalu berangkat dan kapal berikutnya sandar bergantian. Petugas aba-aba memandu operator crane, pekerja lashing mengikat kontainer.',
  i:'Kontainer garam dari trailer flatbed.',o:'Kontainer di atas kapal menuju pembeli.',w:'',
  note:'Dermaga, crane, dan kapal belum ada di BOM; di sini dianggap fasilitas dan jasa pihak lain (pelabuhan dan pelayaran), jadi tidak masuk CAPEX. Jarak dan ukuran di zona ini dipadatkan (tidak berskala).',
- chips:['Gantry crane STS','Operator crane','Petugas aba-aba','Pekerja lashing','Kapal kontainer'],logi:1};
+ chips:['Gantry crane STS','Operator crane','Petugas aba-aba','Pekerja lashing','Kapal bergantian tiap 1.500 t','Palka & dek'],logi:1};
 I.pipa={fn:'Air tawar dipompa dari tangki air tawar lewat pipa langsung ke kawasan perusahaan sebelah. Meter air di batas pagar mencatat volume yang dijual.',
  i:'Air tawar dari tangki air tawar.',o:'Air tawar ke kawasan perusahaan sebelah.',w:'',
  note:'Penyambungan sementara. Pipa transmisi ke kawasan sebelah belum ada di BOM; baris perpipaan di BOM hanya mencakup pipa di dalam plant.',chips:['Rumah pompa','Meter air','Pipa transmisi','Operator pompa']};
@@ -680,7 +681,7 @@ CAT.tambak={name:'Tambak garam (evaporasi surya)',cat:'Kristalisasi NaCl',info:'
 
 /* ---------- tata letak: ukuran tanah tambahan ---------- */
 window.__logiPlan=function(o){
-  var P={salt:o.salt,fresh:o.fresh,Xp:o.X1,Z1:o.Z1,X0:-14};
+  var P={salt:o.salt,fresh:o.fresh,Xp:o.X1,Z1:o.Z1,X0:-14,lg:o.lg||{}};
   P.ZB=Math.min(o.Z0,o.salt?o.Z1-66:o.Z0);          /* tepi belakang kawasan pabrik */
   P.ZN=P.ZB-20;                                      /* pita belakang: kawasan sebelah & pelanggan */
   P.LX0=o.X1;P.LX1=o.salt?o.X1+40:o.X1;P.OX1=o.salt?P.LX1+31:o.X1;
@@ -755,8 +756,13 @@ window.__logiGaram=function(P,c0){
   var RT=route(pT,v,[[0,7]]);RT=route(pT,v,[[0,7],[RT.s(3,[LX1+15,ZN+13.6]),4]]);var sT=RT.s(3,[LX1+15,ZN+13.6]);
   var pD=[[LX1-7.5,zb-1.3],[LX1-7.5,Z1-6.4],[LX1+9,Z1-6.4],[LX1+9,ZN+13.6],[OX1-3.5,ZN+13.6],[OX1-3.5,Z1-3.6],[LX1-4.5,Z1-3.6],[LX1-4.5,zb-1.3],[LX1-7.5,zb-1.3]];
   var RD=route(pD,v,[[0,6]]),sD=RD.s(3,[LX1+23.5,ZN+13.6]);RD=route(pD,v,[[0,6],[sD,4]]);
-  L.dyn.push(function(t){S('truk');var q=RT.at(t+3),ld=q.stop===0?q.st>3.5:(q.stop===1?q.st<2:q.s<sT);trukBak(fr(q.x,0,q.z,q.a),ld);
-    var d=RD.at(t+21),dl=d.stop===0?Math.min(1,d.st/4):(d.stop===1?(d.st<2?1:0):(d.s<sD?1:0));dumpTruk(fr(d.x,0,d.z,d.a),dl);
+  L.dyn.push(function(t){S('truk');   /* muat bertahap, tunggu sebentar, baru berangkat; label status saat kamera dekat */
+    var q=RT.at(t+3),ld=q.stop===0?Math.max(0,Math.min(1,(q.st-.5)/5)):(q.stop===1?Math.max(0,1-q.st/2):(q.s<sT?1:0)),F=fr(q.x,0,q.z,q.a);trukBak(F,ld);
+    tag(F.p(0,4.4,0),q.stop===0?(q.st<5.5?'Truk bak · memuat karung':'Truk bak · penuh, siap berangkat'):q.stop===1?(q.st<2?'Truk bak · bongkar karung':'Truk bak · kosong'):
+      ld?'Truk bak · karung → industri aneka pangan':'Truk bak · kosong → gudang',1);
+    var d=RD.at(t+21),dl=d.stop===0?Math.min(1,d.st/4.5):(d.stop===1?Math.max(0,1-d.st/2):(d.s<sD?1:0)),E=fr(d.x,0,d.z,d.a);dumpTruk(E,dl);
+    tag(E.p(0,4.4,0),d.stop===0?(d.st<4.5?'Dump truck · mengisi garam curah':'Dump truck · penuh, siap berangkat'):d.stop===1?(d.st<2?'Dump truck · bongkar curah':'Dump truck · kosong'):
+      dl?'Dump truck · curah → industri lain':'Dump truck · kosong → corong curah',1);
     if(d.stop===0&&d.st>.5&&d.st<4.5)obox([LX1-7.5,3.6,zb-2.5],[LX1-7.5,2.2,zb-2.5],.35,.35,'#F2F5F6');});
   /* pelanggan */
   S('truk');pabrik(LX1+15,ZN+6,9,7,5,'#6F8792','INDUSTRI ANEKA PANGAN');pabrik(LX1+24.5,ZN+6,8,7,4.5,'#7A8790','INDUSTRI LAIN');
@@ -775,53 +781,109 @@ window.__logiGaram=function(P,c0){
   obox([LX1,2.2,Z1-8.4],[LX1,6.4,Z1-6.3],.18,.18,RED);obox([LX1,2.2,Z1-1.6],[LX1,6.4,Z1-3.7],.18,.18,RED);
   worker(LX1+1.0,Z1-9.6,-Math.PI/2,{vest:'#2C4A73',helm:'#1F2E45'});worker(LX1-11,Z1-8.8,-Math.PI/2,{tool:'papan'});
 
-  /* kontainer & trailer flatbed */
+  /* kontainer & trailer flatbed: 2 trailer, satu selalu muatan 20 t dan satu 40 t, tiba di crane bergantian */
   L.group('kontainer',{num:26,badge:'KT',name:'Kontainer & trailer flatbed',a:[LX0+18,7.6,Z1-17],ring:[LX0+18,Z1-16,7.5],cam:[LX0+20,2,Z1-15,-.45,.55,48],
     info:Object.assign(sub('Logistik · Stuffing kontainer'),I.kontainer)});
   S('kontainer');worker(LX0+20.4,Z1-23,Math.PI/2,{});
-  var pF=[[LX0+18,Z1-14.5],[LX0+18,Z1-6.4],[LX1-1.8,Z1-6.4],[LX1-1.8,Z1+5],[LX0+4.2,Z1+5],[LX0+4.2,Z1-6.4],[LX0+21,Z1-6.4],[LX0+21,Z1-14.5],[LX0+18,Z1-14.5]];
-  var RF=route(pF,v,[[0,9]]),sC=RF.s(3,[CX-1.4,Z1+5]);RF=route(pF,v,[[0,9],[sC,5]]);var tArr=9+sC/v;
-  L.dyn.push(function(t){S('kontainer');var q=RF.at(t),ct=(q.n%2)?40:20,has=q.stop===0||(q.stop===1?q.st<2:q.s<sC);
-    flatbed(fr(q.x,0,q.z,q.a),has?ct:0,q.stop===0&&q.st<7.5);
-    var rear=q.stop===0?(Z1-14.5)-1.4-(ct===40?6:3):Z1-17,k=tri(t,6),zf=Z1-28.8+(rear-2.1-(Z1-28.8))*k;
+  var lgc=P.lg||{},CT=Array.isArray(lgc.muatan_t)&&lgc.muatan_t.length>1?[+lgc.muatan_t[0],+lgc.muatan_t[1]]:[20,40],
+      KAP=+lgc.muatan_kapal_t||1500,NPS=0,acc=0;
+  while(acc<KAP&&NPS<400){acc+=CT[NPS%2];NPS++;}        /* kontainer per kapal: 1.500 t = 25 × 20 t + 25 × 40 t */
+  var vF=6.5,pF=[[LX0+18,Z1-14.5],[LX0+18,Z1-6.4],[LX1-1.8,Z1-6.4],[LX1-1.8,Z1+5],[LX0+4.2,Z1+5],[LX0+4.2,Z1-6.4],[LX0+21,Z1-6.4],[LX0+21,Z1-14.5],[LX0+18,Z1-14.5]];
+  var AP=8,RF=route(pF,vF,[[0,AP]]),sC=RF.s(3,[CX-1.4,Z1+5]);RF=route(pF,vF,[[0,AP],[sC,3.5]]);   /* stuffing 8 dtk: 6,5 dtk isi karung + 1,5 dtk segel */
+  var NF=2,CY=RF.T/NF,tArr=AP+sC/vF,KG=+lgc.karung_kg||50;   /* CY = selang trailer tiba di bawah crane */
+  /* jam pelabuhan: tiap kapal NPS siklus crane; saat ganti kapal, trailer & crane melambat (WS) selama WD detik */
+  var WD=37,WR=3,WS=.06,WL=(1-WS)*(WD-WR),RP=NPS*CY+WL,TF0=tArr-1,U0=WL+1+(NPS-6)*CY+8.5,UB=34.5;   /* UB = kapal berikutnya sandar */
+  function wf(u){var r=WR,D=WD,x;if(u<=0)return 0;if(u<r)return u/2-r/(2*Math.PI)*Math.sin(Math.PI*u/r);if(u<D-r)return r/2+(u-r);
+    if(u<D){x=u-(D-r);return r/2+(D-2*r)+x/2+r/(2*Math.PI)*Math.sin(Math.PI*x/r);}return D-r;}
+  function clk(t){var x=t+U0,i=Math.floor(x/RP),u=x-i*RP;return {i:i,u:u,tf:TF0+i*NPS*CY+u-(1-WS)*wf(u)};}
+  function ribu(x){return String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+  L.dyn.push(function(t){S('kontainer');var c=clk(t),tf=c.tf,tunggu=c.u<UB,ap=0,j,q;
+    for(j=0;j<NF;j++){q=RF.at(tf-j*CY);var ct=CT[j],has=q.stop===0||(q.stop===1?q.st<1.6:q.s<sC),F=fr(q.x,0,q.z,q.a),kr=ct*1000/KG,lb;
+      flatbed(F,has?ct:0,q.stop===0&&q.st<AP-1.5);if(q.stop===0)ap=ct;
+      if(q.stop===0)lb=q.st<AP-1.5?'Stuffing '+ct+' t · '+ribu(kr*Math.min(1,q.st/(AP-1.5)))+'/'+ribu(kr)+' karung':'Kontainer '+ct+' t · disegel, siap berangkat';
+      else if(q.stop===1)lb=q.st<1.6?(tunggu?'Trailer '+ct+' t · menunggu kapal berikutnya':'Trailer '+ct+' t · bongkar ke kapal'):'Trailer · kosong';
+      else lb=has?'Trailer · muatan '+ct+' t → dermaga':'Trailer · kosong → stuffing';
+      tag(F.p(0,5.2,0),lb,1);}
+    var rear=ap?(Z1-14.5)-1.4-(ap===40?6:3):Z1-17,k=tri(t,6),zf=Z1-28.8+(rear-2.1-(Z1-28.8))*k;
     forklift(fr(LX0+18,0,zf,-Math.PI/2),k>.85?.9:.25,Math.sin(t/6*Math.PI*2)>0);});
 
-  /* pelabuhan: gantry crane STS dan kapal kontainer */
+  /* pelabuhan: gantry crane STS berjalan di rel dermaga, kapal bergantian tiap 1.500 t */
   L.group('pelabuhan',{num:27,badge:'PL',name:'Dermaga: crane & kapal',a:[SX+8,10,SZ],ring:[CX,Z1+9,13],cam:[CX,4,Z1+8,-.5,.5,72],
     info:Object.assign(sub('Logistik · Bongkar muat ke kapal'),I.pelabuhan)});
   S('pelabuhan');
-  [Z1+1.4,Z1+8.6].forEach(function(z){box(CX-4.2,0,z,.7,14,.7,RED);box(CX+4.2,0,z,.7,14,.7,RED);   /* kaki di atas rel, jalur trailer di antaranya */
-    box(CX,0,z,9.2,.8,.9,'#B24A31');obox([CX-4.2,2,z],[CX+4.2,12,z],.25,.25,RED);});
-  box(CX,13.2,Z1+1.4,9.2,.9,.8,RED);box(CX,13.2,Z1+8.6,9.2,.9,.8,RED);
-  box(CX-2.6,14.1,Z1+9,.55,.8,26,RED);box(CX+2.6,14.1,Z1+9,.55,.8,26,RED);
-  box(CX,14.1,Z1-3.6,5.8,.8,.6,RED);box(CX,14.1,Z1+21.6,5.8,.8,.6,RED);
-  box(CX,14.9,Z1+5,.6,5.5,.6,RED);obox([CX,20.4,Z1+5],[CX,14.9,Z1+21.6],.25,.25,'#E6ECEF');obox([CX,20.4,Z1+5],[CX,14.9,Z1-3.4],.25,.25,'#E6ECEF');
-  box(CX,14.9,Z1-1.6,5,2.2,3.2,'#E6ECEF');
   for(i=0;i<6;i++)cyl(dx0+3+i*((dx1-dx0-6)/5),0,dz1-.6,.25,.5,'#2B3640',{n:8});
-  worker(CX+6,Z1+8.2,Math.PI,{});worker(CX+7.4,Z1+9.1,Math.PI,{});worker(CX-9,Z1+8.6,0,{tool:'papan'});
-  /* kapal */
-  box(SX,-.35,SZ,30,.65,7.4,'#8E3A33');box(SX,.3,SZ,30,1.9,7.4,'#1E3A5C');
-  var T0=[SX+15,2.2,SZ-3.7],T1=[SX+19.5,2.2,SZ],T2=[SX+15,2.2,SZ+3.7],B0=[SX+15,-.35,SZ-3.2],B1=[SX+18,-.35,SZ],B2=[SX+15,-.35,SZ+3.2];
-  L.addFace([T0,T1,T2],[0,1,0],'#1E3A5C');L.addFace([B0,B1,T1,T0],[.635,0,-.773],'#1E3A5C');L.addFace([B2,T2,T1,B1],[.635,0,.773],'#1E3A5C');
-  box(SX-12.6,2.2,SZ,4,5.6,6.4,'#E8EEF1');box(SX-12.6,7.8,SZ,4.6,.3,7.4,'#C9D3D8');box(SX-13.8,7.8,SZ,1.4,1.8,1.4,'#C8553D');
-  fdec(G0,SX-12.6,5.6,SZ,4,1.4,6.4,'r','jendela',{min:80});
-  var PAL=['#2C6E8C','#C8553D','#6E7F8B','#D9A441','#3E8E5E','#8A5AA8'],ci=0;
-  [SX-7.4,SX-1.2,SX+5,SX+11.2].forEach(function(bxs,bi){[SZ-1.8,SZ+1.8].forEach(function(rz,ri){
-    box(bxs,2.2,rz,6,2.6,2.44,PAL[(ci++)%PAL.length]);
-    var free=Math.abs(bxs-CX)<1||(ri===1&&Math.abs(bxs-CX)<7);if(!free&&(bi+ri)%2===0)box(bxs,4.8,rz,6,2.6,2.44,PAL[(ci+=2)%PAL.length]);});});
-  tag([SX-12.6,10.6,SZ],'Dermaga & kapal · tidak berskala');
+  worker(CX-9,Z1+9.6,0,{tool:'papan'});
+  var HULL=['#1E3A5C','#2D5B4B'],NAMA=['KM SALTSIM 1','KM SALTSIM 2'],BAY=[-3.95,8.55],ROW=[-2.6,0,2.6],TY=[2.55,5.15],NH=Math.max(0,NPS-16);
+  function plan(par){var Q=[],occ={},p,b,r,t,o;   /* urutan tempat muat: palka dulu, 16 terakhir di dek (2 tingkat) */
+    function K(b,r,t){return b+'|'+r+'|'+t;}
+    function full(b,r,t){var o=occ[K(b,r,t)];return !!(o&&o[0]&&o[1]);}
+    for(p=0;p<NPS;p++){var ct=CT[(par+p)%2],big=ct===40,got=null;
+      if(p>=NH)for(t=0;t<2&&!got;t++)for(var bi=0;bi<2&&!got;bi++){b=big?1-bi:bi;for(r=0;r<3&&!got;r++){
+        if(t&&!full(b,r,0))continue;o=occ[K(b,r,t)]||[0,0];
+        if(big){if(!o[0]&&!o[1]){occ[K(b,r,t)]=[1,1];got={u:BAY[b],t:ROW[r],y:TY[t]};}}
+        else if(!o[1]){var h=o[0]?1:0;o[h]=1;occ[K(b,r,t)]=o;got={u:BAY[b]+(h?3:-3),t:ROW[r],y:TY[t]};}}}
+      if(!got)got={hold:1,u:BAY[big?1:0]+(big?0:(p%2?3:-3)),t:ROW[p%3],y:-.3};
+      got.ct=ct;Q.push(got);}
+    return Q;}
+  var PLANS=[plan(0),plan(1)];
+  function par(si){return ((si*NPS)%2+2)%2;}
+  function rotN(F,nu,ny,nt){var c=Math.cos(F.a),s=Math.sin(F.a);return [nu*c+nt*s,ny,-nu*s+nt*c];}
+  function nMuat(si,tf){return Math.max(0,Math.min(NPS,Math.floor((tf-tArr-7.8)/CY)+1-si*NPS));}
+  function ton(si,np){var Q=PLANS[par(si)],a=0,n20=0;for(var p=0;p<np;p++){a+=Q[p].ct;if(Q[p].ct===CT[0])n20++;}return [a,n20,np-n20];}
+  function fmt(x){return String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+  function tagK(x,z,a,t){var F=fr(x,0,z,a);tag(F.p(-4,3.2,a?0:6),t);}   /* label kapal di depan lambung, di atas air */
+  function kapal(x,z,a,si,np,lash){var F=fr(x,0,z,a),col=HULL[((si%2)+2)%2],Q=PLANS[par(si)],p;
+    F.b(0,-.35,0,30,.65,8.4,'#8E3A33');F.b(0,.3,0,30,1.9,8.4,col);
+    var T0=F.p(15,2.2,-4.2),T1=F.p(19.5,2.2,0),T2=F.p(15,2.2,4.2),B0=F.p(15,-.35,-3.7),B1=F.p(18,-.35,0),B2=F.p(15,-.35,3.7);
+    L.addFace([T0,T1,T2],[0,1,0],col);L.addFace([B0,B1,T1,T0],rotN(F,.635,0,-.773),col);L.addFace([B2,T2,T1,B1],rotN(F,.635,0,.773),col);
+    F.b(-12.6,2.2,0,4,5.6,6.4,'#E8EEF1');F.b(-12.6,7.8,0,4.6,.3,7.4,'#C9D3D8');F.b(-13.8,7.8,0,1.4,1.8,1.4,'#C8553D');
+    fdec(F,-12.6,5.6,0,4,1.4,6.4,'r','jendela',{min:80});
+    fdec(F,0,.3,0,30,1.9,8.4,'f','papan',{t:NAMA[((si%2)+2)%2],logo:false,bg:col,min:140},[.2,.12,.62,.88]);
+    var tutup=np>=NH;BAY.forEach(function(bx){F.b(bx,2.2,0,12,tutup?.35:.3,7.8,tutup?'#5B6F78':'#16242B');});   /* palka terbuka / tertutup */
+    for(p=0;p<np;p++){var s=Q[p];if(s.hold)continue;var c=F.p(s.u,0,s.t);kontainer(fr(c[0],0,c[2],a),0,s.y,s.ct,false);}
+    if(lash){var w1=F.p(16.4,0,-1.4),w2=F.p(16.2,0,1.5);worker(w1[0],w1[2],a+Math.PI,{y:2.2});worker(w2[0],w2[2],a+Math.PI,{y:2.2,tool:'papan'});}}
+  function crane(gx){
+    [Z1+1.4,Z1+8.6].forEach(function(z){box(gx-4.2,0,z,.7,14,.7,RED);box(gx+4.2,0,z,.7,14,.7,RED);   /* kaki di atas rel, jalur trailer di antaranya */
+      box(gx,0,z,9.2,.8,.9,'#B24A31');obox([gx-4.2,2,z],[gx+4.2,12,z],.25,.25,RED);});
+    box(gx,13.2,Z1+1.4,9.2,.9,.8,RED);box(gx,13.2,Z1+8.6,9.2,.9,.8,RED);
+    box(gx-2.6,14.1,Z1+9,.55,.8,26,RED);box(gx+2.6,14.1,Z1+9,.55,.8,26,RED);
+    box(gx,14.1,Z1-3.6,5.8,.8,.6,RED);box(gx,14.1,Z1+21.6,5.8,.8,.6,RED);
+    box(gx,14.9,Z1+5,.6,5.5,.6,RED);obox([gx,20.4,Z1+5],[gx,14.9,Z1+21.6],.25,.25,'#E6ECEF');obox([gx,20.4,Z1+5],[gx,14.9,Z1-3.4],.25,.25,'#E6ECEF');
+    box(gx,14.9,Z1-1.6,5,2.2,3.2,'#E6ECEF');}
+  var CL=[1.6,3.2,6.0,7.8,8.2,9.4,12.2],YT=10.8,ZT0=Z1+5;   /* turun, angkat, jalan ke kapal, turunkan, lepas, naik, kembali */
+  function ez(k){k=Math.max(0,Math.min(1,k));return k*k*(3-2*k);}
+  function lerp(a,b,k){return a+(b-a)*ez(k);}
   L.dyn.push(function(t){S('pelabuhan');
-    var tau=((t-tArr)%RF.T+RF.T)%RF.T,nc=Math.floor((t-tArr)/RF.T),par=((nc%2)+2)%2,ct=par?40:20,zSlot=par?SZ+1.8:SZ-1.8;
-    var zT=Z1+5,yS=10,carry=false,lerp=function(a,b,k){k=Math.max(0,Math.min(1,k));k=k*k*(3-2*k);return a+(b-a)*k;};
-    if(tau<2){yS=lerp(10,3.8,tau/2);}else if(tau<4){yS=lerp(3.8,10,(tau-2)/2);carry=true;}
-    else if(tau<7){zT=lerp(Z1+5,zSlot,(tau-4)/3);carry=true;}else if(tau<9){zT=zSlot;yS=lerp(10,7.5,(tau-7)/2);carry=true;}
-    else if(tau<10.5){zT=zSlot;yS=lerp(7.5,10,(tau-9)/1.5);}else if(tau<13.5){zT=lerp(zSlot,Z1+5,(tau-10.5)/3);}
-    var F=fr(CX,0,zT,0);F.b(0,14.9,0,5.6,.9,2.2,'#E6ECEF');F.b(0,12.9,1.6,1.6,1.6,1.4,'#E6ECEF');fdec(F,0,13.1,1.6,1.6,1.1,1.4,'f','kaca',{min:120});
-    obox([CX-1.4,14.9,zT],[CX-1.4,yS+.4,zT],.06,.06,'#22292E');obox([CX+1.4,14.9,zT],[CX+1.4,yS+.4,zT],.06,.06,'#22292E');
-    F.b(0,yS,0,carry&&ct===40?12.2:6.2,.4,2.5,YEL);if(carry)kontainer(F,0,yS-2.6,ct,false);
-    var sA=par===0?tau>=9:true,sB=par===1?tau>=9:true;
-    if(sA)kontainer(fr(CX,0,SZ-1.8,0),0,4.8,20,false);if(sB)kontainer(fr(CX,0,SZ+1.8,0),0,4.8,40,false);
-    var w=worker(CX-6.5,Z1+3.2,0,{free:1,vest:VEST2}),aw=tau<13.5?Math.sin(t*5)*.5:0;   /* petugas aba-aba */
+    var c=clk(t),tf=c.tf,u=c.u,n=Math.floor((tf-tArr)/CY),tau=tf-tArr-n*CY,si=Math.floor(n/NPS),s=PLANS[par(si)][n-si*NPS];
+    var gx=CX,zT=ZT0,yS=YT,carry=false,tx=SX+s.u,tz=SZ+s.t,ty=s.y+2.6,k;
+    if(tau<CL[0])yS=lerp(YT,3.8,tau/CL[0]);
+    else if(tau<CL[1]){yS=lerp(3.8,YT,(tau-CL[0])/(CL[1]-CL[0]));carry=true;}
+    else if(tau<CL[2]){k=(tau-CL[1])/(CL[2]-CL[1]);gx=lerp(CX,tx,k);zT=lerp(ZT0,tz,k);carry=true;}
+    else if(tau<CL[3]){gx=tx;zT=tz;yS=lerp(YT,ty,(tau-CL[2])/(CL[3]-CL[2]));carry=true;}
+    else if(tau<CL[4]){gx=tx;zT=tz;yS=ty;}
+    else if(tau<CL[5]){gx=tx;zT=tz;yS=lerp(ty,YT,(tau-CL[4])/(CL[5]-CL[4]));}
+    else if(tau<CL[6]){k=(tau-CL[5])/(CL[6]-CL[5]);gx=lerp(tx,CX,k);zT=lerp(tz,ZT0,k);}
+    crane(gx);
+    var F=fr(gx,0,zT,0);F.b(0,14.9,0,5.6,.9,2.2,'#E6ECEF');F.b(0,12.9,1.6,1.6,1.6,1.4,'#E6ECEF');fdec(F,0,13.1,1.6,1.6,1.1,1.4,'f','kaca',{min:120});
+    obox([gx-1.4,14.9,zT],[gx-1.4,yS+.4,zT],.06,.06,'#22292E');obox([gx+1.4,14.9,zT],[gx+1.4,yS+.4,zT],.06,.06,'#22292E');
+    F.b(0,yS,0,carry&&s.ct===40?12.2:6.2,.4,2.5,YEL);
+    if(carry){var cb=yS-2.6;if(!s.hold||cb>=2.5)kontainer(F,0,cb,s.ct,false);else if(yS-2.5>.05)F.b(0,2.5,0,s.ct===40?12:6,yS-2.5,2.44,TEAL);}   /* masuk palka */
+    /* kapal: saat ganti, kapal penuh berangkat ke kanan; kapal berikutnya datang lewat jalur luar, berputar, lalu sandar menyamping */
+    var ib=c.i,np,nm=NAMA[((ib%2)+2)%2],nm0=NAMA[(((ib-1)%2)+2)%2],pk=null;
+    if(u<WD){
+      if(u<8){kapal(SX,SZ,0,ib-1,NPS,true);tagK(SX,SZ,0,nm0+' · penuh '+fmt(KAP)+' t · lashing & dokumen');pk=[ib-1,NPS,'penuh'];}   /* kapal penuh tidak langsung berangkat */
+      else if(u<34){var dA=115*Math.pow((u-8)/26,2);kapal(SX+dA,SZ,0,ib-1,NPS,false);tagK(SX+dA,SZ,0,nm0+' · '+fmt(KAP)+' t · berangkat');}
+      var ax=SX,az=SZ,aa=0;
+      if(u<15.5){k=1-u/15.5;ax=SX+110*k*k;az=SZ+16;aa=Math.PI;}
+      else if(u<23){az=SZ+16;aa=Math.PI;}                       /* menunggu kapal penuh menjauh */
+      else if(u<28.5){az=SZ+16;aa=Math.PI*(1+ez((u-23)/5.5));}
+      else if(u<UB)az=SZ+16-16*ez((u-28.5)/(UB-28.5));
+      np=nMuat(ib,tf);kapal(ax,az,aa,ib,np,u>=UB);
+      tagK(ax,az,aa,nm+(u<UB?' · kosong · menuju dermaga':' · '+fmt(ton(ib,np)[0])+' / '+fmt(KAP)+' t · dimuat'));
+      if(!pk)pk=[ib,np,u<UB?'menuju':'dimuat'];}
+    else{np=nMuat(ib,tf);kapal(SX,SZ,0,ib,np,true);tagK(SX,SZ,0,nm+' · '+fmt(ton(ib,np)[0])+' / '+fmt(KAP)+' t · dimuat');pk=[ib,np,'dimuat'];}
+    var tt=ton(pk[0],pk[1]);window.__kapal={nama:NAMA[((pk[0]%2)+2)%2],muat:tt[0],n20:tt[1],n40:tt[2],n:pk[1],kap:KAP,nps:NPS,ct:CT.slice(),status:pk[2]};
+    var w=worker(CX-6.5,Z1+3.2,0,{free:1,vest:VEST2}),aw=tau<CL[6]?Math.sin(t*5)*.5:0;   /* petugas aba-aba */
     obox(w.p(0,1.5,.3),w.p(.15,2.25+aw*.4,.55),.13,.13,VEST2);obox(w.p(0,1.5,-.3),w.p(.15,2.25-aw*.4,-.55),.13,.13,VEST2);});
 };
 
@@ -897,7 +959,14 @@ function logiHTML(){var D=logiData(),p=Math.round(S.porsi*100);
    '<label for="lgP">Porsi lewat pelabuhan <b id="lgPv">'+p+'%</b></label><input type="range" id="lgP" min="0" max="100" step="5" value="'+p+'" aria-describedby="lgD">'+
    '<div class="r"><span>Lewat darat (truk ke pelanggan)</span><b id="lgD">'+(100-p)+'%</b></div>'+
    '<div class="g">'+D.m.map(function(t,k){return '<div><b id="lgK'+k+'">–</b>kontainer/hari<br>muatan '+fmtN(t)+' t · '+fmtN(t*1000/D.kg)+' karung</div>';}).join('')+'</div>'+
-   '<p class="hint">= produksi per tahun ÷ hari operasi × porsi pelabuhan ÷ muatan kontainer, dibulatkan ke atas.</p></div>';}
+   '<p class="hint">= produksi per tahun ÷ hari operasi × porsi pelabuhan ÷ muatan kontainer, dibulatkan ke atas.</p>'+
+   '<h3 class="k" style="margin-top:12px">Kapal di dermaga</h3><div class="r"><span id="lgKn">–</span><b id="lgKt">–</b></div>'+
+   '<p class="hint" id="lgKh">'+kapalTeks()+'</p></div>';}
+function kapalTeks(){var D=logiData(),K=+((cfg&&cfg.logistik)||{}).muatan_kapal_t||1500,a=D.m[0],b=D.m[1]||a,n=0,s=0;while(s<K&&n<400){s+=n%2?b:a;n++;}
+  return 'Trailer bergantian membawa kontainer '+fmtN(a)+' t dan '+fmtN(b)+' t. Setiap kapal diisi sampai '+fmtN(K)+' t ('+n+' kontainer: '+Math.ceil(n/2)+' × '+fmtN(a)+' t + '+Math.floor(n/2)+' × '+fmtN(b)+' t), lalu berangkat dan kapal berikutnya sandar.';}
+var kpLast='';
+function kapalPanel(){var e=$('lgKt'),k=window.__kapal;if(!e||!k)return;var t1=k.nama+(k.status==='menuju'?' · kosong, menuju dermaga':' · '+k.n+' kontainer ('+k.n20+' × '+fmtN(k.ct[0])+' t, '+k.n40+' × '+fmtN(k.ct[1])+' t)'+(k.status==='penuh'?' · penuh, lashing & dokumen sebelum berangkat':'')),
+  t2=fmtN(k.muat)+' / '+fmtN(k.kap)+' t';if(t1+t2===kpLast&&$('lgKn').textContent!=='–')return;kpLast=t1+t2;$('lgKn').textContent=t1;e.textContent=t2;}
 function logiHitung(){var D=logiData(),p=S.porsi;$('lgPv').textContent=Math.round(p*100)+'%';$('lgD').textContent=Math.round(100-p*100)+'%';
   D.m.forEach(function(t,k){var el=$('lgK'+k);if(el)el.textContent=D.g?fmtN(Math.ceil(D.g/D.h*p/t-1e-9)):'–';});}
 function bindLogi(){var r=$('lgP');if(!r)return;r.oninput=function(){S.porsi=(+r.value)/100;logiHitung();};logiHitung();}
@@ -926,9 +995,34 @@ var SP=[['pelan',.4],['normal',1],['cepat',2.4]],spi=1;
 $('bSpd').onclick=function(){spi=(spi+1)%3;S.speed=SP[spi][1];this.textContent='Aliran: '+SP[spi][0];};
 $('bReset').onclick=function(){stopTour();S.sel=null;renderInfo();mark();fly(OVER(),900);};
 document.querySelectorAll('[data-mode]').forEach(function(b){b.onclick=function(){S.mode=b.dataset.mode;document.querySelectorAll('[data-mode]').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});};});
+/* ---------- layar penuh: Fullscreen API; cadangan (mis. Safari iPhone) = iframe dibentangkan menutupi jendela ---------- */
+var FS=(function(){var d=document,el=d.documentElement,b=$('bFull'),fe=null,ps=false,
+  OUT='M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4',IN='M5.5 1.5v4h-4M14.5 5.5h-4v-4M10.5 14.5v-4h4M1.5 10.5h4v4',
+  REQ=el.requestFullscreen||el.webkitRequestFullscreen,
+  nat=!!((d.fullscreenEnabled||d.webkitFullscreenEnabled)&&REQ);
+  try{fe=window.frameElement;}catch(x){fe=null;}
+  function pulih(){var g=fe.getAttribute('data-ss-full');if(g)fe.setAttribute('style',g);else fe.removeAttribute('style');fe.removeAttribute('data-ss-full');}
+  if(fe&&fe.hasAttribute('data-ss-full'))pulih();
+  if(!nat&&!fe)b.style.display='none';
+  function native(){return !!(d.fullscreenElement||d.webkitFullscreenElement);}
+  function on(){return native()||ps;}
+  function sync(){var v=on();b.setAttribute('aria-pressed',v?'true':'false');b.querySelector('span').textContent=v?'Keluar layar penuh':'Layar penuh';
+    b.querySelector('path').setAttribute('d',v?IN:OUT);b.title=(v?'Keluar dari layar penuh':'Layar penuh')+' (F)';}
+  function pseudo(v){if(!fe)return;ps=v;
+    if(v){fe.setAttribute('data-ss-full',fe.getAttribute('style')||'');
+      fe.style.cssText+=';position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;z-index:2147483647!important;background:#06141B';}
+    else pulih();
+    sync();setTimeout(sizeUp,60);}
+  function toggle(){if(ps){pseudo(false);return;}
+    if(native()){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return;}
+    if(nat){try{var r=REQ.call(el);if(r&&r.catch)r.catch(function(){pseudo(true);});}catch(x){pseudo(true);}}else pseudo(true);}
+  ['fullscreenchange','webkitfullscreenchange'].forEach(function(n){d.addEventListener(n,function(){sync();setTimeout(sizeUp,60);});});
+  b.onclick=toggle;
+  return {toggle:toggle,on:on,exit:function(){if(ps){pseudo(false);return true;}return false;}};})();
 window.addEventListener('keydown',function(e){var i=order.indexOf(S.sel);
   if(e.key==='ArrowRight'){stopTour();select(order[(i+1)%order.length]);}else if(e.key==='ArrowLeft'){stopTour();select(order[(i<0?0:i+order.length-1)%order.length]);}
-  else if(e.key==='Escape'){$('bReset').click();}});
+  else if(e.key==='Escape'){if(!FS.exit())$('bReset').click();}
+  else if((e.key==='f'||e.key==='F')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(INPUT|SELECT|TEXTAREA)$/.test((e.target&&e.target.tagName)||'')){e.preventDefault();FS.toggle();}});
 
 /* ---------- interaksi kamera ---------- */
 var ptrs={},moved=0,downAt=0,pinch=0,hit=[],lhit=[];
@@ -962,6 +1056,7 @@ function pick(x,y){var i;for(i=lhit.length-1;i>=0;i--){if(Math.hypot(x-lhit[i].x
 function sizeUp(){var r=cv.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);
   L.setSize(r.width,r.height,d);L.setF(r.height/2/Math.tan(20*Math.PI/180));}
 window.addEventListener('resize',function(){sizeUp();});
+if(window.ResizeObserver)new ResizeObserver(function(){sizeUp();}).observe(cv); /* bilah tombol berganti lipatan / layar penuh tanpa event resize */
 function clipPoly(v){ /* potong poligon ruang-kamera pada bidang dekat */
   var out=[],n=v.length,Z=2;
   for(var i=0;i<n;i++){var a=v[i],b=v[(i+1)%n],ia=a[2]>=Z,ib=b[2]>=Z;
@@ -974,7 +1069,8 @@ function render(now){
   var sz=L.size(),W=sz[0],H=sz[1],D=sz[2],F=L.getF(),eye;
   stepFly(now);L.basis();eye=L.eyeP();
   var t=(now-S.t0)/1000;
-  var mk=L.mark();if(L.dyn.length){var td=RM?6:t;for(var di=0;di<L.dyn.length;di++)L.dyn[di](td);L.setG('');}
+  var dtl=S.tn?Math.min(.1,Math.max(0,(now-S.tn)/1000)):0;S.tn=now;S.tl=(S.tl||0)+dtl*S.speed;   /* jam logistik ikut tombol Aliran */
+  var mk=L.mark();if(L.dyn.length){var td=RM?6:S.tl;for(var di=0;di<L.dyn.length;di++)L.dyn[di](td);L.setG('');kapalPanel();}
   ctx.setTransform(D,0,0,D,0,0);ctx.globalAlpha=1;
   var gr=ctx.createRadialGradient(W/2,H*.45,60,W/2,H*.45,Math.max(W,H)*.8);gr.addColorStop(0,'#0C2C3B');gr.addColorStop(1,'#05121A');ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
   /* proyeksi sendiri (ruang kamera) */
@@ -1037,9 +1133,19 @@ function render(now){
   if(!drewGround)drawGround(t);
   /* label area (zona logistik) */
   if(S.labels&&L.tags.length){ctx.font='600 11px Inter,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-    for(i=0;i<L.tags.length;i++){var tg=L.tags[i],qt=L.proj(tg.p);if(!qt)continue;var tw2=ctx.measureText(tg.t).width+16;
-      ctx.fillStyle='rgba(6,24,32,.82)';rrect(qt[0]-tw2/2,qt[1]-10,tw2,20,7);ctx.fill();ctx.strokeStyle='rgba(238,143,43,.6)';ctx.lineWidth=1;ctx.stroke();
+    /* label kendaraan (v) dilewati bila menimpa badge atau label lain, supaya tidak menumpuk */
+    var occ=[],ps2,tg,qt,tw2,ok,k2;
+    ctx.font='600 11.5px Inter,system-ui,sans-serif';
+    for(i=0;i<order.length;i++){var pb=L.proj(G[order[i]].a);if(!pb)continue;occ.push([pb[0]-14,pb[1]-14,pb[0]+14,pb[1]+14]);
+      if(cam.dist<70||order[i]===S.sel||order[i]===S.hov)occ.push([pb[0]+14,pb[1]-13,pb[0]+33+ctx.measureText(G[order[i]].name).width,pb[1]+13]);}
+    ctx.font='600 11px Inter,system-ui,sans-serif';
+    for(ps2=0;ps2<2;ps2++)for(i=0;i<L.tags.length;i++){tg=L.tags[i];if(tg.v!==(ps2===1))continue;if(tg.v&&cam.dist>110)continue;qt=L.proj(tg.p);if(!qt)continue;tw2=ctx.measureText(tg.t).width+16;
+      var rb=[qt[0]-tw2/2-2,qt[1]-12,qt[0]+tw2/2+2,qt[1]+12];
+      if(tg.v){ok=true;for(k2=0;k2<occ.length;k2++){var o2=occ[k2];if(rb[0]<o2[2]&&rb[2]>o2[0]&&rb[1]<o2[3]&&rb[3]>o2[1]){ok=false;break;}}if(!ok)continue;}
+      occ.push(rb);
+      ctx.fillStyle='rgba(6,24,32,.82)';rrect(qt[0]-tw2/2,qt[1]-10,tw2,20,7);ctx.fill();ctx.strokeStyle=tg.v?'rgba(95,208,224,.65)':'rgba(238,143,43,.6)';ctx.lineWidth=1;ctx.stroke();
       ctx.fillStyle='#F8DDB8';ctx.fillText(tg.t,qt[0],qt[1]+.5);}}
+  L.tags.length=mk[2];
   /* label */
   var near=cam.dist<70;
   for(i=0;i<order.length;i++){var id=order[i],g=G[id],pa=L.proj(g.a);if(!pa)continue;

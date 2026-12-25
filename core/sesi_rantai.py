@@ -148,6 +148,7 @@ TEKS_LAB = {
 MUATAN_KONTAINER_T = (20, 40)
 KARUNG_KG = 50
 PORSI_PELABUHAN_AWAL = 0.5
+MUATAN_KAPAL_T = 1500          # kapal berangkat setiap 1.500 t, lalu kapal berikutnya sandar
 
 
 def hari_operasi_fs() -> float:
@@ -187,7 +188,7 @@ def build_lab_config(s: dict, jumlah_train: int = 1, garam_t_thn: float | None =
     cfg["total"] = len(tahap)
     cfg["logistik"] = {"garam_t_thn": float(garam_t_thn) if garam_t_thn else None, "hari_operasi": float(hari_operasi),
                        "muatan_t": list(MUATAN_KONTAINER_T), "karung_kg": KARUNG_KG,
-                       "porsi_pelabuhan": PORSI_PELABUHAN_AWAL}
+                       "porsi_pelabuhan": PORSI_PELABUHAN_AWAL, "muatan_kapal_t": MUATAN_KAPAL_T}
     return cfg
 
 
